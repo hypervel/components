@@ -119,30 +119,17 @@ class WebhookBatchBuffer
     }
 
     /**
-     * Acknowledge a sent batch by deleting its processing hash.
-     *
-     * The hash is kept when another flush has since taken the batch over.
+     * Release our claim and request another flush unless Redis confirms an empty buffer.
      */
-    public function acknowledge(string $appId, string $token): void
+    public function acknowledgeAndCheckRemaining(string $appId, string $token): bool
     {
         $tag = $this->appHashTag($appId);
 
-        $this->redis->evalWithShaCache(
+        return $this->redis->evalWithShaCache(
             $this->acknowledgeScript(),
-            ["reverb:webhook:{{$tag}}:processing"],
+            ["reverb:webhook:{{$tag}}:processing", "reverb:webhook:{{$tag}}:buffer"],
             [$token],
-        );
-    }
-
-    /**
-     * Check if the buffer has remaining items.
-     */
-    public function hasRemaining(string $appId): bool
-    {
-        $tag = $this->appHashTag($appId);
-
-        // On a failed read, schedule another flush. It stops if the buffer is empty.
-        return $this->redis->llen("reverb:webhook:{{$tag}}:buffer") !== 0;
+        ) !== 0;
     }
 
     /**
@@ -278,20 +265,15 @@ class WebhookBatchBuffer
         LUA;
     }
 
-    /**
-     * Lua script: delete the processing hash if the token still owns it.
-     *
-     * KEYS[1] = processing hash key
-     * ARGV[1] = claim token
-     */
     protected function acknowledgeScript(): string
     {
         return <<<'LUA'
+            -- Check the buffer on the same primary before releasing a recoverable claim.
+            local remaining = redis.call('LLEN', KEYS[2])
             if redis.call('HGET', KEYS[1], 'token') == ARGV[1] then
-                return redis.call('DEL', KEYS[1])
+                redis.call('DEL', KEYS[1])
             end
-
-            return 0
+            return remaining
         LUA;
     }
 }

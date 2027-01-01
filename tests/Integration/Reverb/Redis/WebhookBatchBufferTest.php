@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Reverb\Redis;
 
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
+use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
@@ -51,8 +52,7 @@ class WebhookBatchBufferTest extends TestCase
 
         $this->assertFalse($result);
 
-        // Both events should be in the buffer
-        $this->assertTrue($this->buffer->hasRemaining('app1'));
+        $this->assertCount(2, $this->buffer->claim('app1', 50, 262144)['payload']->events);
     }
 
     // ── claim ─────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ class WebhookBatchBufferTest extends TestCase
         $batch = $this->buffer->claim('app1', 5, 262144);
 
         $this->assertCount(5, $batch['payload']->events);
-        $this->assertTrue($this->buffer->hasRemaining('app1'));
+        $this->assertTrue($this->buffer->acknowledgeAndCheckRemaining('app1', $batch['token']));
     }
 
     public function testClaimRespectsMaxPayloadBytes(): void
@@ -92,11 +92,12 @@ class WebhookBatchBufferTest extends TestCase
         }
 
         // Set a very low byte limit — should only fit a few events
-        $events = $this->buffer->claim('app1', 50, 300)['payload']->events;
+        $batch = $this->buffer->claim('app1', 50, 300);
+        $events = $batch['payload']->events;
 
         $this->assertGreaterThan(0, count($events));
         $this->assertLessThan(10, count($events));
-        $this->assertTrue($this->buffer->hasRemaining('app1'));
+        $this->assertTrue($this->buffer->acknowledgeAndCheckRemaining('app1', $batch['token']));
     }
 
     public function testClaimsKeepTheBufferOrderWhenAnEventExceedsTheByteBudget(): void
@@ -109,7 +110,7 @@ class WebhookBatchBufferTest extends TestCase
 
         while ($batch = $this->buffer->claim('app1', 50, 150)) {
             $claimed[] = array_column($batch['payload']->events, 'name');
-            $this->buffer->acknowledge('app1', $batch['token']);
+            $this->buffer->acknowledgeAndCheckRemaining('app1', $batch['token']);
         }
 
         // The oversized second event is still claimed on its own, so the buffer progresses.
@@ -159,13 +160,11 @@ class WebhookBatchBufferTest extends TestCase
 
         $this->assertSame($stalled['payload']->toJson(), $takeover['payload']->toJson());
         $this->assertNotSame($stalled['token'], $takeover['token']);
-        $this->assertTrue($this->buffer->hasRemaining('app1'));
 
-        // The stalled flush finishing later must not delete the newer claim.
-        $this->buffer->acknowledge('app1', $stalled['token']);
+        $this->assertTrue($this->buffer->acknowledgeAndCheckRemaining('app1', $stalled['token']));
         $this->assertSame(1, Redis::connection()->exists($this->key('app1', 'processing')));
 
-        $this->buffer->acknowledge('app1', $takeover['token']);
+        $this->assertTrue($this->buffer->acknowledgeAndCheckRemaining('app1', $takeover['token']));
         $this->assertSame(0, Redis::connection()->exists($this->key('app1', 'processing')));
         $this->assertSame(['event_3'], array_column($this->buffer->claim('app1', 50, 262144)['payload']->events, 'name'));
     }
@@ -177,7 +176,7 @@ class WebhookBatchBufferTest extends TestCase
         $this->buffer->appendAndCheckSchedule('app1', ['name' => 'test_event']);
         $batch = $this->buffer->claim('app1', 50, 262144);
 
-        $this->buffer->acknowledge('app1', $batch['token']);
+        $this->assertFalse($this->buffer->acknowledgeAndCheckRemaining('app1', $batch['token']));
 
         $exists = Redis::connection()->exists($this->key('app1', 'processing'));
         $this->assertSame(0, $exists);
@@ -237,18 +236,18 @@ class WebhookBatchBufferTest extends TestCase
         $this->assertTrue($result);
     }
 
-    // ── hasRemaining ──────────────────────────────────────────────────
-
-    public function testHasRemainingReturnsTrueWhenItemsExist(): void
+    public function testFailedLengthCheckLeavesTheClaimRecoverable(): void
     {
         $this->buffer->appendAndCheckSchedule('app1', ['name' => 'test']);
+        $batch = $this->buffer->claim('app1', 50, 262144);
+        Redis::connection()->set($this->key('app1', 'buffer'), 'wrong type');
 
-        $this->assertTrue($this->buffer->hasRemaining('app1'));
-    }
-
-    public function testHasRemainingReturnsFalseWhenEmpty(): void
-    {
-        $this->assertFalse($this->buffer->hasRemaining('app1'));
+        $this->expectException(LuaScriptException::class);
+        try {
+            $this->buffer->acknowledgeAndCheckRemaining('app1', $batch['token']);
+        } finally {
+            $this->assertSame($batch['token'], Redis::connection()->hget($this->key('app1', 'processing'), 'token'));
+        }
     }
 
     public function testHostileApplicationIdsProduceDistinctKeysInOneClusterSlot(): void

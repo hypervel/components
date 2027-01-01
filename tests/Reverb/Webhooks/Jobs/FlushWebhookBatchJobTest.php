@@ -49,8 +49,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($batch);
-        $buffer->expects('acknowledge')->with('123456', 'claim-token');
-        $buffer->allows('hasRemaining')->returns(false);
+        $buffer->expects('acknowledgeAndCheckRemaining')->with('123456', 'claim-token')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
         $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
@@ -67,8 +66,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($batch);
-        $buffer->expects('acknowledge')->with('123456', 'claim-token');
-        $buffer->allows('hasRemaining')->returns(false);
+        $buffer->expects('acknowledgeAndCheckRemaining')->with('123456', 'claim-token')->returns(false);
         $sender = Double::for(WebhookSender::class)->strict();
         $sender->expects('send')->with(
             Argument::satisfies(static fn (Application $application): bool => $application->id() === '123456'),
@@ -87,8 +85,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
-        $buffer->expects('acknowledge')->never();
-        $buffer->expects('hasRemaining')->never();
+        $buffer->expects('acknowledgeAndCheckRemaining')->never();
         $sender = Double::for(WebhookSender::class)->strict();
         $sender->expects('send')->throws($failure);
 
@@ -107,7 +104,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns(null);
-        $buffer->expects('acknowledge')->never();
+        $buffer->expects('acknowledgeAndCheckRemaining')->never();
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
         $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
@@ -121,8 +118,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
-        $buffer->allows('acknowledge');
-        $buffer->allows('hasRemaining')->returns(true);
+        $buffer->expects('acknowledgeAndCheckRemaining')->with('123456', 'claim-token')->returns(true);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
         $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
@@ -136,8 +132,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
-        $buffer->allows('acknowledge');
-        $buffer->allows('hasRemaining')->returns(false);
+        $buffer->expects('acknowledgeAndCheckRemaining')->with('123456', 'claim-token')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
         $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
@@ -150,8 +145,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
-        $buffer->allows('acknowledge');
-        $buffer->allows('hasRemaining')->returns(false);
+        $buffer->expects('acknowledgeAndCheckRemaining')->with('123456', 'claim-token')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
         $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
@@ -168,8 +162,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
-        $buffer->allows('acknowledge');
-        $buffer->allows('hasRemaining')->returns(false);
+        $buffer->expects('acknowledgeAndCheckRemaining')->with('123456', 'claim-token')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
         $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);

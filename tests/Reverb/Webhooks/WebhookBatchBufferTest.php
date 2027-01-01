@@ -14,19 +14,16 @@ class WebhookBatchBufferTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testFailedLengthReadKeepsTheBufferScheduledForFlushing(): void
+    public function testUnconfirmedResultKeepsTheBufferScheduledForFlushing(): void
     {
         $redis = Double::for(WebhookRedisProxy::class)->strict();
-        $redis->expects('llen')->returns(false);
+        $redis->expects('evalWithShaCache')->returns(false);
 
-        $this->assertTrue((new WebhookBatchBuffer($redis))->hasRemaining('app'));
+        $this->assertTrue((new WebhookBatchBuffer($redis))->acknowledgeAndCheckRemaining('app', 'claim'));
     }
 }
 
 abstract class WebhookRedisProxy extends RedisProxy
 {
-    /**
-     * Get the number of events in the buffer.
-     */
-    abstract public function llen(string $key): false|int;
+    abstract public function evalWithShaCache(string $script, array $keys, array $arguments): mixed;
 }
