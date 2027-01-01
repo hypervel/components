@@ -5,9 +5,10 @@ declare(strict_types=1);
 /*
  * Check that documentation links point at pages and anchors that exist.
  *
- * Covers links between the pages in src/docs and the literal Link::docs() calls in package
- * sources. An anchor counts only when the page declares it with <a name="...">, because the
- * site's automatic heading IDs cannot be reproduced here.
+ * Covers links between the pages in src/docs, links to those pages from the agent guides and
+ * the package READMEs, and the literal Link::docs() calls in package sources. An anchor counts
+ * only when the page declares it with <a name="...">, because the site's automatic heading IDs
+ * cannot be reproduced here.
  */
 
 $root = dirname(__DIR__);
@@ -60,6 +61,24 @@ foreach ($pages as $page => $contents) {
         }
 
         $check($file, $lineAt($contents, $link[0][1]), $link[1][0] ?? $page, $link[2][0] ?? null);
+    }
+}
+
+// The agent guides link to the page files and the package READMEs to the published site.
+$references = [
+    '~\]\((?:\.\./)*src/docs/([^)#\s]+)\.md(?:#([^)\s]+))?\)~' => [$root . '/AGENTS.md', ...glob($root . '/docs/agents/*.md')],
+    '~https://hypervel\.org/docs/([^)#\s]+)(?:#([^)\s]+))?~' => glob($root . '/src/*/README.md'),
+];
+
+foreach ($references as $pattern => $files) {
+    foreach ($files as $file) {
+        $contents = file_get_contents($file);
+
+        preg_match_all($pattern, $contents, $links, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
+
+        foreach ($links as $link) {
+            $check($file, $lineAt($contents, $link[0][1]), $link[1][0], $link[2][0] ?? null);
+        }
     }
 }
 
