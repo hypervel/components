@@ -17,31 +17,17 @@ enum EnvironmentMode: string
     case Production = 'production';
 
     /**
-     * Resolve the current Doctor environment mode.
-     */
-    public static function current(): self
-    {
-        return self::fromHypervelEnvironment(app()->environment());
-    }
-
-    /**
-     * Resolve a Doctor environment mode from a Hypervel environment name.
-     */
-    public static function fromHypervelEnvironment(string $environment): self
-    {
-        return self::configuredEnvironments()[$environment] ?? self::Production;
-    }
-
-    /**
-     * Get the Doctor mode for each configured Hypervel environment name.
+     * Resolve the mode for an application environment from the doctor.environments settings.
      *
-     * @return array<string, self>
+     * An environment the settings do not list is judged as production.
+     *
+     * @param array<array-key, mixed> $environments application environment names keyed by mode
      */
-    private static function configuredEnvironments(): array
+    public static function forEnvironment(string $environment, array $environments): self
     {
         $configured = [];
 
-        foreach (config()->array('doctor.environments') as $mode => $environments) {
+        foreach ($environments as $mode => $names) {
             $resolved = is_string($mode) ? self::tryFrom($mode) : null;
 
             if ($resolved === null) {
@@ -51,27 +37,27 @@ enum EnvironmentMode: string
                 ));
             }
 
-            if (! is_array($environments)) {
+            if (! is_array($names)) {
                 throw new InvalidArgumentException(sprintf(
                     'Hypervel environment names for Doctor mode [%s] must be an array, [%s] given.',
                     $mode,
-                    get_debug_type($environments),
+                    get_debug_type($names),
                 ));
             }
 
-            foreach ($environments as $environment) {
-                if (isset($configured[$environment]) && $configured[$environment] !== $resolved) {
+            foreach ($names as $name) {
+                if (isset($configured[$name]) && $configured[$name] !== $resolved) {
                     throw new InvalidArgumentException(sprintf(
                         'Hypervel environment [%s] is configured for multiple Doctor modes.',
-                        $environment,
+                        $name,
                     ));
                 }
 
-                $configured[$environment] = $resolved;
+                $configured[$name] = $resolved;
             }
         }
 
-        return $configured;
+        return $configured[$environment] ?? self::Production;
     }
 
     /**

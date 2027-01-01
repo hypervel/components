@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor;
 
+use ArgumentCountError;
 use Closure;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Doctor\Contracts\Fixable;
@@ -14,14 +16,12 @@ use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
-use function array_filter;
-use function array_key_exists;
 use function array_values;
+use function func_num_args;
 use function is_subclass_of;
 use function sprintf;
 
@@ -29,20 +29,23 @@ use function sprintf;
  * @phpstan-import-type GroupContinuation from PendingRun
  * @phpstan-import-type FixContinuation from PendingRun
  */
-class Doctor
+final class Doctor
 {
     /**
      * The registered diagnostic classes.
      *
      * @var array<class-string<Diagnostic>, class-string<Diagnostic>>
      */
-    protected array $diagnostics = [];
+    private array $diagnostics = [];
 
     /**
      * Create a new Doctor instance.
      */
-    public function __construct(protected Container $container)
-    {
+    public function __construct(
+        private readonly Container $container,
+        private readonly Repository $config,
+        private readonly EnvironmentMode $mode,
+    ) {
     }
 
     /**
@@ -147,7 +150,7 @@ class Doctor
     /**
      * Begin a run that applies fixes approved by the given callback.
      *
-     * @param Closure(DiagnosticOutcome): (bool|string) $callback
+     * @param Closure(DiagnosticOutcome): bool $callback
      */
     public function fixUsing(Closure $callback): PendingRun
     {
@@ -178,7 +181,7 @@ class Doctor
     /**
      * Begin a new pending diagnostic run.
      */
-    protected function pendingRun(): PendingRun
+    private function pendingRun(): PendingRun
     {
         return new PendingRun($this, $this->defaultSelection());
     }
@@ -186,21 +189,26 @@ class Doctor
     /**
      * Get the diagnostic selection configured for the application.
      */
-    protected function defaultSelection(): DiagnosticSelection
+    private function defaultSelection(): DiagnosticSelection
     {
         return DiagnosticSelection::make(
-            only: array_filter(config()->array('doctor.only'), is_string(...)),
-            except: array_filter(config()->array('doctor.except'), is_string(...)),
+            only: $this->config->array('doctor.only'),
+            except: $this->config->array('doctor.except'),
         );
     }
 
     /**
-     * Run a single diagnostic.
+     * Build a fresh instance of a diagnostic and run it.
+     *
+     * A diagnostic that cannot be built is reported as an error, like one whose check throws.
      */
-    public function check(Diagnostic $diagnostic): DiagnosticOutcome
+    public function check(DiagnosticDefinition $diagnostic): DiagnosticOutcome
     {
+        $instance = null;
+
         try {
-            $result = $diagnostic->check();
+            $instance = $this->container->makeTransient($diagnostic->class);
+            $result = $instance->check();
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -210,40 +218,30 @@ class Doctor
                 ->withContext('exception', $e::class);
         }
 
-        return new DiagnosticOutcome($diagnostic, $result);
+        return new DiagnosticOutcome($diagnostic, $instance, $result, $this->mode);
     }
 
     /**
      * Run the fix for a diagnostic outcome.
      */
-    public function fix(DiagnosticOutcome $outcome, ?string $option = null): DiagnosticFixOutcome
+    public function fix(DiagnosticOutcome $outcome): DiagnosticFixOutcome
     {
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Doctor::fix() accepts only the diagnostic outcome.');
+        }
+
         $diagnostic = $outcome->diagnostic;
 
-        if (! $diagnostic instanceof Fixable) {
-            throw new LogicException(sprintf('Diagnostic [%s] does not implement [%s].', $diagnostic::class, Fixable::class));
-        }
+        // The fix runs on the instance that was checked, which a binding may have built from a fixable
+        // subclass. One that could not be built has nothing to fix.
+        $instance = $outcome->instance;
 
-        if (! $outcome->fixable()) {
-            throw new LogicException(sprintf('Diagnostic outcome [%s] is not fixable.', $outcome->result->code ?? $diagnostic::class));
-        }
-
-        $options = $outcome->result->fixOptions;
-
-        if ($option === null && $options !== []) {
-            throw new LogicException(sprintf('Diagnostic outcome [%s] requires a fix option.', $outcome->result->code ?? $diagnostic::class));
-        }
-
-        if ($option !== null && $options === []) {
-            throw new LogicException(sprintf('Diagnostic outcome [%s] does not accept a fix option.', $outcome->result->code ?? $diagnostic::class));
-        }
-
-        if ($option !== null && ! array_key_exists($option, $options)) {
-            throw new LogicException(sprintf('Fix option [%s] is not declared for diagnostic outcome [%s].', $option, $outcome->result->code ?? $diagnostic::class));
+        if (! $instance instanceof Fixable || ! $outcome->fixable() || ! $outcome->result->fixableIn($this->mode)) {
+            throw new LogicException(sprintf('Diagnostic outcome [%s] is not fixable.', $outcome->result->code ?? $diagnostic->class));
         }
 
         try {
-            $result = $diagnostic->fix($outcome->result, $option);
+            $result = $instance->fix($outcome->result);
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -258,35 +256,25 @@ class Doctor
     }
 
     /**
-     * Get the selected diagnostics grouped by diagnostic group.
+     * Get the selected diagnostics grouped by diagnostic group, in registration order.
      *
-     * @return array<string, list<Diagnostic>>
+     * No diagnostic is built here. Each one is built when it is checked. PHP turns a numeric
+     * group name into an integer key, so read the name from a definition, not from the key.
+     *
+     * @return array<array-key, non-empty-list<DiagnosticDefinition>>
      */
     public function selectedByGroup(?DiagnosticSelection $selection = null): array
     {
-        return collect($this->selected($selection))
-            ->groupBy(static fn (Diagnostic $diagnostic): string => $diagnostic->group)
-            ->map(static fn (Collection $diagnostics): array => array_values($diagnostics->all()))
-            ->all();
-    }
-
-    /**
-     * Get the selected diagnostic instances in registration order.
-     *
-     * @return list<Diagnostic>
-     */
-    protected function selected(?DiagnosticSelection $selection = null): array
-    {
-        $diagnostics = [];
+        $groups = [];
 
         foreach ($this->diagnostics as $class) {
-            $diagnostic = $this->container->makeTransient($class);
+            $diagnostic = DiagnosticDefinition::for($class);
 
             if ($selection === null || $selection->matches($diagnostic)) {
-                $diagnostics[] = $diagnostic;
+                $groups[$diagnostic->group][] = $diagnostic;
             }
         }
 
-        return $diagnostics;
+        return $groups;
     }
 }

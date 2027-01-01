@@ -6,9 +6,9 @@ namespace Hypervel\Tenancy\Support;
 
 use Cron\CronExpression;
 use Hypervel\Auth\AuthConfig;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\RefreshableLock;
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\DatabaseStore;
+use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Routing\UrlGenerator;
@@ -49,7 +49,6 @@ use function array_unique;
 use function class_exists;
 use function count;
 use function filter_var;
-use function gettype;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
@@ -77,7 +76,7 @@ class ConfigurationValidator
     public function __construct(
         protected Repository $config,
         protected Container $container,
-        protected CacheFactory $cache,
+        protected readonly CacheManager $cache,
         protected DomainNormalizer $domains,
         protected DomainRoleRegistry $roles,
         protected TenantResolverRegistry $resolvers,
@@ -849,7 +848,8 @@ class ConfigurationValidator
             if (
                 ($broker['driver'] ?? null) !== 'cache'
                 || ! is_string($store)
-                || ($this->cacheStoreConfiguration($store)['driver'] ?? null) !== 'tenant'
+                || $store === ''
+                || ($this->cache->getStoreConfig($store)['driver'] ?? null) !== 'tenant'
             ) {
                 $hint = ($broker['driver'] ?? null) === 'cache'
                     && $store === 'tenant'
@@ -910,17 +910,6 @@ class ConfigurationValidator
         }
     }
 
-    /** @return null|array<array-key, mixed> */
-    private function cacheStoreConfiguration(string $name): ?array
-    {
-        $store = $this->config->array('cache.stores', [])[$name] ?? null;
-        if ($store !== null && ! is_array($store)) {
-            throw new InvalidArgumentException("Configuration value for key [cache.stores.{$name}] must be an array or null, " . gettype($store) . ' given.');
-        }
-
-        return $store;
-    }
-
     /**
      * Validate the resolution cache store.
      */
@@ -929,7 +918,7 @@ class ConfigurationValidator
         $resolutionStore = $this->config->string(
             'tenancy.cache.store',
         );
-        $store = $this->cacheStoreConfiguration($resolutionStore);
+        $store = $resolutionStore === '' ? null : $this->cache->getStoreConfig($resolutionStore);
 
         if ($store === null) {
             throw MisconfigurationException::because(
@@ -957,7 +946,7 @@ class ConfigurationValidator
         }
 
         $store ??= $this->config->string('cache.default');
-        if (($this->cacheStoreConfiguration($store)['driver'] ?? null) === 'tenant') {
+        if ($this->cache->getStoreNamesForDriver('tenant', $store) !== []) {
             throw MisconfigurationException::because(
                 "{$package}.cache.store [{$store}] cannot use the [tenant] driver. Credentials are read before tenant resolution and invalidated during central maintenance; select a shared cache store.",
             );
@@ -990,7 +979,7 @@ class ConfigurationValidator
                 );
             }
 
-            $driver = $stores[$backing]['driver'] ?? null;
+            $driver = $this->cache->getStoreConfig($backing)['driver'] ?? null;
 
             if (! in_array($driver, ['redis', 'array'], true)) {
                 throw MisconfigurationException::because(
@@ -1126,13 +1115,7 @@ class ConfigurationValidator
             'tenancy.data_operations.lock_store',
         );
 
-        if ($name === 'tenant') {
-            throw MisconfigurationException::because(
-                'data_operations.lock_store cannot use the contextual [tenant] cache store.',
-            );
-        }
-
-        $storeConfiguration = $this->cacheStoreConfiguration($name);
+        $storeConfiguration = $name === '' ? null : $this->cache->getStoreConfig($name);
 
         if ($storeConfiguration === null) {
             throw MisconfigurationException::because(
@@ -1150,15 +1133,9 @@ class ConfigurationValidator
 
         $store = $this->cache->store($name)->getStore();
 
-        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
+        if (! $store instanceof RedisStore && ! $store instanceof DatabaseStore) {
             throw MisconfigurationException::because(
-                "data_operations.lock_store [{$name}] does not provide locks.",
-            );
-        }
-
-        if (! $store->lock('tenancy:configuration-check', 1) instanceof RefreshableLock) {
-            throw MisconfigurationException::because(
-                "data_operations.lock_store [{$name}] must create refreshable locks.",
+                "data_operations.lock_store [{$name}] must resolve to a Redis or database cache store.",
             );
         }
     }

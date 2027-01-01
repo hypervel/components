@@ -149,6 +149,7 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
             $events,
             $this->app->make(ExceptionHandler::class),
             static fn (): bool => false,
+            $this->app->make('cache'),
         );
         $this->queue->pushRaw(json_encode([
             'uuid' => (string) Str::uuid(),

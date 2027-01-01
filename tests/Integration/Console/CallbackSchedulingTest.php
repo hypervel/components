@@ -5,21 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Console;
 
 use Closure;
-use Hypervel\Cache\ArrayStore;
-use Hypervel\Cache\Repository;
 use Hypervel\Console\Events\ScheduledTaskFailed;
-use Hypervel\Console\Scheduling\CacheEventMutex;
-use Hypervel\Console\Scheduling\CacheSchedulingMutex;
-use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Console\Scheduling\SchedulingMutex;
-use Hypervel\Container\Container;
-use Hypervel\Contracts\Cache\Factory;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
-use UnitEnum;
 
 class CallbackSchedulingTest extends TestCase
 {
@@ -29,30 +20,7 @@ class CallbackSchedulingTest extends TestCase
     {
         parent::setUp();
 
-        $cache = new class implements Factory {
-            public Repository $store;
-
-            public function __construct()
-            {
-                $this->store = new Repository(new ArrayStore(true));
-            }
-
-            public function store(UnitEnum|string|null $name = null): Repository
-            {
-                return $this->store;
-            }
-
-            public function memo(UnitEnum|string|null $store = null): Repository
-            {
-                return $this->store;
-            }
-        };
-
-        $container = Container::getInstance();
-
-        $container->instance(EventMutex::class, new CacheEventMutex($cache));
-        $container->instance(SchedulingMutex::class, new CacheSchedulingMutex($cache));
-        $container->instance(Schedule::class, $container->make(Kernel::class)->resolveConsoleSchedule());
+        $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
     }
 
     public function testExecutionOrder(): void

@@ -10,6 +10,7 @@ use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -23,8 +24,8 @@ class SchedulePauseCommandTest extends TestCase
         $cache->expects('put')
             ->with('hypervel:schedule:paused', true, null);
 
-        $this->app->instance(Cache::class, $cache);
         Event::fake();
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         $this->artisan('schedule:pause')
             ->assertSuccessful();
@@ -37,8 +38,8 @@ class SchedulePauseCommandTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $cache->expects('put')->never();
 
-        $this->app->instance(Cache::class, $cache);
         Event::fake();
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         Schedule::$pausable = false;
 
@@ -53,7 +54,7 @@ class SchedulePauseCommandTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $cache->expects('put')
             ->with('hypervel:schedule:paused', true, null);
-        $this->app->instance(Cache::class, $cache);
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         $observedEvents = [];
         $this->app->make(Dispatcher::class)->observe(

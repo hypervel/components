@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Telescope;
 
 use Closure;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Events\AfterExecute as AfterExecuteCommand;
 use Hypervel\Console\Events\BeforeExecute as BeforeExecuteCommand;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\Request;
@@ -83,7 +83,7 @@ trait ListensForStorageOpportunities
                 if (static::shouldListen()
                     && static::requestIsToApprovedUri($app->make(Request::class))
                 ) {
-                    static::startRecording($app->make(CacheFactory::class));
+                    static::startRecording($app->make(CacheManager::class));
                 }
             });
     }
@@ -118,7 +118,7 @@ trait ListensForStorageOpportunities
             CoroutineContext::set(static::COMMAND_DEPTH_CONTEXT_KEY, $depth + 1);
 
             if ($depth === 0) {
-                static::startRecording($app->make(CacheFactory::class));
+                static::startRecording($app->make(CacheManager::class));
             }
         });
 
@@ -147,7 +147,7 @@ trait ListensForStorageOpportunities
 
         $events->listen(ScheduledTaskStarting::class, function () use ($app): void {
             if (static::shouldListen() && static::commandIsApproved('schedule:run')) {
-                static::startRecording($app->make(CacheFactory::class));
+                static::startRecording($app->make(CacheManager::class));
             }
         });
     }
@@ -163,7 +163,7 @@ trait ListensForStorageOpportunities
                 return;
             }
 
-            static::startRecording($app->make(CacheFactory::class));
+            static::startRecording($app->make(CacheManager::class));
             RecordingState::current()->job = $event->job;
         });
 

@@ -10,11 +10,11 @@ use Hypervel\Contracts\Config\Repository;
 use function array_filter;
 use function is_array;
 
-abstract class BaseListener
+abstract readonly class BaseListener
 {
     public function __construct(
-        protected readonly CacheManager $cache,
-        protected readonly Repository $config,
+        protected CacheManager $cache,
+        protected Repository $config,
     ) {
     }
 
@@ -29,6 +29,9 @@ abstract class BaseListener
             return [];
         }
 
-        return array_filter($this->config->array('cache.stores'), static fn (mixed $store): bool => is_array($store) && ($store['driver'] ?? null) === 'swoole');
+        return array_filter(
+            $this->config->array('cache.stores', []),
+            static fn (mixed $store): bool => is_array($store) && ($store['driver'] ?? null) === 'swoole'
+        );
     }
 }

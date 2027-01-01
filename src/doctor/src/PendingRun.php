@@ -11,15 +11,15 @@ use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Support\Traits\Conditionable;
 use LogicException;
 
-use function is_string;
+use function array_push;
 
 /**
- * @phpstan-type BeforeDiagnostic Closure(Diagnostic): void
+ * @phpstan-type BeforeDiagnostic Closure(DiagnosticDefinition): void
  * @phpstan-type AfterDiagnostic Closure(DiagnosticOutcome): void
  * @phpstan-type GroupContinuation Closure(BeforeDiagnostic|null $before, AfterDiagnostic|null $after): void
  * @phpstan-type FixContinuation Closure(): DiagnosticFixOutcome
  */
-class PendingRun
+final class PendingRun
 {
     use Conditionable;
 
@@ -28,40 +28,40 @@ class PendingRun
      *
      * @var null|(Closure(string, GroupContinuation): void)
      */
-    protected ?Closure $observer = null;
+    private ?Closure $observer = null;
 
     /**
      * The callback that determines whether a failing diagnostic should be fixed.
      *
-     * @var null|(Closure(DiagnosticOutcome): (bool|string))
+     * @var null|(Closure(DiagnosticOutcome): bool)
      */
-    protected ?Closure $fix = null;
+    private ?Closure $fix = null;
 
     /**
      * The callback used to observe each applied fix.
      *
      * @var null|(Closure(DiagnosticOutcome, FixContinuation): void)
      */
-    protected ?Closure $fixObserver = null;
+    private ?Closure $fixObserver = null;
 
     /**
      * The callback invoked when applied fixes require the diagnostics to be re-run.
      *
      * @var null|(Closure(): void)
      */
-    protected ?Closure $beforeRerun = null;
+    private ?Closure $beforeRerun = null;
 
     /**
      * Whether the run should stop after the first failing diagnostic.
      */
-    protected bool $bail = false;
+    private bool $bail = false;
 
     /**
      * Create a new pending diagnostic run.
      */
     public function __construct(
-        protected Doctor $doctor,
-        protected DiagnosticSelection $selection,
+        private readonly Doctor $doctor,
+        private DiagnosticSelection $selection,
     ) {
     }
 
@@ -103,8 +103,8 @@ class PendingRun
      *
      * The callback receives the group name and a controlled continuation that
      * runs the group. The continuation accepts an optional "before" callback
-     * invoked before each diagnostic and an optional "after" callback invoked
-     * with each outcome.
+     * invoked with each diagnostic's definition before it is built, and an
+     * optional "after" callback invoked with each outcome.
      *
      * @param Closure(string, GroupContinuation): void $callback
      */
@@ -118,11 +118,7 @@ class PendingRun
     /**
      * Apply fixes approved by the given callback.
      *
-     * The callback may return false to skip the fix, true to apply a plain
-     * fix, or one of the result's fix option values to apply the fix with
-     * that choice.
-     *
-     * @param Closure(DiagnosticOutcome): (bool|string) $callback
+     * @param Closure(DiagnosticOutcome): bool $callback
      */
     public function fixUsing(Closure $callback): self
     {
@@ -183,13 +179,13 @@ class PendingRun
     /**
      * Check the selected diagnostics and gather their outcomes into a report.
      */
-    protected function check(): DiagnosticReport
+    private function check(): DiagnosticReport
     {
         $outcomes = [];
 
-        foreach ($this->doctor->selectedByGroup($this->selection) as $group => $diagnostics) {
-            $groupOutcomes = $this->checkGroup($group, $diagnostics);
-            $outcomes = [...$outcomes, ...$groupOutcomes];
+        foreach ($this->doctor->selectedByGroup($this->selection) as $diagnostics) {
+            $groupOutcomes = $this->checkGroup($diagnostics[0]->group, $diagnostics);
+            array_push($outcomes, ...$groupOutcomes);
 
             if ($this->bail && $this->hasFailure($groupOutcomes)) {
                 break;
@@ -202,10 +198,10 @@ class PendingRun
     /**
      * Check a diagnostic group while allowing its progress to be observed.
      *
-     * @param list<Diagnostic> $diagnostics
+     * @param list<DiagnosticDefinition> $diagnostics
      * @return list<DiagnosticOutcome>
      */
-    protected function checkGroup(string $group, array $diagnostics): array
+    private function checkGroup(string $group, array $diagnostics): array
     {
         if ($this->observer === null) {
             return $this->checkDiagnostics($diagnostics);
@@ -223,12 +219,12 @@ class PendingRun
     /**
      * Check the given diagnostics.
      *
-     * @param list<Diagnostic> $diagnostics
-     * @param null|(Closure(Diagnostic): void) $before
+     * @param list<DiagnosticDefinition> $diagnostics
+     * @param null|(Closure(DiagnosticDefinition): void) $before
      * @param null|(Closure(DiagnosticOutcome): void) $after
      * @return list<DiagnosticOutcome>
      */
-    protected function checkDiagnostics(array $diagnostics, ?Closure $before = null, ?Closure $after = null): array
+    private function checkDiagnostics(array $diagnostics, ?Closure $before = null, ?Closure $after = null): array
     {
         $outcomes = [];
 
@@ -257,7 +253,7 @@ class PendingRun
      *
      * @param list<DiagnosticOutcome> $outcomes
      */
-    protected function hasFailure(array $outcomes): bool
+    private function hasFailure(array $outcomes): bool
     {
         foreach ($outcomes as $outcome) {
             if ($outcome->result->status->failed()) {
@@ -271,16 +267,16 @@ class PendingRun
     /**
      * Apply a diagnostic fix while allowing it to be observed.
      */
-    protected function applyFix(DiagnosticOutcome $outcome, ?string $option): DiagnosticFixOutcome
+    private function applyFix(DiagnosticOutcome $outcome): DiagnosticFixOutcome
     {
         if ($this->fixObserver === null) {
-            return $this->doctor->fix($outcome, $option);
+            return $this->doctor->fix($outcome);
         }
 
         $fix = null;
 
-        ($this->fixObserver)($outcome, function () use (&$fix, $outcome, $option): DiagnosticFixOutcome {
-            return $fix = $this->doctor->fix($outcome, $option);
+        ($this->fixObserver)($outcome, function () use (&$fix, $outcome): DiagnosticFixOutcome {
+            return $fix = $this->doctor->fix($outcome);
         });
 
         return $fix ?? throw new LogicException('A fix observer must invoke its continuation.');
@@ -289,10 +285,10 @@ class PendingRun
     /**
      * Apply the approved fixes for the report's failing diagnostics.
      *
-     * @param Closure(DiagnosticOutcome): (bool|string) $fix
+     * @param Closure(DiagnosticOutcome): bool $fix
      * @return list<DiagnosticFixOutcome>
      */
-    protected function fixes(DiagnosticReport $report, Closure $fix): array
+    private function fixes(DiagnosticReport $report, Closure $fix): array
     {
         $fixes = [];
 
@@ -301,13 +297,11 @@ class PendingRun
                 continue;
             }
 
-            $decision = $fix($outcome);
-
-            if ($decision === false) {
+            if ($fix($outcome) !== true) {
                 continue;
             }
 
-            $fixes[] = $this->applyFix($outcome, is_string($decision) ? $decision : null);
+            $fixes[] = $this->applyFix($outcome);
         }
 
         return $fixes;

@@ -4,6 +4,24 @@ declare(strict_types=1);
 
 use Hypervel\Cache\SwooleStore;
 
+$prefix = env('CACHE_PREFIX', app_id() . '_cache:');
+
+$databaseStore = [
+    'driver' => 'database',
+    'connection' => env('DB_CACHE_CONNECTION'),
+    'table' => env('DB_CACHE_TABLE', 'cache'),
+    'lock_connection' => env('DB_CACHE_LOCK_CONNECTION'),
+    'lock_table' => env('DB_CACHE_LOCK_TABLE', 'cache_locks'),
+    'lock_lottery' => [2, 100],
+    'lock_timeout' => 86400,
+];
+
+$redisStore = [
+    'driver' => 'redis',
+    'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
+    'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
+];
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -20,25 +38,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Schedule Cache Store
+    | Coordination Store
     |--------------------------------------------------------------------------
     |
-    | This store coordinates scheduled tasks across processes and servers.
-    | Set it to null to use the default cache store.
+    | All processes must share one store for locks and worker signals.
+    | Select redis-coordination to use Redis instead of the database.
+    | Keep its prefix separate so clearing application data spares signals.
     |
     */
 
-    'schedule_store' => env('SCHEDULE_CACHE_STORE'),
+    'coordination_store' => env('CACHE_COORDINATION_STORE', 'database-coordination'),
 
     /*
     |--------------------------------------------------------------------------
     | Scheduled Cache Pruning
     |--------------------------------------------------------------------------
     |
-    | Pruning targets database layers of the default cache and Redis stores
-    | with tags enabled. A stores list overrides automatic selection for
-    | the scheduler and manual runs without arguments. A named stack includes
-    | its matching layers. The enabled switch controls only the scheduler.
+    | Pruning targets database layers of the default cache, the database
+    | coordination store and Redis stores with tags enabled. Set stores to
+    | override these targets for scheduled and manual runs without arguments.
+    | Stacks include matching layers. Only the scheduler checks enabled.
     |
     */
 
@@ -82,6 +101,8 @@ return [
     */
 
     'stores' => [
+        'null' => ['driver' => 'null'],
+
         'array' => [
             'driver' => 'array',
             'serialize' => false,
@@ -92,22 +113,13 @@ return [
             'serialize' => false,
         ],
 
-        'null' => ['driver' => 'null'],
-
         'session' => [
             'driver' => 'session',
             'key' => env('SESSION_CACHE_KEY', '_cache'),
         ],
 
-        'database' => [
-            'driver' => 'database',
-            'connection' => env('DB_CACHE_CONNECTION'),
-            'table' => env('DB_CACHE_TABLE', 'cache'),
-            'lock_connection' => env('DB_CACHE_LOCK_CONNECTION'),
-            'lock_table' => env('DB_CACHE_LOCK_TABLE', 'cache_locks'),
-            'lock_lottery' => [2, 100],
-            'lock_timeout' => 86400,
-        ],
+        'database' => $databaseStore,
+        'database-coordination' => [...$databaseStore, 'prefix' => '_coordination:' . $prefix],
 
         'file' => [
             'driver' => 'file',
@@ -115,12 +127,8 @@ return [
             'lock_path' => storage_path('framework/cache/data'),
         ],
 
-        'redis' => [
-            'driver' => 'redis',
-            'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-            'tags' => false, // Enabling the index requires Redis 8.0+ or Valkey 9.0+.
-            'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
-        ],
+        'redis' => [...$redisStore, 'tags' => false], // Tags require Redis 8.0+ or Valkey 9.0+.
+        'redis-coordination' => [...$redisStore, 'tags' => false, 'prefix' => '_coordination:' . $prefix],
 
         'swoole' => [
             'driver' => 'swoole',
@@ -185,5 +193,5 @@ return [
     |
     */
 
-    'prefix' => env('CACHE_PREFIX', app_id() . '_cache:'),
+    'prefix' => $prefix,
 ];

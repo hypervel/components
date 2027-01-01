@@ -13,7 +13,7 @@ class ConfiguredTest extends TestCase
     {
         config(['services.example.key' => 'secret']);
 
-        $this->assertSame('secret', Configured::string('services.example.key'));
+        $this->assertSame('secret', $this->app->make(Configured::class)->string('services.example.key'));
     }
 
     public function testFallsBackToTheDefaultForBlankOrNonStringValues(): void
@@ -23,9 +23,9 @@ class ConfiguredTest extends TestCase
             'services.example.array' => ['nested'],
         ]);
 
-        $this->assertNull(Configured::string('services.example.empty'));
-        $this->assertNull(Configured::string('services.example.array'));
-        $this->assertSame('default', Configured::string('services.example.absent', 'default'));
+        $this->assertNull($this->app->make(Configured::class)->string('services.example.empty'));
+        $this->assertNull($this->app->make(Configured::class)->string('services.example.array'));
+        $this->assertSame('default', $this->app->make(Configured::class)->string('services.example.absent', 'default'));
     }
 
     public function testReportsConfigurationKeysWithoutAUsableValueAsMissing(): void
@@ -41,7 +41,7 @@ class ConfiguredTest extends TestCase
             'services.example.blank',
             'services.example.empty-array',
             'services.example.absent',
-        ], Configured::missing([
+        ], $this->app->make(Configured::class)->missing([
             'services.example.null',
             'services.example.blank',
             'services.example.empty-array',
@@ -58,7 +58,7 @@ class ConfiguredTest extends TestCase
             'services.example.array' => ['nested'],
         ]);
 
-        $this->assertSame([], Configured::missing([
+        $this->assertSame([], $this->app->make(Configured::class)->missing([
             'services.example.string',
             'services.example.false',
             'services.example.zero',

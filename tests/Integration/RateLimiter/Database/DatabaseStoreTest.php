@@ -173,7 +173,7 @@ class DatabaseStoreTest extends DatabaseTestCase
 
             $store = new DatabaseStore(
                 $this->app->make(ConnectionResolverInterface::class),
-                null,
+                config()->string('database.default'),
                 'custom_rate_limits',
             );
             $key = str_repeat('p', 32);
@@ -450,7 +450,7 @@ class DatabaseStoreTest extends DatabaseTestCase
     {
         return new DatabaseStore(
             $this->app->make(ConnectionResolverInterface::class),
-            null,
+            config()->string('database.default'),
             'rate_limits',
         );
     }
@@ -460,10 +460,10 @@ class DatabaseStoreTest extends DatabaseTestCase
      */
     private function storeInterruptedBy(Closure $change): DatabaseStore
     {
-        return new class($this->app->make(ConnectionResolverInterface::class), null, 'rate_limits', $change) extends DatabaseStore {
+        return new class($this->app->make(ConnectionResolverInterface::class), config()->string('database.default'), 'rate_limits', $change) extends DatabaseStore {
             public function __construct(
                 ConnectionResolverInterface $connections,
-                ?string $connectionName,
+                string $connectionName,
                 string $table,
                 private ?Closure $change,
             ) {

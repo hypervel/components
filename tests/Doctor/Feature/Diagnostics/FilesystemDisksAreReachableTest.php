@@ -61,7 +61,7 @@ class FilesystemDisksAreReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new FilesystemDisksAreReachable)->check();
+        $result = $this->app->makeTransient(FilesystemDisksAreReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('The application can reach the default filesystem disk.', $result->summary);
@@ -69,11 +69,12 @@ class FilesystemDisksAreReachableTest extends TestCase
 
     #[TestWith([null])]
     #[TestWith([[]])]
-    public function testReportsADefaultDiskWithoutADriver(?array $record): void
+    #[TestWith(['local'])]
+    public function testReportsADefaultDiskWithoutADriver(array|string|null $record): void
     {
         config(['filesystems.default' => 'missing', 'filesystems.disks' => $record === null ? [] : ['missing' => $record]]);
 
-        $result = (new FilesystemDisksAreReachable)->check();
+        $result = $this->app->makeTransient(FilesystemDisksAreReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The default filesystem disk [missing] does not have a configured driver.', $result->summary);
@@ -86,11 +87,11 @@ class FilesystemDisksAreReachableTest extends TestCase
         $adapter = new LocalAdapter($this->root);
         Storage::set('registered', new LocalFilesystemAdapter(new Filesystem($adapter), $adapter));
 
-        $result = (new FilesystemDisksAreReachable)->check();
+        $result = $this->app->makeTransient(FilesystemDisksAreReachable::class)->check();
         $this->assertSame('pass', $result->status->value);
 
         File::deleteDirectory($this->root);
-        $result = (new FilesystemDisksAreReachable)->check();
+        $result = $this->app->makeTransient(FilesystemDisksAreReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The registered local disk root does not exist.', $result->details);
@@ -106,7 +107,7 @@ class FilesystemDisksAreReachableTest extends TestCase
         $missing = $this->root . '/missing';
         Storage::set('registered', Storage::build(['driver' => 'local', 'root' => $missing, 'lazy_root_creation' => true]));
 
-        $result = (new FilesystemDisksAreReachable)->check();
+        $result = $this->app->makeTransient(FilesystemDisksAreReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString($missing, $result->details);
@@ -123,7 +124,7 @@ class FilesystemDisksAreReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new FilesystemDisksAreReachable)->check();
+        $result = $this->app->makeTransient(FilesystemDisksAreReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertEquals([Link::docs('filesystem', 'configuration')], $result->links);

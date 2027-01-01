@@ -285,10 +285,24 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     }
 
     /**
-     * Qualify the given model class base name.
+     * Fail the command unless the name is a class name, with `/` or `\` between its segments.
+     */
+    protected function ensureModelNameIsValid(string $model): void
+    {
+        $segment = '[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*';
+
+        if (preg_match("/^[\\/\\\\]*{$segment}(?:[\\/\\\\]{$segment})*$/D", $model) !== 1) {
+            $this->fail("The model name [{$model}] is not a valid class name.");
+        }
+    }
+
+    /**
+     * Qualify the given model class base name, failing the command for a name that cannot be a class.
      */
     protected function qualifyModel(string $model): string
     {
+        $this->ensureModelNameIsValid($model);
+
         $model = ltrim($model, '\/');
 
         $model = str_replace('/', '\\', $model);

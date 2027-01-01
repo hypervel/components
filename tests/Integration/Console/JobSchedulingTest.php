@@ -23,7 +23,7 @@ class JobSchedulingTest extends TestCase
         Queue::fake();
 
         /** @var Schedule $scheduler */
-        $scheduler = new Schedule;
+        $scheduler = new Schedule($this->app->make('cache'));
 
         // all job names were set to an empty string so that the registered shutdown function in CallbackEvent does nothing
         // that function would in this test environment fire after everything was run, including the tearDown method
@@ -51,7 +51,7 @@ class JobSchedulingTest extends TestCase
         Queue::fake();
 
         /** @var Schedule $scheduler */
-        $scheduler = new Schedule;
+        $scheduler = new Schedule($this->app->make('cache'));
 
         // all job names were set to an empty string so that the registered shutdown function in CallbackEvent does nothing
         // that function would in this test environment fire after everything was run, including the tearDown method
@@ -93,7 +93,7 @@ class JobSchedulingTest extends TestCase
         Queue::fake();
 
         /** @var Schedule $scheduler */
-        $scheduler = new Schedule;
+        $scheduler = new Schedule($this->app->make('cache'));
         $scheduler->job(
             JobWithoutDefaultConnection::class,
             ScheduledJobIdentifier::Queue,
@@ -121,7 +121,7 @@ class JobSchedulingTest extends TestCase
         Queue::route(JobWithoutDefaultConnection::class, 'some-queue', 'some-connection');
 
         /** @var Schedule $scheduler */
-        $scheduler = new Schedule;
+        $scheduler = new Schedule($this->app->make('cache'));
 
         $scheduler->job(JobWithDefaultQueue::class)->name('')->everyMinute();
         $scheduler->job(JobWithoutDefaultQueue::class)->name('')->everyMinute();

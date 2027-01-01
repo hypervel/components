@@ -91,6 +91,15 @@ Schedule::command('emails:send John --force')->daily();
 Schedule::command(SendEmailsCommand::class, ['John', '--force'])->daily();
 ```
 
+Each array value reaches the command exactly as written, with no shell or string parsing. Pass a value that contains a backslash, a quote or a space in the array, since a command-line string is parsed like a shell line and removes unquoted backslashes. Give an argument or a flag as a list entry and an option's value under its long name, such as `['--queue' => 'mail']`. Any other string key, including a shortcut such as `-Q`, is rejected when the task is declared. Put a `'--'` entry before an argument that starts with a dash. A list repeats its option, and an empty list is rejected too:
+
+```php
+use App\Models\Audit;
+use App\Models\Session;
+
+Schedule::command('model:prune', ['--model' => [Audit::class, Session::class]])->daily();
+```
+
 Scheduled commands and closures run within the scheduler process, so static and singleton state persists between tasks. If a command needs a separate process, schedule it with `Schedule::exec('php artisan emails:send John --force')` instead.
 
 <a name="scheduling-artisan-closure-commands"></a>
@@ -202,6 +211,10 @@ We've already seen a few examples of how you may configure a task to run at spec
 
 </div>
 
+Times are 24-hour clock times such as `9`, `9:30` or `21:05:00`. Tasks start on the minute, so these methods ignore any seconds.
+
+An invalid cron expression, time or out-of-range value, such as `->hourlyAt(70)` or `->dailyAt('2:30pm')`, throws `InvalidArgumentException` when the task is registered. In `cron()`, write month and weekday ranges and steps with numbers, such as `1-5` for Monday to Friday. A name such as `MON` is accepted on its own or in a list, and `MON-FRI` or `MON/2` is rejected. A stepped weekday range must increase within one week, from 0 to 6 or 1 to 7, such as `5-7/2`.
+
 These methods may be combined with additional constraints to create even more finely tuned schedules that only run on certain days of the week. For example, you may schedule a command to run weekly on Monday:
 
 ```php
@@ -286,6 +299,8 @@ Schedule::command('emails:send')
     ->unlessBetween('23:00', '4:00');
 ```
 
+Both methods take 24-hour clock times such as `7:00` or `22:30:15` and compare them in the task's timezone. A window that ends before it starts runs past midnight. Any other format throws `InvalidArgumentException` when the task is registered.
+
 <a name="truth-test-constraints"></a>
 #### Truth Test Constraints
 
@@ -339,7 +354,7 @@ If you are repeatedly assigning the same timezone to all of your scheduled tasks
 'schedule_timezone' => 'America/Chicago',
 ```
 
-When this option is omitted, scheduled tasks use the application timezone.
+When this option is omitted, scheduled tasks use the application timezone. An unknown timezone name throws `DateInvalidTimeZoneException` when it is set.
 
 > [!WARNING]
 > Remember that some timezones utilize daylight saving time. When daylight saving time changes occur, your scheduled task may run twice or even not run at all. For this reason, we recommend avoiding timezone scheduling when possible.
@@ -369,11 +384,7 @@ Set the expiry longer than the longest expected run. After expiry another run ca
 
 Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Give callbacks a nonempty [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`. You cannot clear it while locking is enabled.
 
-`withoutOverlapping()` and `onOneServer()` require a [cache store](/docs/{{version}}/cache) with atomic locks. Set `SCHEDULE_CACHE_STORE` or leave it unset to use the default store. On one host, use the `file` store or point the `database` store at a shared SQLite file. `array` is local to one coroutine and `null` provides no exclusion.
-
-```ini
-SCHEDULE_CACHE_STORE=database
-```
+`withoutOverlapping()`, `onOneServer()`, pause and interrupt signals use the [coordination store](/docs/{{version}}/cache#coordination-store). The default is `database-coordination`. On one host, use a file cache or a database store backed by a shared SQLite file.
 
 <a name="running-tasks-on-one-server"></a>
 ### Running Tasks on One Server
@@ -406,12 +417,6 @@ public function boot(): void
 ```
 
 Scheduled callbacks without a [name](#naming-unique-jobs), including closures and invokable objects, are excluded and will continue to run on every server. The global setting also limits file session and file failed-job cleanup to one server. If each server stores its own files, use `onOneServer()` on individual shared tasks instead.
-
-You may use the `useCache` method to override the configured cache store used by the scheduler to obtain the atomic locks necessary for single-server tasks:
-
-```php
-Schedule::useCache('database');
-```
 
 <a name="naming-unique-jobs"></a>
 #### Naming Single Server Jobs
@@ -535,7 +540,7 @@ Schedule::daily()
 
 Packages register their maintenance commands when you run the scheduler. Use `php artisan schedule:list` to see the tasks enabled for your app. Their times use `app.schedule_timezone`, falling back to `app.timezone` (UTC by default). If the early morning is busy for your app, change the task's `schedule` in its package config. Set its `enabled` option to `false` to manage it yourself.
 
-Database maintenance runs on the configured connections. If your app stores data on other connections selected per request, use a scheduled closure to call the relevant Artisan commands inside `DB::usingConnection()` for each connection.
+Cache and rate limiter maintenance always uses each store’s configured connection. For tasks that follow the application database, such as session cleanup with no explicit connection, schedule the command inside `DB::usingConnection()` for each database.
 
 > [!WARNING]
 > Keep the scheduler running when it owns cleanup. Expired cache rows, stale Redis tag references and expired tokens can continue to accumulate even though the application no longer uses them.

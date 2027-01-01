@@ -13,7 +13,6 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\Console\Input\ArgvInput;
@@ -41,6 +40,7 @@ class DatabaseWipeCommandTest extends TestCase
 
         $app = new ApplicationDatabaseWipeStub([
             'db' => $db,
+            'config' => new Repository,
         ]);
 
         $command = new WipeCommand;
@@ -62,9 +62,7 @@ class DatabaseWipeCommandTest extends TestCase
         $command = new WipeCommand;
         $command->setHypervel($app);
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Supply a connection name for --database');
-        $command->run(new ArgvInput(['db:wipe', '--database']), new NullOutput);
+        $this->assertSame(1, $command->run(new ArgvInput(['db:wipe', '--database']), new NullOutput));
     }
 
     public function testWipeCommandRoutesToMigrationsConnection(): void

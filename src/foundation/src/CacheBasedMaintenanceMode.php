@@ -4,19 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation;
 
-use Hypervel\Contracts\Cache\Factory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Foundation\MaintenanceMode;
 
-class CacheBasedMaintenanceMode implements MaintenanceMode
+final readonly class CacheBasedMaintenanceMode implements MaintenanceMode
 {
     /**
      * Create a new cache based maintenance mode implementation.
      */
     public function __construct(
-        protected Factory $cache,
-        protected string $store,
-        protected string $key
+        private Repository $cache,
+        private string $key
     ) {
     }
 
@@ -25,7 +23,7 @@ class CacheBasedMaintenanceMode implements MaintenanceMode
      */
     public function activate(array $payload): void
     {
-        $this->getStore()->put($this->key, $payload, ttl: null);
+        $this->cache->put($this->key, $payload, ttl: null);
     }
 
     /**
@@ -33,7 +31,7 @@ class CacheBasedMaintenanceMode implements MaintenanceMode
      */
     public function deactivate(): void
     {
-        $this->getStore()->forget($this->key);
+        $this->cache->forget($this->key);
     }
 
     /**
@@ -41,7 +39,7 @@ class CacheBasedMaintenanceMode implements MaintenanceMode
      */
     public function active(): bool
     {
-        return $this->getStore()->has($this->key);
+        return $this->cache->has($this->key);
     }
 
     /**
@@ -49,14 +47,6 @@ class CacheBasedMaintenanceMode implements MaintenanceMode
      */
     public function data(): array
     {
-        return $this->getStore()->get($this->key) ?? [];
-    }
-
-    /**
-     * Get the cache store to use.
-     */
-    protected function getStore(): Repository
-    {
-        return $this->cache->store($this->store);
+        return $this->cache->get($this->key) ?? [];
     }
 }

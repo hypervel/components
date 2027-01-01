@@ -30,9 +30,10 @@ class JwtServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if ((Configured::array('jwt')['blacklist_enabled'] ?? false) === true
-            && Configured::string('jwt.providers.storage', CacheStorage::class) === CacheStorage::class) {
-            $usage->cacheStore(Configured::string('jwt.blacklist_store'));
+        $configured = $this->app->make(Configured::class);
+        if (($configured->array('jwt')['blacklist_enabled'] ?? false) === true
+            && $configured->string('jwt.providers.storage', CacheStorage::class) === CacheStorage::class) {
+            $usage->cacheStore($configured->string('jwt.blacklist_store'));
         }
     }
 

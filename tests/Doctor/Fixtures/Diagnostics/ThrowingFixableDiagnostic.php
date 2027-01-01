@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Fixtures\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use RuntimeException;
 
+#[DiagnosticMetadata(group: 'testing', name: 'Testing fixable diagnostic throws')]
 class ThrowingFixableDiagnostic extends Diagnostic implements Fixable
 {
-    public string $name = 'Testing fixable diagnostic throws';
-
-    public string $group = 'testing';
-
     /**
      * Run the diagnostic.
      */
@@ -27,7 +25,7 @@ class ThrowingFixableDiagnostic extends Diagnostic implements Fixable
     /**
      * Apply the diagnostic fix.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         return FixResult::pass('The diagnostic was fixed.');
     }

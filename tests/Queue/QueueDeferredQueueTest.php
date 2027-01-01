@@ -29,6 +29,7 @@ use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -534,7 +535,7 @@ class QueueDeferredQueueTest extends TestCase
 
         $cache = new Repository(new WorkerArrayStore);
         $job = new DeferredQueueAfterCommitUniqueJob;
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock(CoordinationCache::using($cache));
         $this->assertTrue($lock->acquireForDispatch($job));
         $metadata = DispatchLockContext::peekPayloadMetadata($job);
         $this->assertNotNull($metadata);

@@ -341,7 +341,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
     private function cacheWithSwooleStores(string ...$names): CacheManager&DoubleInterface
     {
         $cache = Double::for(CacheManager::class)->strict();
-        $cache->allows('hasCustomCreator')->returns(false);
+        $cache->expects('hasCustomCreator')->with('swoole')->returns(false);
 
         foreach ($names as $name) {
             $repository = Double::for(CacheRepository::class)->strict();

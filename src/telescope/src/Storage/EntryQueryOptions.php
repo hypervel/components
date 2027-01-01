@@ -6,6 +6,10 @@ namespace Hypervel\Telescope\Storage;
 
 use Hypervel\Http\Request;
 
+use function array_filter;
+use function is_string;
+use function trim;
+
 class EntryQueryOptions
 {
     /**
@@ -31,7 +35,7 @@ class EntryQueryOptions
     /**
      * The ID that all retrieved entries should be less than.
      */
-    public int|string|null $beforeSequence = null;
+    public ?int $beforeSequence = null;
 
     /**
      * The list of UUIDs of entries to retrieve.
@@ -50,14 +54,29 @@ class EntryQueryOptions
      */
     public static function fromRequest(Request $request): static
     {
+        // The batch and entry IDs are UUID columns, which PostgreSQL refuses to compare with anything else.
+        $input = $request->validate([
+            'batch_id' => ['nullable', 'uuid'],
+            'uuids' => ['nullable', 'list'],
+            'uuids.*' => ['required', 'uuid'],
+            'before' => ['nullable', 'integer', 'min:1'],
+            'tag' => ['nullable', 'string'],
+            'family_hash' => ['nullable', 'string'],
+            'take' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        // The dashboard sends an empty string for a filter that is not set. Validation skips a blank
+        // string, so one made only of spaces is absent too, whether or not a middleware trimmed it.
+        $input = array_filter($input, static fn (mixed $value): bool => $value !== null && (! is_string($value) || trim($value) !== ''));
+
         return (new static)
-            ->batchId($request->batch_id)
-            ->uuids($request->uuids)
-            ->beforeSequence($request->before)
-            ->tag($request->tag)
+            ->batchId($input['batch_id'] ?? null)
+            ->uuids($input['uuids'] ?? null)
+            ->beforeSequence(isset($input['before']) ? (int) $input['before'] : null)
+            ->tag($input['tag'] ?? null)
             ->exactTag($request->boolean('exact_tag'))
-            ->familyHash($request->family_hash)
-            ->limit((int) ($request->take ?? 50));
+            ->familyHash($input['family_hash'] ?? null)
+            ->limit((int) ($input['take'] ?? 50));
     }
 
     /**
@@ -98,9 +117,9 @@ class EntryQueryOptions
      *
      * @return $this
      */
-    public function beforeSequence(int|string|null $id): static
+    public function beforeSequence(?int $id): static
     {
-        $this->beforeSequence = $id === '' ? null : $id;
+        $this->beforeSequence = $id;
 
         return $this;
     }
@@ -112,7 +131,7 @@ class EntryQueryOptions
      */
     public function tag(?string $tag): static
     {
-        $this->tag = $tag === '' ? null : $tag;
+        $this->tag = $tag;
 
         return $this;
     }

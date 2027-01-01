@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Console;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Horizon\Console\Concerns\SendsProcessSignals;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Queue\Queue;
@@ -30,11 +30,11 @@ class TerminateCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(CacheFactory $cache, MasterSupervisorRepository $masters): int
+    public function handle(CacheManager $cache, MasterSupervisorRepository $masters): int
     {
         $status = $this->signalMasters($masters, $this->option('wait') ? SIGQUIT : SIGTERM, 'terminate');
 
-        $cache->store()->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
+        $cache->coordinationStore()->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
 
         return $status;
     }

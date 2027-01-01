@@ -13,6 +13,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -101,6 +102,18 @@ class DatabaseMigrationMakeCommandTest extends TestCase
             ->with('create_foo', '/home/hypervel/vendor/hypervel-package/migrations', 'users', true)
             ->returns('/home/hypervel/vendor/hypervel-package/migrations/2021_04_23_110457_create_foo.php');
         $this->runCommand($command, ['name' => 'create_foo', '--path' => 'vendor/hypervel-package/migrations', '--create' => 'users']);
+    }
+
+    #[TestWith([''])]
+    #[TestWith([null])]
+    public function testABlankPathCreatesNoMigration(?string $path): void
+    {
+        $creator = Double::for(MigrationCreator::class)->strict();
+        $creator->expects('create')->never();
+        $command = new MigrateMakeCommand($creator);
+        $command->setHypervel(new ApplicationDatabaseMigrationMakeStub);
+
+        $this->assertSame(1, $this->runCommand($command, ['name' => 'create_foo', '--path' => $path]));
     }
 
     public function testMigrationIsCreatedInTheSelectedModule(): void

@@ -47,7 +47,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function __construct(
         protected ConnectionResolverInterface $connections,
-        protected ?string $connectionName,
+        protected readonly string $connectionName,
         protected string $table,
     ) {
         ConnectionName::requireWritable($connectionName);
@@ -55,9 +55,7 @@ class DatabaseStore implements PrunableStore, Store
 
     private function connection(): ConnectionInterface
     {
-        return $this->connections->connection(
-            $this->connectionName ?? ConnectionName::requireWritable($this->connections->getDefaultConnection())
-        );
+        return $this->connections->connection($this->connectionName);
     }
 
     /**
@@ -670,7 +668,7 @@ class DatabaseStore implements PrunableStore, Store
         // concurrent update commits, exhausting the limiter's transaction attempts.
         if ($isolationLevel !== null
             && (! is_string($isolationLevel) || strcasecmp($isolationLevel, 'read committed') !== 0)) {
-            $connectionName = $connection->getName() ?? $this->connectionName ?? 'default';
+            $connectionName = $connection->getName() ?? $this->connectionName;
 
             throw new InvalidArgumentException(
                 "PostgreSQL database rate limiter connection [{$connectionName}] must use READ COMMITTED transaction isolation."

@@ -19,6 +19,7 @@ use Hypervel\Console\Events\ScheduledTaskSkipped;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -106,7 +107,7 @@ class EventsTest extends TestCase
 
     public function testScheduledTaskStartingCarriesTask(): void
     {
-        $task = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $task = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
 
         $event = new ScheduledTaskStarting($task);
 
@@ -115,7 +116,7 @@ class EventsTest extends TestCase
 
     public function testScheduledTaskFinishedCarriesTaskAndRuntime(): void
     {
-        $task = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $task = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
 
         $event = new ScheduledTaskFinished($task, 1.23);
 
@@ -125,7 +126,7 @@ class EventsTest extends TestCase
 
     public function testScheduledTaskSkippedCarriesTask(): void
     {
-        $task = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $task = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
 
         $event = new ScheduledTaskSkipped($task);
 
@@ -134,7 +135,7 @@ class EventsTest extends TestCase
 
     public function testScheduledTaskFailedCarriesTaskAndException(): void
     {
-        $task = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $task = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $exception = new RuntimeException('Task failed');
 
         $event = new ScheduledTaskFailed($task, $exception);
@@ -145,7 +146,7 @@ class EventsTest extends TestCase
 
     public function testScheduledBackgroundTaskFinishedCarriesTask(): void
     {
-        $task = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $task = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
 
         $event = new ScheduledBackgroundTaskFinished($task);
 

@@ -104,9 +104,9 @@ class EntryModel extends Model
      */
     protected function whereBatchId(Builder $query, EntryQueryOptions $options): static
     {
-        $query->when($options->batchId, function ($query, $batchId) {
-            return $query->where('batch_id', $batchId);
-        });
+        if ($options->batchId !== null) {
+            $query->where('batch_id', $options->batchId);
+        }
 
         return $this;
     }
@@ -157,9 +157,9 @@ class EntryModel extends Model
      */
     protected function whereFamilyHash(Builder $query, EntryQueryOptions $options): static
     {
-        $query->when($options->familyHash, function ($query, $hash) {
-            return $query->where('family_hash', $hash);
-        });
+        if ($options->familyHash !== null) {
+            $query->where('family_hash', $options->familyHash);
+        }
 
         return $this;
     }
@@ -187,7 +187,7 @@ class EntryModel extends Model
      */
     protected function filter(Builder $query, EntryQueryOptions $options): static
     {
-        if ($options->familyHash || $options->tag !== null || $options->batchId) {
+        if ($options->familyHash !== null || $options->tag !== null || $options->batchId !== null) {
             return $this;
         }
 

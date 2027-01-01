@@ -770,3 +770,5 @@ Your users can also publish all publishable files defined by your package's serv
 ```shell
 php artisan vendor:publish --provider="Your\Package\ServiceProvider"
 ```
+
+A blank `--tag` or `--provider` value fails the command instead of publishing every file, and neither option can be combined with `--all`.

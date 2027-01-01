@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Http;
 
-use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Cache\CacheManager;
+use Hypervel\Http\Request;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 use Hypervel\Telescope\EntryType;
-use Hypervel\Telescope\Http\Controllers\RecordingController;
+use Hypervel\Telescope\Http\Controllers\DumpController;
 use Hypervel\Telescope\Http\Middleware\Authorize;
+use Hypervel\Telescope\Storage\EntryQueryOptions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Telescope\FeatureTestCase;
+use JMac\Testing\Double;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function array_column;
 use function http_build_query;
@@ -75,14 +80,54 @@ class RouteTest extends FeatureTestCase
         ];
     }
 
-    public function testDumpEntriesRemainReadableWhenCachingIsDisabled(): void
+    public function testDumpEntriesRemainReadableWhenCoordinationIsUnavailable(): void
     {
-        config(['cache.default' => 'disabled', 'cache.stores.disabled.driver' => 'null']);
+        $cache = Double::for(CacheManager::class)->strict();
+        $cache->expects('coordinationStore')->throws(new RuntimeException('Cache unavailable.'));
+        $this->app->instance(DumpController::class, new DumpController($cache));
         $entry = EntryModelFactory::new()->create(['type' => EntryType::DUMP]);
 
         $this->post('/telescope/telescope-api/dumps')
             ->assertSuccessful()
             ->assertJsonExactFragment($entry->uuid, 'entries.0.id');
+    }
+
+    public function testBlankFiltersAreAbsentWithoutMiddlewareThatNormalizesInput(): void
+    {
+        // The dashboard sends an empty string for an unset filter, and an application can turn off
+        // the middleware that trims input, so the request is read here as it arrived.
+        $options = EntryQueryOptions::fromRequest(Request::create('/', 'POST', [
+            'tag' => '0',
+            'family_hash' => '',
+            'batch_id' => ' ',
+            'before' => '',
+            'take' => ' ',
+            'uuids' => [],
+        ]));
+
+        $this->assertSame('0', $options->tag);
+        $this->assertNull($options->familyHash);
+        $this->assertNull($options->batchId);
+        $this->assertNull($options->beforeSequence);
+        $this->assertSame(50, $options->limit);
+        $this->assertSame([], $options->uuids);
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     */
+    #[TestWith([['take' => 0], 'take'])]
+    #[TestWith([['take' => -1], 'take'])]
+    #[TestWith([['before' => 'latest'], 'before'])]
+    #[TestWith([['before' => 0], 'before'])]
+    #[TestWith([['batch_id' => 'not-a-uuid'], 'batch_id'])]
+    #[TestWith([['uuids' => ['not-a-uuid']], 'uuids.0'])]
+    #[TestWith([['uuids' => ['']], 'uuids.0'])]
+    public function testAnInvalidFilterIsAValidationErrorInsteadOfAQuery(array $query, string $field): void
+    {
+        $this->postJson('/telescope/telescope-api/logs?' . http_build_query($query))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
     }
 
     public function testTagLinksMatchLiterallyWhileSearchesMatchAnyListedTag(): void
@@ -131,17 +176,16 @@ class RouteTest extends FeatureTestCase
         $this->assertCount(51, $response->json('batch'));
     }
 
-    public function testRecordingControllerUsesTheCacheRepository(): void
+    public function testRecordingRequestsSetTheDesiredStateEvenWhenTheDashboardIsStale(): void
     {
-        $cache = $this->app->make(Repository::class);
-        $cache->forget('telescope:pause-recording');
-        $controller = $this->app->make(RecordingController::class);
+        $cache = $this->app->make('cache')->coordinationStore();
+        $url = '/telescope/telescope-api/recording';
 
-        $this->assertSame(['success' => true], $controller->toggle());
-        $this->assertTrue($cache->get('telescope:pause-recording'));
-
-        $this->assertSame(['success' => true], $controller->toggle());
-        $this->assertNull($cache->get('telescope:pause-recording'));
+        $this->putJson($url, [])->assertUnprocessable();
+        foreach ([false, false, true, true] as $recording) {
+            $this->putJson($url, ['recording' => $recording])->assertSuccessful();
+            $this->assertSame(! $recording, $cache->get('telescope:pause-recording', false));
+        }
     }
 
     private function registerAssertJsonExactFragmentMacro(): void

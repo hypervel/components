@@ -6,7 +6,8 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
 use Hypervel\Doctor\Diagnostics\PhpVersionSatisfiesComposerRequirement;
 use Hypervel\Doctor\Results\Link;
-use Hypervel\Doctor\Support\ComposerJson;
+use Hypervel\Doctor\Support\InstalledPackages;
+use Hypervel\Doctor\Support\PhpRuntime;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
@@ -127,18 +128,15 @@ class PhpVersionSatisfiesComposerRequirementTest extends TestCase
             'require' => ['php' => $constraint],
         ], JSON_THROW_ON_ERROR));
 
-        $diagnostic = new class($this->app->make(ComposerJson::class)) extends PhpVersionSatisfiesComposerRequirement {
-            public string $version;
-
-            /**
-             * Supply a platform version independently of the test runner's PHP build.
-             */
-            protected function phpVersion(): string
-            {
-                return $this->version;
-            }
-        };
-        $diagnostic->version = $version;
+        $diagnostic = new PhpVersionSatisfiesComposerRequirement($this->app->make(InstalledPackages::class), new PhpRuntime(
+            version: $version,
+            assertions: -1,
+            opcacheLoaded: false,
+            opcacheEnabled: false,
+            opcacheEnabledForCli: false,
+            opcacheValidatesTimestamps: false,
+            opcacheFileUpdateProtection: 0,
+        ));
 
         $result = $diagnostic->check();
 

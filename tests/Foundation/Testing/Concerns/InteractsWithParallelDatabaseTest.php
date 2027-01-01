@@ -146,14 +146,6 @@ class InteractsWithParallelDatabaseTest extends TestCase
             ],
         ];
 
-        yield 'relative SQLite URL' => [
-            ['url' => 'sqlite:///storage/test-database.sqlite'],
-            [
-                'driver' => 'sqlite',
-                'database' => 'storage/test-database.sqlite_test_7',
-            ],
-        ];
-
         yield 'absolute SQLite URL' => [
             ['url' => 'sqlite:////tmp/test-database.sqlite'],
             [
@@ -178,6 +170,20 @@ class InteractsWithParallelDatabaseTest extends TestCase
             $connections = $config->array('database.connections');
             $this->assertSame('reports_test_7', $connections['primary.read']['database']);
             $this->assertSame($sibling, $connections['primary']);
+        });
+    }
+
+    public function testARelativeSqliteFilenameIsRejectedBeforeAWorkerDatabaseIsNamed(): void
+    {
+        $config = $this->app->make('config');
+        $configurationPath = 'database.connections.' . $config->get('database.default');
+        $config->set($configurationPath, ['url' => 'sqlite:///storage/test-database.sqlite']);
+
+        $this->withParallelEnvironment('7', false, function (): void {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage('SQLite database [storage/test-database.sqlite] must be an absolute path.');
+
+            $this->configureParallelDatabaseName($this->app);
         });
     }
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\View;
 
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\View\Compilers\BladeCompiler;
@@ -118,7 +117,7 @@ class ViewServiceProvider extends ServiceProvider
     public function registerFileEngine(EngineResolver $resolver): void
     {
         $resolver->register('file', function () {
-            return new FileEngine(Container::getInstance()->make('files'));
+            return new FileEngine($this->app->make('files'));
         });
     }
 
@@ -128,7 +127,7 @@ class ViewServiceProvider extends ServiceProvider
     public function registerPhpEngine(EngineResolver $resolver): void
     {
         $resolver->register('php', function () {
-            return new PhpEngine(Container::getInstance()->make('files'));
+            return new PhpEngine($this->app->make('files'));
         });
     }
 
@@ -138,11 +137,9 @@ class ViewServiceProvider extends ServiceProvider
     public function registerBladeEngine(EngineResolver $resolver): void
     {
         $resolver->register('blade', function () {
-            $app = Container::getInstance();
-
             return new CompilerEngine(
-                $app->make('blade.compiler'),
-                $app->make('files'),
+                $this->app->make('blade.compiler'),
+                $this->app->make('files'),
             );
         });
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Contracts\Foundation\MaintenanceMode;
 use Hypervel\Support\Manager;
@@ -37,8 +38,7 @@ class MaintenanceModeManager extends Manager
     protected function createCacheDriver(): CacheBasedMaintenanceMode
     {
         return new CacheBasedMaintenanceMode(
-            $this->container->make('cache'),
-            $this->config->string('app.maintenance.store'),
+            $this->container->make(CacheManager::class)->coordinationStore(),
             'hypervel:foundation:down'
         );
     }

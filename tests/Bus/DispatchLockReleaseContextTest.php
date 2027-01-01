@@ -22,12 +22,16 @@ use Hypervel\Coroutine\Waiter;
 use Hypervel\Engine\Channel;
 use Hypervel\Events\Dispatcher as EventsDispatcher;
 use Hypervel\Queue\BackgroundQueue;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 class DispatchLockReleaseContextTest extends TestCase
 {
+    use VerifiesDoubles;
+
     #[DataProvider('releasePaths')]
     public function testReleaseRestoresAcquisitionContextAndPreservesOtherContexts(string $kind, bool $snapshot): void
     {
@@ -40,7 +44,8 @@ class DispatchLockReleaseContextTest extends TestCase
             };
         });
         $cache = new Repository(new ReleaseContextCacheStore);
-        $lock = $kind === 'unique' ? new UniqueLock($cache) : new DebounceLock($cache);
+        $manager = CoordinationCache::using($cache);
+        $lock = $kind === 'unique' ? new UniqueLock($manager) : new DebounceLock($manager);
         $job = new ReleaseContextJob;
 
         CoroutineContext::set(ReleaseContextCacheStore::CONTEXT_KEY, 'first:');
@@ -92,7 +97,8 @@ class DispatchLockReleaseContextTest extends TestCase
         $cache = new Repository(new WorkerArrayStore);
         $job = new ReleaseContextJob;
 
-        foreach ([new UniqueLock($cache), new DebounceLock($cache)] as $lock) {
+        $manager = CoordinationCache::using($cache);
+        foreach ([new UniqueLock($manager), new DebounceLock($manager)] as $lock) {
             try {
                 $lock->acquireForDispatch($job);
                 $this->fail('Context capture should have failed before acquisition.');
@@ -113,7 +119,7 @@ class DispatchLockReleaseContextTest extends TestCase
         DispatchLockContext::captureReleaseContextUsing(static fn () => static fn () => throw $exception);
         CoroutineContext::set(ReleaseContextCacheStore::CONTEXT_KEY, 'first:');
         $job = new ReleaseContextJob;
-        (new UniqueLock(new Repository(new ReleaseContextCacheStore)))->acquireForDispatch($job);
+        (new UniqueLock(CoordinationCache::using(new Repository(new ReleaseContextCacheStore))))->acquireForDispatch($job);
         CoroutineContext::set(ReleaseContextCacheStore::CONTEXT_KEY, 'second:');
 
         try {
@@ -151,7 +157,7 @@ class DispatchLockReleaseContextTest extends TestCase
         try {
             (new Waiter)->wait(function () use ($queue, $cache, $job): void {
                 CoroutineContext::set(ReleaseContextCacheStore::CONTEXT_KEY, 'first:');
-                $this->assertTrue((new UniqueLock($cache))->acquireForDispatch($job));
+                $this->assertTrue((new UniqueLock(CoordinationCache::using($cache)))->acquireForDispatch($job));
                 $queue->later(60, $job);
                 $this->assertFalse(DispatchLockContext::has($job));
             });

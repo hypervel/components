@@ -9,10 +9,10 @@ use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_map;
+use function assert;
 use function json_decode;
 use function json_encode;
 use function max;
@@ -41,11 +41,8 @@ class ListOutboxCommand extends Command
      */
     public function handle(): void
     {
-        $limit = (int) $this->option('limit');
-
-        if ($limit < 1 || $limit > 1000) {
-            throw new InvalidArgumentException('The outbox listing limit must be between 1 and 1000.');
-        }
+        $limit = $this->optionInteger('limit', minimum: 1, maximum: 1000);
+        assert($limit !== null);
 
         $database = $this->argument('database');
         $rows = [];

@@ -62,7 +62,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $oversized = str_repeat('a', 1021);
 
         foreach ([[$oversized, 'worker'], ['reports', $oversized]] as [$name, $owner]) {
-            $lock = new DatabaseLock(app('db'), null, $name, 'cache_locks', 60, $owner, [1, 1]);
+            $lock = new DatabaseLock(app('db'), config()->string('database.default'), $name, 'cache_locks', 60, $owner, [1, 1]);
             try {
                 $lock->acquire();
                 $this->fail('An overlong lock identifier was accepted.');
@@ -298,7 +298,6 @@ class DatabaseLockTest extends DatabaseTestCase
     private function resolverFor(Connection $connection): ConnectionResolverInterface
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->allows('getDefaultConnection')->returns('testing');
         $resolver->allows('connection')->with('testing')->returns($connection);
 
         return $resolver;
@@ -327,7 +326,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection->expects('transactionLevel')->times($hasConcurrencyError ? 1 : 0)->returns(0);
         $connection->expects('table')->times($hasConcurrencyError ? 2 : 1)->with('cache_locks')->returns($table);
 
-        $lock = new DatabaseLock($this->resolverFor($connection), null, 'foo', 'cache_locks', 0, lottery: [1, 1]);
+        $lock = new DatabaseLock($this->resolverFor($connection), 'testing', 'foo', 'cache_locks', 0, lottery: [1, 1]);
 
         if ($hasConcurrencyError) {
             $this->assertTrue($lock->acquire());
@@ -355,7 +354,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection->allows('transactionLevel')->returns(1);
         $connection->expects('table')->with('cache_locks')->returns($insertBuilder);
 
-        $lock = new DatabaseLock($this->resolverFor($connection), null, 'foo', 'cache_locks', 10, lottery: null);
+        $lock = new DatabaseLock($this->resolverFor($connection), 'testing', 'foo', 'cache_locks', 10, lottery: null);
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessageIsOrContains('Deadlock found when trying to get lock');
@@ -385,7 +384,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection->expects('transactionLevel')->times($hasConcurrencyError ? 1 : 0)->returns(0);
         $connection->expects('table')->with('cache_locks')->returns($deleteBuilder);
 
-        $lock = new DatabaseLock($this->resolverFor($connection), null, 'foo', 'cache_locks', 10, $owner);
+        $lock = new DatabaseLock($this->resolverFor($connection), 'testing', 'foo', 'cache_locks', 10, $owner);
 
         if ($hasConcurrencyError) {
             $this->assertTrue($lock->release());
@@ -414,7 +413,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection->expects('transactionLevel')->returns(1);
         $connection->expects('table')->with('cache_locks')->returns($deleteBuilder);
 
-        $lock = new DatabaseLock($this->resolverFor($connection), null, 'foo', 'cache_locks', 10);
+        $lock = new DatabaseLock($this->resolverFor($connection), 'testing', 'foo', 'cache_locks', 10);
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessageIsOrContains('Deadlock found when trying to get lock');
@@ -442,7 +441,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection->expects('transactionLevel')->returns(1);
         $connection->expects('table')->with('cache_locks')->returns($deleteBuilder);
 
-        $lock = new DatabaseLock($this->resolverFor($connection), null, 'foo', 'cache_locks', 10, $owner);
+        $lock = new DatabaseLock($this->resolverFor($connection), 'testing', 'foo', 'cache_locks', 10, $owner);
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessageIsOrContains('Serialization failure: 1213 Deadlock');

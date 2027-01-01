@@ -15,7 +15,7 @@ class ApplicationTimezoneIsValidTest extends TestCase
     {
         config(['app.timezone' => null]);
 
-        $result = (new ApplicationTimezoneIsValid)->check();
+        $result = $this->app->makeTransient(ApplicationTimezoneIsValid::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('application-timezone-is-valid.missing', $result->code);
@@ -33,7 +33,7 @@ class ApplicationTimezoneIsValidTest extends TestCase
 
         config(['app.timezone' => $timezone]);
 
-        $result = (new ApplicationTimezoneIsValid)->check();
+        $result = $this->app->makeTransient(ApplicationTimezoneIsValid::class)->check();
 
         $this->assertSame('warn', $result->status->value);
         $this->assertSame('application-timezone-is-valid.backward-compatible', $result->code);
@@ -48,14 +48,14 @@ class ApplicationTimezoneIsValidTest extends TestCase
     {
         config(['app.timezone' => $timezone]);
 
-        $this->assertSame('pass', (new ApplicationTimezoneIsValid)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(ApplicationTimezoneIsValid::class)->check()->status->value);
     }
 
     public function testReportsAnInvalidApplicationTimezone(): void
     {
         config(['app.timezone' => 'Invalid/Timezone']);
 
-        $result = (new ApplicationTimezoneIsValid)->check();
+        $result = $this->app->makeTransient(ApplicationTimezoneIsValid::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('application-timezone-is-valid.invalid', $result->code);

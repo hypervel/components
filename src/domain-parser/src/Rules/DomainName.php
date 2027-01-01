@@ -7,7 +7,7 @@ namespace Hypervel\DomainParser\Rules;
 use Hypervel\DomainParser\DomainParser;
 use Stringable;
 
-class DomainName extends DomainRule
+final readonly class DomainName extends DomainRule
 {
     /**
      * Determine whether the domain passes the rule.

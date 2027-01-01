@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Jwt\Integrations\Tenancy;
 
 use Hypervel\Auth\Access\AuthorizationException;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
@@ -33,6 +34,7 @@ class TenancyIntegration
     public function __construct(
         protected Application $app,
         protected Repository $config,
+        private readonly CacheManager $cache,
         protected TenancyManager $tenancy,
         protected TenantRepository $repository,
         protected TokenTenantBinding $binding,
@@ -70,7 +72,7 @@ class TenancyIntegration
         }
 
         $storeName ??= $this->config->string('cache.default');
-        if (($this->config->array('cache.stores')[$storeName]['driver'] ?? null) === 'tenant') {
+        if ($this->cache->getStoreNamesForDriver('tenant', $storeName) !== []) {
             throw MisconfigurationException::because(
                 "jwt.blacklist_store [{$storeName}] cannot use the [tenant] driver. Blacklist checks run before tenant resolution on token-resolved routes; configure a shared non-tenant cache store.",
             );

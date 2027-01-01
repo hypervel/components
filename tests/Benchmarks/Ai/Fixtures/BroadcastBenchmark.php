@@ -153,7 +153,7 @@ class BroadcastBenchmark extends TestCase
             $workerOperation = null;
             $workerOptions = null;
             if ($mode === 'queued') {
-                $worker = new class(app('queue'), app(Dispatcher::class), app(ExceptionHandler::class), static fn (): bool => false) extends Worker {
+                $worker = new class(app('queue'), app(Dispatcher::class), app(ExceptionHandler::class), static fn (): bool => false, app('cache')) extends Worker {
                     /**
                      * Leave the test process's signal handlers untouched.
                      */
@@ -162,7 +162,6 @@ class BroadcastBenchmark extends TestCase
                         return false;
                     }
                 };
-                $worker->setCache(app('cache')->store());
                 $workerOptions = new WorkerOptions(
                     concurrency: $concurrency,
                     maxJobs: $expected,

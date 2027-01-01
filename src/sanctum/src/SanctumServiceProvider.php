@@ -142,8 +142,10 @@ class SanctumServiceProvider extends ServiceProvider implements ReportsRedisUsag
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if (Sanctum::cacheEnabled(config())) {
-            $usage->cacheStore(Configured::string('sanctum.cache.store'));
+        $config = $this->app->make(ConfigRepository::class);
+        $configured = $this->app->make(Configured::class);
+        if (Sanctum::cacheEnabled($config)) {
+            $usage->cacheStore($configured->string('sanctum.cache.store'));
         }
     }
 

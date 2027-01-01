@@ -13,6 +13,7 @@ use Hypervel\Coroutine\Exceptions\ChannelClosedException;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -57,6 +58,14 @@ class ConcurrentTest extends TestCase
         }
 
         $this->assertSame(15, $count);
+    }
+
+    public function testALimitBelowOneIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The concurrency limit must be at least 1, 0 given.');
+
+        new Concurrent(0);
     }
 
     public function testException(): void

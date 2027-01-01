@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console\Scheduling;
 
 use Closure;
+use DateInvalidTimeZoneException;
 use DateTimeZone;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -21,8 +22,9 @@ use Hypervel\Mail\Message;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -84,7 +86,7 @@ class EventTest extends TestCase
 
     public function testSendOutputTo(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -v');
 
         $event->sendOutputTo($output = 'test.log');
 
@@ -105,16 +107,16 @@ class EventTest extends TestCase
 
     public function testDaysOfMonthMethod(): void
     {
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->daysOfMonth(1, 15);
         $this->assertSame('0 0 1,15 * *', $event->getExpression());
 
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->daysOfMonth([1, 10, 20, 30]);
         $this->assertSame('0 0 1,10,20,30 * *', $event->getExpression());
 
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->daysOfMonth(days: [1, 15]);
         $this->assertSame('0 0 1,15 * *', $event->getExpression());
 
@@ -124,14 +126,14 @@ class EventTest extends TestCase
 
     public function testEventDoesNotRunWhenPausedByDefault(): void
     {
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $this->assertFalse($event->runsWhenPaused());
     }
 
     public function testEventRunsWhenMarkedAsEvenWhenPaused(): void
     {
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->evenWhenPaused();
 
         $this->assertTrue($event->runsWhenPaused());
@@ -139,7 +141,7 @@ class EventTest extends TestCase
 
     public function testNeverCheckedRepeatableEventIsNotReadyToRepeat(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->repeatSeconds = 1;
 
         $this->assertFalse($event->shouldRepeatNow());
@@ -148,7 +150,7 @@ class EventTest extends TestCase
     public function testRunIndicatesWhenSkippedBecauseOverlapping(): void
     {
         $beforeCallbackCalled = false;
-        $event = new class(new FakeEventMutex, 'php -i') extends Event {
+        $event = new class(new EventMutex(CoordinationCache::make()), 'php -i') extends Event {
             public bool $executed = false;
 
             /**
@@ -163,6 +165,7 @@ class EventTest extends TestCase
         };
 
         $event->withoutOverlapping();
+        $this->assertNotNull($event->mutex->acquire($event));
         $event->before(function () use (&$beforeCallbackCalled): void {
             $beforeCallbackCalled = true;
         });
@@ -175,7 +178,8 @@ class EventTest extends TestCase
 
     public function testRunResetsSkippedBecauseOverlapping(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $lock = Double::for(Lock::class)->strict();
+        $eventMutex = new EventMutex(CoordinationCache::withLock($lock));
         $event = new class($eventMutex, 'php -i') extends Event {
             public int $executions = 0;
 
@@ -190,8 +194,7 @@ class EventTest extends TestCase
             }
         };
 
-        $lock = Double::for(Lock::class)->strict();
-        $eventMutex->expects('acquire')->times(2)->with(Argument::same($event))->returns(null, $lock);
+        $lock->expects('acquire')->times(2)->returns(false, true);
         $lock->expects('release')->returns(true);
         $event->withoutOverlapping();
 
@@ -206,7 +209,8 @@ class EventTest extends TestCase
 
     public function testReusedEventClearsCurrentExitCodeWhenSkippedOrBeforeCallbackThrows(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $lock = Double::for(Lock::class)->strict();
+        $eventMutex = new EventMutex(CoordinationCache::withLock($lock));
         $throwBefore = false;
         $event = new class($eventMutex, 'php -i') extends Event {
             /** @var list<int> */
@@ -221,8 +225,7 @@ class EventTest extends TestCase
             }
         };
 
-        $lock = Double::for(Lock::class)->strict();
-        $eventMutex->expects('acquire')->times(4)->with(Argument::same($event))->returns($lock, null, $lock, $lock);
+        $lock->expects('acquire')->times(4)->returns(true, false, true, true);
         $lock->expects('release')->times(3)->returns(true);
         $event->withoutOverlapping();
         $event->before(function () use (&$throwBefore): void {
@@ -263,9 +266,9 @@ class EventTest extends TestCase
     #[TestWith([false])]
     public function testTerminationReleasesAnOwnedLockOnceUnlessDisabled(bool $releaseOnSignal): void
     {
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $released = false;
         $lock->expects('release')->resolves(static function () use (&$released): bool {
             $released = true;
@@ -289,9 +292,9 @@ class EventTest extends TestCase
 
     public function testStartFailureRemainsPrimaryWhenMutexCleanupFails(): void
     {
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->throws(new RuntimeException('mutex cleanup failed'));
 
         $event = new Event($mutex, 'php -i');
@@ -311,9 +314,9 @@ class EventTest extends TestCase
     public function testOutputFailureStillRunsAfterCallbacksAndReleasesMutex(): void
     {
         $afterCalled = false;
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->returns(true);
 
         $event = new EventTestExecutableEvent($mutex);
@@ -340,9 +343,9 @@ class EventTest extends TestCase
 
     public function testAfterCallbackFailureRemainsPrimaryWhenMutexCleanupFails(): void
     {
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->throws(new RuntimeException('mutex cleanup failed'));
 
         $event = new EventTestExecutableEvent($mutex);
@@ -378,9 +381,9 @@ class EventTest extends TestCase
                 }
             }
         };
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping();
 
@@ -408,9 +411,9 @@ class EventTest extends TestCase
     public function testExitPublicationFailureStillRunsCallbacksAndReleasesMutex(): void
     {
         $afterCalled = false;
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->returns(true);
 
         $event = new EventTestFailingExitCodeEvent($mutex);
@@ -431,7 +434,7 @@ class EventTest extends TestCase
 
     public function testAppendOutput(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -v');
 
         $event->appendOutputTo($output = 'test.log');
 
@@ -452,7 +455,7 @@ class EventTest extends TestCase
 
     public function testWriteOutputRejectsFailedWrites(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -v');
         $event->sendOutputTo($output = 'test.log');
 
         $kernel = Double::for(KernelContract::class)->strict();
@@ -472,7 +475,7 @@ class EventTest extends TestCase
 
     public function testWriteOutputRejectsPartialWrites(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -v');
         $event->appendOutputTo($output = 'test.log');
 
         $kernel = Double::for(KernelContract::class)->strict();
@@ -492,7 +495,7 @@ class EventTest extends TestCase
 
     public function testOutputCallbackSurfacesReadFailureAfterFileCheck(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -v');
         $event->sendOutputTo($output = 'test.log');
         $event->thenWithOutput(fn (Stringable $output) => $output);
 
@@ -515,7 +518,7 @@ class EventTest extends TestCase
     #[TestWith([null, 'Scheduled Job Output For [php -v]'])]
     public function testEmailOutputUsesTheMailContractCallback(?string $description, string $subject): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -v');
         $event->sendOutputTo($output = 'test.log');
         if ($description !== null) {
             $event->description($description);
@@ -556,9 +559,9 @@ class EventTest extends TestCase
         $cancellation = new CanceledException('Output write canceled.');
         $cleanup = $cleanupThrows ? new RuntimeException('Output cleanup failed.') : null;
         $afterCalled = false;
-        $mutex = Double::for(EventMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->returns(true);
         $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping()->sendOutputTo('test.log');
@@ -592,7 +595,7 @@ class EventTest extends TestCase
 
     public function testNextRunDate(): void
     {
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->dailyAt('10:15');
 
         $this->assertSame('10:15:00', $event->nextRunDate()->toTimeString());
@@ -600,7 +603,7 @@ class EventTest extends TestCase
 
     public function testNextRunDateWithTimezoneObject(): void
     {
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->dailyAt('10:15')->timezone(new DateTimeZone('Asia/Tokyo'));
 
         $nextRunDate = $event->nextRunDate();
@@ -611,7 +614,7 @@ class EventTest extends TestCase
 
     public function testCustomMutexName(): void
     {
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->description('Fancy command description');
 
         $this->assertSame(
@@ -630,7 +633,7 @@ class EventTest extends TestCase
     {
         $beforeEvent = null;
         $afterEvent = null;
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->before(function (Event $event) use (&$beforeEvent): void {
             $beforeEvent = $event;
@@ -650,7 +653,7 @@ class EventTest extends TestCase
     {
         $filterEvent = null;
         $rejectEvent = null;
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->when(function (Event $event) use (&$filterEvent): bool {
             $filterEvent = $event;
@@ -672,7 +675,7 @@ class EventTest extends TestCase
     {
         $beforeEvent = null;
         $filterEvent = null;
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->before(function (Event $scheduledEvent) use (&$beforeEvent): void {
             $beforeEvent = $scheduledEvent;
@@ -694,7 +697,7 @@ class EventTest extends TestCase
     {
         $value = new Stringable('injected-string');
         $received = null;
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $this->container->instance(Stringable::class, $value);
         $event->before(function (Stringable $string) use (&$received): void {
@@ -710,7 +713,7 @@ class EventTest extends TestCase
     {
         $filter = new EventTestInvokableFilter(true);
         $reject = new EventTestInvokableFilter(false);
-        $event = new Event(new FakeEventMutex, 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->when($filter);
         $event->skip($reject);
@@ -726,7 +729,7 @@ class EventTest extends TestCase
         $failureEvent = null;
         $outputEvent = null;
         $outputValue = null;
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
         $event->sendOutputTo($output = 'test.log');
 
         $filesystem = Double::for(Filesystem::class)->strict();
@@ -759,7 +762,7 @@ class EventTest extends TestCase
 
     public function testTimezoneAcceptsStringBackedEnum(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->timezone(EventTestTimezoneStringEnum::NewYork);
 
@@ -769,7 +772,7 @@ class EventTest extends TestCase
 
     public function testTimezoneAcceptsUnitEnum(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $event->timezone(EventTestTimezoneUnitEnum::UTC);
 
@@ -777,18 +780,18 @@ class EventTest extends TestCase
         $this->assertSame('UTC', $event->timezone);
     }
 
-    public function testTimezoneAcceptsIntBackedEnum(): void
+    public function testTimezoneRejectsAnUnknownZoneWhenItIsSet(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
+
+        $this->expectException(DateInvalidTimeZoneException::class);
 
         $event->timezone(EventTestTimezoneIntEnum::Zone1);
-
-        $this->assertSame('1', $event->timezone);
     }
 
     public function testTimezoneAcceptsDateTimeZoneObject(): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -i');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
         $tz = new DateTimeZone('UTC');
         $event->timezone($tz);
@@ -805,7 +808,7 @@ class EventTest extends TestCase
         $appDouble->expects('environment')->times(3)->returns('production');
         $appDouble->allows('call')->resolves(fn (callable $callback): bool => $callback());
 
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertSame('* * * * *', $event->getExpression());
         $this->assertTrue($event->isDue($app));
         $this->assertTrue($event->skip(function (): bool {
@@ -815,30 +818,30 @@ class EventTest extends TestCase
             return true;
         })->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertSame('* * * * *', $event->getExpression());
         $this->assertFalse($event->environments('local')->isDue($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertSame('* * * * *', $event->getExpression());
         $this->assertFalse($event->when(function (): bool {
             return false;
         })->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertSame('* * * * *', $event->getExpression());
         $this->assertFalse($event->when(false)->filtersPass($app));
 
         // chained rules should be commutative
-        $eventA = new Event(new FakeEventMutex, 'php foo');
-        $eventB = new Event(new FakeEventMutex, 'php foo');
+        $eventA = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
+        $eventB = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertEquals(
             $eventA->daily()->hourly()->getExpression(),
             $eventB->hourly()->daily()->getExpression()
         );
 
-        $eventA = new Event(new FakeEventMutex, 'php foo');
-        $eventB = new Event(new FakeEventMutex, 'php foo');
+        $eventA = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
+        $eventB = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertEquals(
             $eventA->weekdays()->hourly()->getExpression(),
             $eventB->hourly()->weekdays()->getExpression()
@@ -853,11 +856,11 @@ class EventTest extends TestCase
         $appDouble->expects('environment')->times(2)->returns('production');
         CarbonImmutable::setTestNow(CarbonImmutable::create(2015, 1, 1, 0, 0, 0));
 
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertSame('* * * * 4', $event->thursdays()->getExpression());
         $this->assertTrue($event->isDue($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $this->assertSame('0 19 * * 3', $event->wednesdays()->at('19:00')->timezone('EST')->getExpression());
         $this->assertTrue($event->isDue($app));
     }
@@ -871,7 +874,7 @@ class EventTest extends TestCase
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-05-29 13:00:00'));
 
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $event->dailyAt('13:00');
 
         $this->assertFalse($event->isDueAt($app, CarbonImmutable::parse('2026-05-29 12:59:59')));
@@ -885,7 +888,7 @@ class EventTest extends TestCase
         $appDouble->allows('isDownForMaintenance')->returns(false);
         $appDouble->allows('environment')->returns('production');
 
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $event->dailyAt('09:00')->timezone('America/New_York');
 
         $this->assertTrue($event->isDueAt($app, CarbonImmutable::parse('2026-05-29 13:00:00', 'UTC')));
@@ -899,7 +902,7 @@ class EventTest extends TestCase
         $appDouble->allows('isDownForMaintenance')->returns(false);
         $appDouble->allows('environment')->returns('production');
 
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
         $event->dailyAt('02:30')->timezone('UTC');
 
         $previousTimezone = date_default_timezone_get();
@@ -919,22 +922,22 @@ class EventTest extends TestCase
 
         CarbonImmutable::setTestNow(CarbonImmutable::today()->addHours(9));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->between('8:00', '10:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->between('9:00', '9:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->between('23:00', '10:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->between('8:00', '6:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->between('10:00', '11:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->between('10:00', '8:00')->filtersPass($app));
     }
 
@@ -942,11 +945,11 @@ class EventTest extends TestCase
     {
         $appDouble = Double::for(ApplicationContract::class, override: true)->strict();
         $app = $appDouble->instance();
-        $appDouble->allows('call')->resolves(fn (callable $callback): bool => $callback());
+        $appDouble->allows('call')->resolves(fn (callable $callback, array $parameters): bool => $callback(...$parameters));
 
         CarbonImmutable::setTestNow('2026-05-29 09:00:00');
 
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $event->between('8:00', '10:00');
 
         $this->assertTrue($event->filtersPass($app));
@@ -956,22 +959,46 @@ class EventTest extends TestCase
         $this->assertFalse($event->filtersPass($app));
     }
 
+    public function testTimeBetweenComparesSeconds(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-05-29 09:00:30', 'UTC'));
+
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
+        $this->assertTrue($event->between('9:00:30', '9:01')->filtersPass($this->container));
+
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
+        $this->assertFalse($event->between('9:00:31', '9:01')->filtersPass($this->container));
+    }
+
+    #[TestWith(['9am'])]
+    #[TestWith(['24:00'])]
+    #[TestWith(['2026-05-29 09:00'])]
+    public function testTimeBetweenRejectsAnInvalidTimeWhenItIsDeclared(string $time): void
+    {
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("The time [{$time}] must be a 24-hour clock time such as 9:30 or 21:05:00.");
+
+        $event->between('8:00', $time);
+    }
+
     public function testTimeBetweenChecksTimezoneCallOrder(): void
     {
         $app = $this->container;
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2024-07-01 09:00:00', 'UTC'));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->timezone('Europe/Rome')->between('10:00', '12:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->between('10:00', '12:00')->timezone('Europe/Rome')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->timezone('Europe/Rome')->unlessBetween('10:00', '12:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->unlessBetween('10:00', '12:00')->timezone('Europe/Rome')->filtersPass($app));
     }
 
@@ -981,28 +1008,28 @@ class EventTest extends TestCase
 
         CarbonImmutable::setTestNow(CarbonImmutable::today()->addHours(9));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->unlessBetween('8:00', '10:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->unlessBetween('9:00', '9:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->unlessBetween('23:00', '10:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertFalse($event->unlessBetween('8:00', '6:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->unlessBetween('10:00', '11:00')->filtersPass($app));
 
-        $event = new Event(new FakeEventMutex, 'php foo', 'UTC');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
         $this->assertTrue($event->unlessBetween('10:00', '8:00')->filtersPass($app));
     }
 
     public function testEnvironmentsWithEnums(): void
     {
-        $event = new Event(new FakeEventMutex, 'php foo');
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
 
         $event->environments(ScheduledEventTestEnvironment::Production);
         $this->assertSame(['production'], $event->environments);

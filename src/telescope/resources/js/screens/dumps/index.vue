@@ -144,9 +144,6 @@ export default {
             <span class="ms-1" v-if="recordingStatus == 'disabled'">Telescope is currently disabled.</span>
             <span class="ms-1" v-if="recordingStatus == 'paused'">Telescope recording is paused.</span>
             <span class="ms-1" v-if="recordingStatus == 'off'">This watcher is turned off.</span>
-            <span class="ms-1" v-if="recordingStatus == 'wrong-cache'"
-                >The 'array' cache cannot be used. Please use a persistent cache.</span
-            >
         </p>
 
         <div v-if="!ready" class="d-flex align-items-center justify-content-center card-bg-secondary p-5 bottom-radius">

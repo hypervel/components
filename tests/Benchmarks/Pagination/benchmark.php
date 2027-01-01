@@ -82,6 +82,44 @@ $scenarios['cursor-url'] = static function (int $operations) use ($cursorPage, $
     }
 };
 
+// A page of 15 with one more row fetched, built as a query builds it. The cursor keys are a date and the id.
+$dated = new class extends Model {
+    public bool $timestamps = false;
+
+    protected array $casts = ['created_at' => 'datetime'];
+
+    protected ?string $dateFormat = 'Y-m-d H:i:s';
+};
+$rows = array_map(
+    static fn (int $id): Model => $dated->newFromBuilder(['id' => $id, 'name' => 'Ada', 'created_at' => '2026-01-01 00:00:00']),
+    range(1, 16),
+);
+$pageCursor = new Cursor(['created_at' => '2026-01-01 00:00:00', 'id' => 0]);
+$pageOptions = ['parameters' => ['created_at', 'id']];
+
+$scenarios['cursor-build-15'] = static function (int $operations) use ($rows, $pageCursor, $pageOptions): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        new CursorPaginator($rows, 15, $pageCursor, $pageOptions);
+    }
+};
+
+$scenarios['cursor-build-read-15'] = static function (int $operations) use ($rows, $pageCursor, $pageOptions): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $page = new CursorPaginator($rows, 15, $pageCursor, $pageOptions);
+        $page->nextCursor();
+        $page->previousCursor();
+    }
+};
+
+$scenarios['cursor-build-through-15'] = static function (int $operations) use ($rows, $pageCursor, $pageOptions): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $page = (new CursorPaginator($rows, 15, $pageCursor, $pageOptions))
+            ->through(static fn (Model $row): array => ['id' => $row->getKey()]);
+        $page->nextCursor();
+        $page->previousCursor();
+    }
+};
+
 $scenarios['links'] = static function (int $operations) use ($middle): void {
     for ($index = 0; $index < $operations; ++$index) {
         $middle->linkCollection();

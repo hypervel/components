@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -11,11 +13,14 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Modules\ModuleRegistry;
 
-class DisabledModulesAreInstalled extends Diagnostic
+#[DiagnosticMetadata(group: 'modules', name: 'Disabled modules are installed')]
+final class DisabledModulesAreInstalled extends Diagnostic
 {
-    public string $name = 'Disabled modules are installed';
-
-    public string $group = 'modules';
+    public function __construct(
+        private readonly Repository $config,
+        private readonly ModuleRegistry $modules,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -39,11 +44,11 @@ class DisabledModulesAreInstalled extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (config()->array('modules.disabled') === []) {
+        if ($this->config->array('modules.disabled') === []) {
             return $this->skip('none-disabled');
         }
 
-        $unknown = app(ModuleRegistry::class)->unknownDisabled();
+        $unknown = $this->modules->unknownDisabled();
 
         if ($unknown === []) {
             return $this->pass('all-installed');

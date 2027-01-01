@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Fixtures\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 
+#[DiagnosticMetadata(group: 'testing', name: 'Testing shared state was fixed')]
 class SharedStateWasFixedDiagnostic extends Diagnostic
 {
-    public string $name = 'Testing shared state was fixed';
-
-    public string $group = 'testing';
-
     /**
      * Run the diagnostic.
      */

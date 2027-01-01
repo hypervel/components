@@ -7,6 +7,7 @@ namespace Hypervel\Cache;
 use Closure;
 use Hypervel\Cache\Redis\ReplicaConnection;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Cache\CoordinationStore;
 use Hypervel\Contracts\Cache\Factory as FactoryContract;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
@@ -35,11 +36,14 @@ use function array_search;
 use function array_slice;
 use function array_unique;
 use function array_values;
+use function gettype;
 use function Hypervel\Support\enum_value;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_null;
 use function is_string;
+use function sprintf;
 use function trim;
 
 /**
@@ -77,6 +81,8 @@ class CacheManager implements FactoryContract
 
     /** @var array<array-key, ReplicaCacheReader> */
     private array $replicaReaders = [];
+
+    private ?CacheRepository $coordinationStore = null;
 
     /**
      * The registered custom driver creators.
@@ -135,6 +141,32 @@ class CacheManager implements FactoryContract
         return $this->replicaReaders[$name] = new ReplicaCacheReader($repository, $backend->replicaStore());
     }
 
+    public function coordinationStore(): CacheRepository
+    {
+        return $this->coordinationStore ??= $this->resolveCoordinationStore();
+    }
+
+    private function resolveCoordinationStore(): CacheRepository
+    {
+        $name = $this->app->make('config')->string('cache.coordination_store');
+        $driver = $name === '' ? null : ($this->getStoreConfig($name)['driver'] ?? null);
+
+        // Reject these before resolving a session, checking a server table or building stack members.
+        if ($name !== '' && (! in_array($driver, ['session', 'swoole', 'stack'], true) || $this->hasCustomCreator($driver))) {
+            $repository = $this->store($name);
+            $store = $repository->getStore();
+
+            if (($store instanceof CoordinationStore || $store instanceof WorkerArrayStore)
+                && $repository->supportsLocks()) {
+                return $repository;
+            }
+        }
+
+        throw new InvalidArgumentException(
+            "Set cache.coordination_store to a shared store supporting locks and atomic adds. Store [{$name}] cannot coordinate processes. For single-process tests set CACHE_COORDINATION_STORE=worker-array."
+        );
+    }
+
     /**
      * Get a memoized cache store.
      *
@@ -178,13 +210,13 @@ class CacheManager implements FactoryContract
      */
     private function resolveStore(string $name): CacheRepository
     {
-        $config = $this->getConfig($name);
+        $config = $this->getStoreConfig($name);
 
         if (is_null($config)) {
             throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
         }
 
-        $config = Arr::add($config, 'store', $name);
+        $config['store'] ??= $name;
 
         $repository = $this->build($config);
 
@@ -205,13 +237,18 @@ class CacheManager implements FactoryContract
      */
     public function build(array $config): CacheRepository
     {
-        $config = Arr::add($config, 'store', $config['name'] ?? 'ondemand');
+        $config['store'] ??= $config['name'] ?? 'ondemand';
 
-        if (isset($this->customCreators[$config['driver']])) {
+        $driver = $config['driver'] ?? null;
+        if (! is_string($driver) || $driver === '') {
+            throw new InvalidArgumentException('Set driver to a non-empty cache driver name.');
+        }
+
+        if ($this->hasCustomCreator($driver)) {
             return $this->callCustomCreator($config);
         }
 
-        return match ($config['driver']) {
+        return match ($driver) {
             'array' => $this->createArrayDriver($config),
             'worker-array' => $this->createWorkerArrayDriver($config),
             'database' => $this->createDatabaseDriver($config),
@@ -223,7 +260,7 @@ class CacheManager implements FactoryContract
             'stack' => $this->createStackDriver($config),
             'storage' => throw new InvalidArgumentException('Cache driver [storage] is not supported. Use the file driver for local caching or the filesystem API for disk storage.'),
             'failover' => throw new InvalidArgumentException('Cache driver [failover] is not supported. Use a single store and configure failover on its backend.'),
-            default => throw new InvalidArgumentException("Driver [{$config['driver']}] is not supported. Use an exact cache driver name or register it with CacheManager::extend()."),
+            default => throw new InvalidArgumentException("Driver [{$driver}] is not supported. Use an exact cache driver name or register it with CacheManager::extend()."),
         };
     }
 
@@ -270,11 +307,17 @@ class CacheManager implements FactoryContract
      */
     protected function createDatabaseDriver(array $config): Repository
     {
-        $connectionResolver = $this->app->make('db');
+        $connection = $config['connection'] ?? null;
+        if ($connection === null) {
+            $connection = $this->app->make('config')->string('database.default');
+            if (trim($connection) === '') {
+                throw new InvalidArgumentException('Set database.default or specify a connection for the database cache store.');
+            }
+        }
 
         $store = new DatabaseStore(
-            $connectionResolver,
-            $config['connection'] ?? null,
+            $this->app->make('db'),
+            $connection,
             $config['table'],
             $this->getPrefix($config),
             $config['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE,
@@ -405,14 +448,15 @@ class CacheManager implements FactoryContract
      */
     protected function createStackDriver(array $config): Repository
     {
-        if (! is_array($config['stores'] ?? null)) {
-            throw new InvalidArgumentException('A cache stack requires a stores array.');
+        $layers = $config['stores'] ?? null;
+        if (! is_array($layers)) {
+            throw new InvalidArgumentException('Set stores to an array of cache stack layers.');
         }
 
         $this->ensureStoresAreAcyclic($config);
 
         $stores = [];
-        foreach ($config['stores'] as $name => $options) {
+        foreach ($layers as $name => $options) {
             if (is_array($options)) {
                 $name = (string) $name;
             } else {
@@ -443,7 +487,7 @@ class CacheManager implements FactoryContract
                 );
             }
 
-            $child = $this->getConfig($name) ?? throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
+            $child = $this->getStoreConfig($name) ?? throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
             $this->ensureStoresAreAcyclic($child, [...$path, $name]);
         }
     }
@@ -457,10 +501,11 @@ class CacheManager implements FactoryContract
     /**
      * Get the names of the stores backing a built-in stack.
      *
+     * @internal
      * @param array<string, mixed> $config
      * @return list<string>
      */
-    protected function childStoreNames(array $config): array
+    public function childStoreNames(array $config): array
     {
         if (($config['driver'] ?? null) !== 'stack' || $this->hasCustomCreator('stack') || ! is_array($config['stores'] ?? null)) {
             return [];
@@ -512,7 +557,7 @@ class CacheManager implements FactoryContract
      */
     public function pruningStores(string $name, string $driver): array
     {
-        $config = $this->getConfig($name) ?? throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
+        $config = $this->getStoreConfig($name) ?? throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
         $configured = $config['driver'];
         if ($this->hasCustomCreator($configured) || $configured === $driver) {
             return [$name => $this->store($name)->getStore()];
@@ -552,7 +597,18 @@ class CacheManager implements FactoryContract
             return $this->indexedRedisStoreNames();
         }
 
-        return $this->hasCustomCreator('database') ? [] : $this->getStoreNamesForDriver('database');
+        if ($this->hasCustomCreator('database')) {
+            return [];
+        }
+
+        $stores = $this->getStoreNamesForDriver('database');
+        $coordination = $this->app->make('config')->string('cache.coordination_store');
+        if ($coordination !== '' && ! in_array($coordination, $stores, true)
+            && ($this->getStoreConfig($coordination)['driver'] ?? null) === 'database') {
+            $stores[] = $coordination;
+        }
+
+        return $stores;
     }
 
     /**
@@ -575,7 +631,8 @@ class CacheManager implements FactoryContract
             }
 
             $visited[$name] = true;
-            $config = $this->getConfig($name) ?? [];
+            $config = $this->getStoreConfig($name) ?? [];
+
             if (($config['driver'] ?? null) === $driver) {
                 $stores[] = $name;
             } else {
@@ -646,15 +703,24 @@ class CacheManager implements FactoryContract
     /**
      * Get the cache connection configuration.
      *
+     * @internal
      * @return null|array<string, mixed>
      */
-    protected function getConfig(string $name): ?array
+    public function getStoreConfig(string $name): ?array
     {
         if ($name === '') {
             throw new InvalidArgumentException('Cache store names cannot be empty. Omit the name to use the default store.');
         }
 
-        return $this->app->make('config')->array('cache.stores')[$name] ?? null;
+        $store = $this->app->make('config')->array('cache.stores', [])[$name] ?? null;
+
+        if ($store !== null && ! is_array($store)) {
+            throw new InvalidArgumentException(
+                sprintf('Configuration value for key [cache.stores.%s] must be an array or null, %s given.', $name, gettype($store))
+            );
+        }
+
+        return $store;
     }
 
     private function defaultStoreName(): string

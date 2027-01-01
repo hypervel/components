@@ -7,7 +7,9 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Doctor\Diagnostics\ApplicationTimezoneIsValid;
 use Hypervel\Doctor\Diagnostics\MigrationsAreUpToDate;
+use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -53,7 +55,7 @@ class MigrationsAreUpToDateTest extends TestCase
             $migrator = $this->app->make('migrator');
             $migrator->usingConnection(null, fn () => $migrator->getRepository()->createRepository());
 
-            $result = (new MigrationsAreUpToDate)->check();
+            $result = $this->app->makeTransient(MigrationsAreUpToDate::class)->check();
 
             $this->assertSame('fail', $result->status->value);
             $this->assertStringContainsString('2024_01_01_000000_create_users_table', $result->details);
@@ -78,7 +80,7 @@ class MigrationsAreUpToDateTest extends TestCase
             touch($root . '/database a/migrations/2024_01_01_000000_other_project.php');
             $this->app->useDatabasePath($root . '/database [a]');
 
-            $this->assertSame('The application does not have migration files.', (new MigrationsAreUpToDate)->check()->summary);
+            $this->assertSame('The application does not have migration files.', $this->app->makeTransient(MigrationsAreUpToDate::class)->check()->summary);
         } finally {
             File::deleteDirectory($root);
         }
@@ -86,41 +88,16 @@ class MigrationsAreUpToDateTest extends TestCase
 
     public function testOffersToCreateTheMigrationRepositoryLocally(): void
     {
-        $this->app->instance('migrator', new class {
-            /**
-             * Get the available migration files.
-             */
-            public function getMigrationFiles(array $paths): array
-            {
-                return ['2024_01_01_000000_create_users_table' => $paths[0] . '/2024_01_01_000000_create_users_table.php'];
-            }
+        $migrator = Double::for(Migrator::class)->strict();
+        $migrator->expects('paths')->returns([]);
+        $migrator->expects('getMigrationFiles')->resolves(static fn (array $paths): array => [
+            '2024_01_01_000000_create_users_table' => $paths[0] . '/2024_01_01_000000_create_users_table.php',
+        ]);
+        $migrator->expects('usingConnection')->resolves(static fn (?string $name, callable $callback): mixed => $callback());
+        $migrator->expects('repositoryExists')->returns(false);
+        $this->app->instance('migrator', $migrator);
 
-            /**
-             * Determine whether the migration repository exists.
-             */
-            public function repositoryExists(): bool
-            {
-                return false;
-            }
-
-            /**
-             * Get the registered migration paths.
-             */
-            public function paths(): array
-            {
-                return [];
-            }
-
-            /**
-             * Run the callback on the selected connection.
-             */
-            public function usingConnection(?string $name, callable $callback): mixed
-            {
-                return $callback();
-            }
-        });
-
-        $result = (new MigrationsAreUpToDate)->check();
+        $result = $this->app->makeTransient(MigrationsAreUpToDate::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Create the migrations table and apply pending migrations using `php artisan migrate`?', $result->confirmation);
@@ -154,7 +131,7 @@ class MigrationsAreUpToDateTest extends TestCase
                 };
                 PHP);
 
-            $diagnostic = new MigrationsAreUpToDate;
+            $diagnostic = $this->app->makeTransient(MigrationsAreUpToDate::class);
             $fix = $diagnostic->fix($diagnostic->check());
 
             $this->assertSame('pass', $fix->status->value);
@@ -187,7 +164,7 @@ class MigrationsAreUpToDateTest extends TestCase
             $kernel->expects('output')->returns('Database connection refused.');
         }
 
-        $fix = (new MigrationsAreUpToDate)->fix(DiagnosticResult::fail('pending'));
+        $fix = $this->app->makeTransient(MigrationsAreUpToDate::class)->fix(DiagnosticResult::fail('pending'));
 
         $this->assertSame('fail', $fix->status->value);
         $this->assertSame('migrations-are-up-to-date.fix.migration-failed', $fix->code);
@@ -205,6 +182,18 @@ class MigrationsAreUpToDateTest extends TestCase
             'exception' => [RuntimeException::class],
             'cancellation' => [CanceledException::class],
         ];
+    }
+
+    public function testReportsInvalidMigrationSettingsOnlyWhenChecked(): void
+    {
+        config(['database.migrations.table' => null]);
+        $doctor = $this->app->make(Doctor::class);
+
+        $this->assertCount(1, $doctor->only(ApplicationTimezoneIsValid::class)->run()->diagnostics());
+        $this->assertSame(
+            'migrations-are-up-to-date.inspection-failed',
+            $doctor->only(MigrationsAreUpToDate::class)->run()->diagnostics()[0]->result->code,
+        );
     }
 
     public function testUsesMigrationConnectionAndRegisteredPathsWithoutChangingAmbientState(): void
@@ -234,7 +223,7 @@ class MigrationsAreUpToDateTest extends TestCase
             $migrator->setConnection('prior');
             DB::setDefaultConnection('primary');
 
-            $diagnostic = new MigrationsAreUpToDate;
+            $diagnostic = $this->app->makeTransient(MigrationsAreUpToDate::class);
             $this->assertSame('migrations-are-up-to-date.current', $diagnostic->check()->code);
             touch($root . '/package/2024_01_01_000002_pending.php');
             $details = $diagnostic->check()->details;

@@ -42,8 +42,9 @@ class ScoutServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if ((Configured::array('scout.queue')['enabled'] ?? false) === true) {
-            $usage->queueConnection(Configured::string('scout.queue.connection'));
+        $configured = $this->app->make(Configured::class);
+        if (($configured->array('scout.queue')['enabled'] ?? false) === true) {
+            $usage->queueConnection($configured->string('scout.queue.connection'));
         }
     }
 

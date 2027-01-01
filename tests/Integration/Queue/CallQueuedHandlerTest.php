@@ -10,7 +10,7 @@ use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container as ContainerContract;
@@ -33,6 +33,7 @@ use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\Jobs\Job as BaseJob;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -236,7 +237,7 @@ class CallQueuedHandlerTest extends TestCase
     #[TestWith([true])]
     public function testListenerDeletionCompletesFromMetadataWhenRestorationIsImpossible(bool $missingClass): void
     {
-        $cache = $this->app->make(CacheFactory::class)->store('worker-array');
+        $cache = $this->app->make(CacheManager::class)->store('worker-array');
         $lock = $cache->lock('hypervel:queue:unique:TestJob:42', 60);
         $this->assertTrue($lock->get());
         $batch = Double::for(Batch::class)->strict();
@@ -273,9 +274,9 @@ class CallQueuedHandlerTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $cache->allows('lock')->with('hypervel:queue:unique:TestJob:42')->returns($lock);
 
-        $cacheFactory = Double::for(CacheFactory::class)->strict();
-        $cacheFactory->allows('store')->with('array')->returns($cache);
-        $this->app->instance(CacheFactory::class, $cacheFactory);
+        $manager = Double::for(CacheManager::class)->strict();
+        $manager->allows('store')->with('array')->returns($cache);
+        $this->app->instance(CacheManager::class, $manager);
 
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
@@ -305,9 +306,9 @@ class CallQueuedHandlerTest extends TestCase
             ->returns($lock);
         $cache->expects('lock')->never();
 
-        $cacheFactory = Double::for(CacheFactory::class)->strict();
-        $cacheFactory->allows('store')->with('array')->returns($cache);
-        $this->app->instance(CacheFactory::class, $cacheFactory);
+        $manager = Double::for(CacheManager::class)->strict();
+        $manager->allows('store')->with('array')->returns($cache);
+        $this->app->instance(CacheManager::class, $manager);
 
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
@@ -328,7 +329,7 @@ class CallQueuedHandlerTest extends TestCase
     #[TestWith([false], 'no payload metadata')]
     public function testUniqueJobLockIsReleasedOnlyFromThePayloadWhenFailingWithMissingModel(bool $payloadHasLockMetadata): void
     {
-        $cache = $this->app->make(CacheFactory::class)->store('worker-array');
+        $cache = $this->app->make(CacheManager::class)->store('worker-array');
         $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
         $this->assertTrue($cache->lock('hypervel:queue:unique:Other:1')->acquire());
 
@@ -355,7 +356,7 @@ class CallQueuedHandlerTest extends TestCase
 
     public function testOwnerlessUniqueUntilProcessingLockIsKeptWhenFailingWithMissingModelAfterProcessingMayHaveStarted(): void
     {
-        $cache = $this->app->make(CacheFactory::class)->store('worker-array');
+        $cache = $this->app->make(CacheManager::class)->store('worker-array');
 
         // A replacement dispatch holds the lock the failed job released when its attempt began processing.
         $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
@@ -376,7 +377,7 @@ class CallQueuedHandlerTest extends TestCase
 
     public function testOwnerlessRegularUniqueListenerLockIsReleasedWhenFailingWithMissingModel(): void
     {
-        $cache = $this->app->make(CacheFactory::class)->store('worker-array');
+        $cache = $this->app->make(CacheManager::class)->store('worker-array');
         $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
 
         $payload = $this->missingModelPayload(CallQueuedListener::class, $this->uniqueLockMetadata(store: 'worker-array'));
@@ -403,9 +404,9 @@ class CallQueuedHandlerTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $cache->allows('lock')->with('hypervel:queue:unique:TestJob:42')->returns($lock);
 
-        $cacheFactory = Double::for(CacheFactory::class)->strict();
-        $cacheFactory->allows('store')->with('array')->returns($cache);
-        $this->app->instance(CacheFactory::class, $cacheFactory);
+        $manager = Double::for(CacheManager::class)->strict();
+        $manager->allows('store')->with('array')->returns($cache);
+        $this->app->instance(CacheManager::class, $manager);
 
         $job = new CallQueuedHandlerMissingModelQueueJob($this->app, $this->missingModelPayload(
             CallQueuedHandlerMissingModelUniqueUntilProcessingJob::class,
@@ -426,11 +427,12 @@ class CallQueuedHandlerTest extends TestCase
     #[TestWith([CallQueuedHandlerMissingModelUniqueUntilProcessingJob::class, '', false], 'ownerless unique until processing job')]
     public function testUniqueJobLockIsReleasedFromContextWhenFailingWithMissingModelWithoutAJob(string $commandName, string $owner, bool $released): void
     {
-        $cache = $this->app->make(CacheFactory::class)->store('worker-array');
+        config(['cache.stores.0' => ['driver' => 'worker-array']]);
+        $cache = $this->app->make(CacheManager::class)->store('0');
         $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42', 0, 'owner-token')->acquire());
 
         ContextRepository::getInstance()->addHidden([
-            'hypervel:queue:unique:cache-store' => 'worker-array',
+            'hypervel:queue:unique:cache-store' => '0',
             'hypervel:queue:unique:key' => 'hypervel:queue:unique:TestJob:42',
             'hypervel:queue:unique:owner' => $owner,
         ]);
@@ -479,7 +481,7 @@ class CallQueuedHandlerTest extends TestCase
 
         $cache = Double::for(Cache::class)->strict();
         $cache->expects('get')->with(DebounceLock::getKey($command))->returns('new-owner');
-        $this->app->instance(Cache::class, $cache);
+        $this->app->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $handler = new TestableCallQueuedHandler(new Dispatcher($this->app), $this->app);
 

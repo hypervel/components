@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport\Integrations\Tenancy;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Builder;
@@ -31,7 +31,7 @@ class TenantSigningKeyRepository extends SigningKeyRepository
      * Create the tenant key store using Passport's existing mutation boundaries.
      */
     public function __construct(
-        CacheFactory $cache,
+        CacheManager $cache,
         Repository $config,
         KeyGenerator $generator,
         ServerFactory $servers,

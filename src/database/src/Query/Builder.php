@@ -4132,11 +4132,11 @@ class Builder implements BuilderContract
      *
      * @return Collection<int, array{column: string, direction: string, ...}>
      */
-    protected function ensureOrderForCursorPagination(bool $shouldReverse = false): Collection
+    protected function ensureOrderForCursorPagination(bool $shouldReverse, ?Cursor $clientCursor): Collection
     {
         $this->enforceOrderBy();
 
-        return $this->cursorOrders($this, $shouldReverse);
+        return $this->cursorOrders($this, $shouldReverse, $clientCursor);
     }
 
     /**

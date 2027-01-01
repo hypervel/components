@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Console;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\InteractsWithTime;
@@ -28,7 +28,7 @@ class RestartCommand extends Command
      * Create a new queue restart command.
      */
     public function __construct(
-        protected Cache $cache
+        private readonly CacheManager $cache
     ) {
         parent::__construct();
     }
@@ -44,7 +44,7 @@ class RestartCommand extends Command
             return self::FAILURE;
         }
 
-        $this->cache->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
+        $this->cache->coordinationStore()->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
 
         $this->components->info('Broadcasting queue restart signal.');
 

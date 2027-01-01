@@ -58,6 +58,14 @@ interface Application
     public function call(string|SymfonyCommand $command, array $parameters = [], ?OutputInterface $outputBuffer = null): int;
 
     /**
+     * Run an Artisan console command from an already-tokenized input.
+     *
+     * @throws CommandNotFoundException
+     * @throws Throwable when command execution fails
+     */
+    public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int;
+
+    /**
      * Get the output for the last run command.
      */
     public function output(): string;

@@ -17,6 +17,7 @@ use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
 use Hypervel\Http\Resources\MergeValue;
+use Hypervel\Pagination\Cursor;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
@@ -237,6 +238,23 @@ try {
             }
 
             $builder->cursor()->all();
+        }
+    });
+
+    // A middle cursor page of 15, so it has a previous and a next page. Reading the cursors is what a response does.
+    $cursorPage = static fn (bool $pivot, bool $read): Closure => $withoutSqliteHook(static function (int $operations) use (&$fixtures, $pivot, $read): void {
+        $author = $fixtures['liking-author'] ??= Author::query()->findOrFail(1);
+        $cursor = new Cursor(['chirps.id' => 20]);
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $page = ($pivot ? $author->likedChirps() : Chirp::query())
+                ->orderBy('chirps.id')
+                ->cursorPaginate(15, cursor: $cursor);
+
+            if ($read) {
+                $page->nextCursor();
+                $page->previousCursor();
+            }
         }
     });
 
@@ -462,6 +480,10 @@ try {
         ...$reads,
         'cursor-100' => $cursor(false),
         'cursor-callback-100' => $cursor(true),
+        'cursor-page-15' => $cursorPage(false, false),
+        'cursor-page-read-15' => $cursorPage(false, true),
+        'cursor-page-pivot-15' => $cursorPage(true, false),
+        'cursor-page-pivot-read-15' => $cursorPage(true, true),
         // One row is built on its own, as find() and first() do.
         'hydrate-1' => $hydrate(Chirp::class, 1),
         'hydrate-2' => $hydrate(Chirp::class, 2),

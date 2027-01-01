@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Reverb;
 
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
@@ -155,23 +156,25 @@ class ReverbServiceProvider extends ServiceProvider implements ReportsRedisUsage
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if (! config()->boolean('reverb.enabled')) {
+        $config = $this->app->make(Repository::class);
+        $configured = $this->app->make(Configured::class);
+        if (! $config->boolean('reverb.enabled')) {
             return;
         }
 
-        $scaling = Configured::string('reverb.default') === 'reverb'
-            && config()->boolean('reverb.servers.reverb.scaling.enabled');
+        $scaling = $configured->string('reverb.default') === 'reverb'
+            && $config->boolean('reverb.servers.reverb.scaling.enabled');
 
         if ($scaling) {
             $usage->connectionSetting('reverb.redis_connection');
             return;
         }
 
-        if (Configured::string('reverb.apps.provider') !== 'config') {
+        if ($configured->string('reverb.apps.provider') !== 'config') {
             return;
         }
 
-        foreach (Configured::array('reverb.apps.apps') ?? [] as $app) {
+        foreach ($configured->array('reverb.apps.apps') ?? [] as $app) {
             $webhooks = is_array($app) ? $app['webhooks'] ?? null : null;
             if (! is_array($webhooks) || ! is_array($webhooks['batching'] ?? null)) {
                 continue;

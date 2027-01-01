@@ -10,6 +10,7 @@ use Hypervel\Bus\Dispatcher as ConcreteBusDispatcher;
 use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
@@ -25,6 +26,7 @@ use Hypervel\Events\CallQueuedListener;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -58,8 +60,9 @@ class CallQueuedHandlerTest extends TestCase
 
         $this->container = new Container;
         $this->cache = new Repository(new ArrayStore);
-        $this->container->instance(Cache::class, $this->cache);
-        $this->locks = new UniqueLock($this->cache);
+        $manager = CoordinationCache::using($this->cache);
+        $this->container->instance(CacheManager::class, $manager);
+        $this->locks = new UniqueLock($manager);
         $this->handler = new CallQueuedHandler(new ConcreteBusDispatcher($this->container), $this->container);
     }
 
@@ -120,7 +123,7 @@ class CallQueuedHandlerTest extends TestCase
 
     public function testUniqueLockReleaseOverrideCanForwardOwnershipRequirement(): void
     {
-        $locks = new CustomUniqueLock($this->cache);
+        $locks = new CustomUniqueLock($this->container->make(CacheManager::class));
         $command = new UniqueUntilProcessingFailureJob;
         $this->assertTrue($locks->acquire($command));
 
@@ -218,7 +221,7 @@ class CallQueuedHandlerTest extends TestCase
         $cache->allows('lock')->returns($lock);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
-        $container->allows('make')->with(Cache::class)->returns($cache);
+        $container->allows('make')->with(CacheManager::class)->returns(CoordinationCache::using($cache));
 
         $dispatcher = Double::for(BusDispatcher::class)->strict();
         $dispatcher->allows('dispatchNow');
@@ -233,7 +236,7 @@ class CallQueuedHandlerTest extends TestCase
     public function testUniqueUntilProcessingRetryDoesNotReleaseLockAgain(): void
     {
         $container = Double::for(ContainerContract::class, override: true)->strict();
-        $container->expects('make')->with(Cache::class)->never();
+        $container->expects('make')->with(CacheManager::class)->never();
 
         $dispatcher = Double::for(BusDispatcher::class)->strict();
         $dispatcher->expects('dispatchNow');
@@ -257,7 +260,7 @@ class CallQueuedHandlerTest extends TestCase
 
         $failure = new RuntimeException('Middleware failed.');
         $container = Double::for(ContainerContract::class, override: true)->strict();
-        $container->allows('make')->with(Cache::class)->returns($cache);
+        $container->allows('make')->with(CacheManager::class)->returns(CoordinationCache::using($cache));
         $container->expects('make')->with('failing.middleware')
             ->returns(static fn (): never => throw $failure);
 
@@ -410,7 +413,7 @@ class CallQueuedHandlerTest extends TestCase
         $cache->expects('get')->returns('new-owner');
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
-        $container->allows('make')->with(Cache::class)->returns($cache);
+        $container->allows('make')->with(CacheManager::class)->returns(CoordinationCache::using($cache));
         $container->allows('bound')->with('events')->returns(false);
         $job = new FakeJob;
 

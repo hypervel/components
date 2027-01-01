@@ -9,9 +9,9 @@ use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Core\Events\BeforeServerStart;
 
-class CreateSwooleTable extends BaseListener
+final readonly class CreateSwooleTable extends BaseListener
 {
-    public function __construct(CacheManager $cache, Repository $config, private readonly SwooleTableManager $tables)
+    public function __construct(CacheManager $cache, Repository $config, private SwooleTableManager $tables)
     {
         parent::__construct($cache, $config);
     }

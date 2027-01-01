@@ -45,7 +45,7 @@ $config = new Repository([
 ]);
 $container->instance(ContainerContract::class, $container);
 $container->instance('config', $config);
-$container->instance('cache', $cache = new CacheManager($container));
+$cache = new CacheManager($container);
 
 // Replacement workers must inherit one shared table instead of allocating a
 // worker-local table on every recycle.

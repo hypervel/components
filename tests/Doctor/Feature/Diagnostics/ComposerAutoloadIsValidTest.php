@@ -69,7 +69,7 @@ class ComposerAutoloadIsValidTest extends TestCase
             ),
         ]);
 
-        $result = (new ComposerAutoloadIsValid)->check();
+        $result = $this->app->makeTransient(ComposerAutoloadIsValid::class)->check();
 
         Process::assertRan(fn (PendingProcess $process): bool => $process->command === [
             'composer',
@@ -114,7 +114,7 @@ class ComposerAutoloadIsValidTest extends TestCase
             '*' => Process::result(output: 'Generated autoload files'),
         ]);
 
-        $fix = (new ComposerAutoloadIsValid)->fix(DiagnosticResult::fail('autoload'));
+        $fix = $this->app->makeTransient(ComposerAutoloadIsValid::class)->fix(DiagnosticResult::fail('autoload'));
 
         Process::assertRan(fn (PendingProcess $process): bool => $process->command === [
             'composer',
@@ -141,8 +141,8 @@ class ComposerAutoloadIsValidTest extends TestCase
             '*' => Process::result(exitCode: 137),
         ]);
 
-        $check = (new ComposerAutoloadIsValid)->check();
-        $fix = (new ComposerAutoloadIsValid)->fix($check);
+        $check = $this->app->makeTransient(ComposerAutoloadIsValid::class)->check();
+        $fix = $this->app->makeTransient(ComposerAutoloadIsValid::class)->fix($check);
 
         $this->assertSame('fail', $check->status->value);
         $this->assertSame('Composer exited with code 137 without output.', $check->details);
@@ -166,7 +166,7 @@ class ComposerAutoloadIsValidTest extends TestCase
             ),
         ]);
 
-        $check = (new ComposerAutoloadIsValid)->check();
+        $check = $this->app->makeTransient(ComposerAutoloadIsValid::class)->check();
 
         $this->assertSame('fail', $check->status->value);
         $this->assertSame('Class App\Foo does not comply with psr-4 autoloading standard.', $check->details);
@@ -217,8 +217,8 @@ class ComposerAutoloadIsValidTest extends TestCase
 
         Process::fake(['*' => fn (): ProcessResult => $result]);
 
-        $check = (new ComposerAutoloadIsValid)->check();
-        $fix = (new ComposerAutoloadIsValid)->fix($check);
+        $check = $this->app->makeTransient(ComposerAutoloadIsValid::class)->check();
+        $fix = $this->app->makeTransient(ComposerAutoloadIsValid::class)->fix($check);
 
         $this->assertSame('fail', $check->status->value);
         $this->assertSame('Composer failed without output or an exit code.', $check->details);

@@ -34,12 +34,14 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
 use Throwable;
 use WeakReference;
 
 use function array_column;
+use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_reverse;
@@ -55,6 +57,7 @@ use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
 use function is_dir;
+use function is_int;
 use function is_null;
 use function is_object;
 use function method_exists;
@@ -303,9 +306,14 @@ class Migrator
     /**
      * Rollback the last migration operation.
      *
+     * The last batch is rolled back unless the options hold a positive integer `step`, for that many
+     * migrations, or `batch`, for that batch number.
+     *
      * @param string|string[] $paths
      * @param array<string, mixed> $options
      * @return string[]
+     *
+     * @throws InvalidArgumentException
      */
     public function rollback(array|string $paths = [], array $options = []): array
     {
@@ -334,18 +342,48 @@ class Migrator
      *
      * @param array<string, mixed> $options
      * @return object{migration: string, batch: int|numeric-string}[]
+     *
+     * @throws InvalidArgumentException
      */
     protected function getMigrationsForRollback(array $options): array
     {
-        if (($steps = $options['step'] ?? 0) > 0) {
-            return $this->repository->getMigrations($steps);
+        $step = $this->rollbackLimit($options, 'step');
+        $batch = $this->rollbackLimit($options, 'batch');
+
+        if ($step !== null && $batch !== null) {
+            throw new InvalidArgumentException('A rollback takes a step or a batch limit, not both.');
         }
 
-        if (($batch = $options['batch'] ?? 0) > 0) {
-            return $this->repository->getMigrationsByBatch($batch);
+        return match (true) {
+            $step !== null => $this->repository->getMigrations($step),
+            $batch !== null => $this->repository->getMigrationsByBatch($batch),
+            default => $this->repository->getLast(),
+        };
+    }
+
+    /**
+     * Get a rollback limit when the options hold one.
+     *
+     * Only a missing key selects the default, so a bad limit can never roll back the last batch instead.
+     *
+     * @param array<string, mixed> $options
+     * @return null|positive-int
+     *
+     * @throws InvalidArgumentException
+     */
+    private function rollbackLimit(array $options, string $name): ?int
+    {
+        if (! array_key_exists($name, $options)) {
+            return null;
         }
 
-        return $this->repository->getLast();
+        $limit = $options[$name];
+
+        if (! is_int($limit) || $limit < 1) {
+            throw new InvalidArgumentException("The rollback {$name} must be a positive integer.");
+        }
+
+        return $limit;
     }
 
     /**

@@ -73,7 +73,7 @@ class DatabaseMigrationRepository implements MigrationRepositoryInterface
      */
     public function getMigrations(int $steps): array
     {
-        $query = $this->table()->where('batch', '>=', '1');
+        $query = $this->table()->where('batch', '>=', 1);
 
         return $query->orderBy('batch', 'desc')
             ->orderBy('migration', 'desc')

@@ -143,8 +143,8 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
 
         $this->assertSame([$tagged->uuid], $taggedEntries->pluck('id')->all());
         $this->assertTrue($repository->get(null, (new EntryQueryOptions)->beforeSequence(0)->limit(-1))->isEmpty());
-        $this->assertCount(2, $repository->get(null, (new EntryQueryOptions)->tag('')->limit(-1)));
-        $this->assertCount(2, $repository->get(null, (new EntryQueryOptions)->beforeSequence('')->limit(-1)));
+        $this->assertCount(2, $repository->get(null, (new EntryQueryOptions)->tag(null)->beforeSequence(null)->limit(-1)));
+        $this->assertTrue($repository->get(null, (new EntryQueryOptions)->tag('')->limit(-1))->isEmpty());
     }
 
     public function testMonitorStoresEveryUniqueNewTag(): void

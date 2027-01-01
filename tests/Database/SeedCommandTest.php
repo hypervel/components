@@ -19,10 +19,10 @@ use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\Assert;
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -309,6 +309,20 @@ class SeedCommandTest extends TestCase
         Assert::assertSame(Command::FAILURE, $code);
     }
 
+    #[TestWith([['class' => '']])]
+    #[TestWith([['--class' => '']])]
+    #[TestWith([['--class' => null]])]
+    public function testABlankSeederClassIsRejectedBeforeSeeding(array $input): void
+    {
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $command = new SeedCommand($resolver, $this->scope);
+        $command->setHypervel(new ApplicationDatabaseSeedStub);
+
+        $code = $command->run(new ArrayInput($input + ['--force' => true]), new NullOutput);
+
+        Assert::assertSame(Command::FAILURE, $code);
+    }
+
     public function testHandleWithoutDatabaseOptionUsesResolverDefault(): void
     {
         // Regression for the SeedCommand::getDatabase() change: when no
@@ -376,9 +390,7 @@ class SeedCommandTest extends TestCase
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel(new ApplicationDatabaseSeedStub([]));
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Supply a connection name for --database or omit the option.');
-        $command->run(new ArrayInput(['--force' => true, '--database' => '']), new NullOutput);
+        $this->assertSame(1, $command->run(new ArrayInput(['--force' => true, '--database' => '']), new NullOutput));
     }
 
     public function testHandleDoesNotMutateConfigDatabaseDefault(): void

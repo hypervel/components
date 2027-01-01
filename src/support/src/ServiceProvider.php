@@ -439,19 +439,18 @@ abstract class ServiceProvider
      */
     protected static function pathsForProviderOrGroup(?string $provider, ?string $group): ?array
     {
-        if ($provider && $group) {
+        if ($provider !== null && $group !== null) {
             return static::pathsForProviderAndGroup($provider, $group);
         }
-        if ($group && array_key_exists($group, static::$publishGroups)) {
+        if ($group !== null && array_key_exists($group, static::$publishGroups)) {
             return static::$publishGroups[$group];
         }
-        if ($provider && array_key_exists($provider, static::$publishes)) {
+        if ($provider !== null && array_key_exists($provider, static::$publishes)) {
             return static::$publishes[$provider];
         }
 
-        // Return [] if a filter was specified but not found
-        // Return null if no filter was specified (allows fallback to all paths)
-        return ($provider || $group) ? [] : null;
+        // Only null omits a filter. A filter that matches nothing publishes nothing.
+        return $provider !== null || $group !== null ? [] : null;
     }
 
     /**

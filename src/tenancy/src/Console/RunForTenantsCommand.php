@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Console;
 
-use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Tenancy\Concerns\TenantAwareCommand;
-use RuntimeException;
 use Symfony\Component\Console\Input\ArgvInput;
 
 class RunForTenantsCommand extends Command
@@ -35,19 +33,11 @@ class RunForTenantsCommand extends Command
             $input->setInteractive(false);
         }
 
-        $artisan = $kernel->getArtisan();
-
-        if (! $artisan instanceof ConsoleApplication) {
-            throw new RuntimeException(
-                'Running nested Artisan commands requires [' . ConsoleApplication::class . '].',
-            );
-        }
-
         $verbosity = $this->output->getVerbosity();
         $decorated = $this->output->isDecorated();
 
         try {
-            return $artisan->callInput($input, $this->output);
+            return $kernel->callInput($input, $this->output);
         } finally {
             $this->output->setVerbosity($verbosity);
             $this->output->setDecorated($decorated);

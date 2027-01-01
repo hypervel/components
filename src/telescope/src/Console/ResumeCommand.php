@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Console;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Cache\Repository as Cache;
+use Hypervel\Telescope\Telescope;
 
 class ResumeCommand extends Command
 {
@@ -22,11 +23,9 @@ class ResumeCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(Cache $cache): void
+    public function handle(CacheManager $manager): void
     {
-        if ($cache->get('telescope:pause-recording')) {
-            $cache->forget('telescope:pause-recording');
-        }
+        Telescope::setRecordingPaused($manager, false);
 
         $this->info('Telescope watchers resumed successfully.');
     }

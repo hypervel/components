@@ -366,6 +366,36 @@ class ConsoleApplicationTest extends TestCase
         $this->assertSame(7, $artisan->call('cache:redis-doctor'));
     }
 
+    public function testAShortenedCommandNameNamesTheCommandWithoutRunningIt(): void
+    {
+        $artisan = $this->createApp($this->app);
+        $runs = 0;
+        $artisan->addCommand(
+            (new SymfonyCommand('queue:flush'))
+                ->setAliases(['queue:empty'])
+                ->setCode(static function () use (&$runs): int {
+                    ++$runs;
+
+                    return 0;
+                })
+        );
+
+        try {
+            $artisan->run(new ArgvInput(['artisan', 'queue:fl']), new BufferedOutput);
+            $this->fail('Expected a missing command error for queue:fl.');
+        } catch (CommandNotFoundException $exception) {
+            $this->assertStringContainsString('queue:flush', $exception->getMessage());
+            $this->assertSame([], $exception->getAlternatives());
+        }
+
+        $this->assertSame(0, $runs);
+
+        $artisan->run(new ArgvInput(['artisan', 'queue:flush']), new BufferedOutput);
+        $artisan->run(new ArgvInput(['artisan', 'queue:empty']), new BufferedOutput);
+
+        $this->assertSame(2, $runs);
+    }
+
     public function testResolvingCommandsWithNoAliasViaAttribute(): void
     {
         $artisan = $this->createApp($this->app);

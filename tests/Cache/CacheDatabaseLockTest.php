@@ -331,7 +331,7 @@ class CacheDatabaseLockTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
         $this->expectException(InvalidArgumentException::class);
-        new DatabaseLock($resolver, null, 'key', 'cache_locks', 0, defaultTimeoutInSeconds: 0);
+        new DatabaseLock($resolver, 'default', 'key', 'cache_locks', 0, defaultTimeoutInSeconds: 0);
     }
 
     public function testLockWithDefaultTimeout(): void
@@ -507,7 +507,7 @@ class CacheDatabaseLockTest extends TestCase
 
     public function testGetConnectionNameCanReturnNull(): void
     {
-        [$lock,, $connection] = $this->getLock(connectionName: null);
+        [$lock,, $connection] = $this->getLock();
 
         $connection->expects('getName')->returns(null);
 
@@ -519,16 +519,13 @@ class CacheDatabaseLockTest extends TestCase
      *
      * @param list<Builder> $tables the builders the connection returns in turn, or one shared builder when empty
      */
-    protected function getLock(int $seconds = 10, ?array $lockLottery = [0, 1], ?string $connectionName = 'default', string $driver = 'pgsql', array $tables = []): array
+    protected function getLock(int $seconds = 10, ?array $lockLottery = [0, 1], string $connectionName = 'default', string $driver = 'pgsql', array $tables = []): array
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
         $table = Double::for(Builder::class)->strict();
         $table->allows('useWritePdo');
 
-        if ($connectionName === null) {
-            $resolver->expects('getDefaultConnection')->returns(null);
-        }
         $resolver->allows('connection')->with($connectionName)->returns($connection);
         $connection->allows('getQueryGrammar')->returns(match ($driver) {
             'mysql' => new MySqlGrammar($connection),

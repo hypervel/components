@@ -14,6 +14,7 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Concerns\BuildsQueries;
 use Hypervel\Database\ConnectionName;
+use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Concerns\QueriesRelationships;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -25,6 +26,7 @@ use Hypervel\Database\RecordsNotFoundException;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
+use Hypervel\Pagination\InvalidCursorException;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
@@ -39,6 +41,7 @@ use ReflectionException;
 use ReflectionMethod;
 use SortDirection;
 use Stringable;
+use Symfony\Component\Uid\Exception\InvalidArgumentException as InvalidIdentifierException;
 use UnitEnum;
 
 use function array_diff;
@@ -1682,11 +1685,11 @@ class Builder implements BuilderContract
      *
      * @return BaseCollection<int, array{column: string, direction: string, ...}>
      */
-    protected function ensureOrderForCursorPagination(bool $shouldReverse = false): BaseCollection
+    protected function ensureOrderForCursorPagination(bool $shouldReverse, ?Cursor $clientCursor): BaseCollection
     {
         $this->enforceOrderBy();
 
-        return $this->cursorOrders($this->query, $shouldReverse);
+        return $this->cursorOrders($this->query, $shouldReverse, $clientCursor);
     }
 
     /**
@@ -1706,13 +1709,35 @@ class Builder implements BuilderContract
 
     /**
      * Get a cursor parameter for database binding.
+     *
+     * @param bool $fromClient whether the cursor was decoded from a request or an encoded string
+     *
+     * @throws InvalidCursorException
      */
-    protected function getCursorParameterBinding(Cursor $cursor, string $parameter): mixed
+    protected function getCursorParameterBinding(Cursor $cursor, string $parameter, bool $fromClient): mixed
     {
         // Reverse the cast that produced the readable cursor, preserving qualified pivot casts.
         $key = $this->getPagingAttribute($this->model, $parameter);
+        $value = $cursor->parameter($parameter);
 
-        return $this->model->encodeBinaryAttributeForDatabase($key, $cursor->parameter($parameter));
+        if (! $fromClient) {
+            return $this->model->encodeBinaryAttributeForDatabase($key, $value);
+        }
+
+        // A client can put anything in a cursor. Only a string can be a binary identifier, one the built-in
+        // codec cannot read is a bad request, and a blank one would encode to null, which cannot bound a page.
+        $message = 'The cursor holds a value this page cannot use.';
+
+        if (! is_string($value) && AsBinary::isDeclaredBy($this->model->getCasts()[$key] ?? null)) {
+            throw new InvalidCursorException($message);
+        }
+
+        try {
+            return $this->model->encodeBinaryAttributeForDatabase($key, $value)
+                ?? throw new InvalidCursorException($message);
+        } catch (InvalidIdentifierException $exception) {
+            throw new InvalidCursorException($message, previous: $exception);
+        }
     }
 
     /**

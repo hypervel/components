@@ -471,9 +471,11 @@ public function boot(): void
 }
 ```
 
-The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Use a shared cache store with atomic `add` support across all workers. Verification fails if the cache throws. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
+The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Fortify records them with an atomic `add()` on the [coordination store](/docs/{{version}}/cache#coordination-store). Clearing this store permits replay while a code remains valid. Verification fails if the cache throws. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
 
 During login, users with enabled two-factor authentication are redirected to the two-factor challenge route. JSON login requests receive a response containing a `two_factor` boolean. Send either `one_time_password` or `recovery_code` as a string to `POST /two-factor-challenge`. Validation errors use the same field names. Neither credential is saved in [old input](/docs/{{version}}/sensitive-data#old-input).
+
+Verify codes outside any transaction that could undo their consumption. Fortify rejects a recovery code inside a transaction on the user’s connection and rejects a valid TOTP inside a transaction on the replay store’s connection. For TOTP, you can use Redis or a separate `DB_CACHE_CONNECTION`. Once consumed, a code stays spent even if a later login step fails.
 
 Submitting `force=true` to the two-factor enable route rotates the user's secret and recovery codes. When two-factor confirmation is enabled, this also clears the previous confirmation so the new secret must be confirmed before it becomes active.
 
@@ -840,6 +842,8 @@ Passwordless passkey login is scoped to the selected guard provider's Eloquent m
 
 The `{passkey}` route binding is scoped to the currently authenticated passkey owner. An authenticated user receives the same not-found response for another user's passkey as for an identifier that does not exist. This owner scope also applies to application routes that use a `{passkey}` parameter; administrative routes that manage another user's passkeys should use a different parameter name and query that passkey explicitly.
 
+Passwordless login looks up the owner by the value stored in `passkeys.user_id`. Use matching key types in both tables. Choose integer keys, `uuid()` or `ulid()`.
+
 The default migration uses Hypervel's configured morph key type. Applications using UUID or ULID owner keys should configure the framework morph key type before running the passkeys migration, and every owner model sharing the `passkeys` table must use that same key type. A custom migration must store at least 1,364 case-sensitive characters in `credential_id` and preserve its unique index.
 
 To customize the passkey record itself, extend the package model and select it during boot:
@@ -894,7 +898,7 @@ Aaguids::iconFor($aaguid, theme: 'dark');
 <a name="passkey-cleanup"></a>
 ### Passkey Cleanup
 
-`PasskeyAuthenticatable` removes passkeys after an Eloquent instance delete or force delete succeeds. A canceled delete or reversible soft delete preserves them. If the records share a connection, wrap the delete in a transaction to roll back both changes together. With separate databases, a failed cleanup can leave orphaned passkeys.
+`PasskeyAuthenticatable` deletes passkeys when an Eloquent instance is permanently deleted. A canceled delete or reversible soft delete keeps them. If you delete the owner inside a transaction, passkeys on the same connection are deleted in that transaction. Cleanup on another connection waits for commit so a rollback leaves the owner's passkeys intact.
 
 Polymorphic ownership cannot provide database-level cascading deletes for every owner table. Mass deletes, quiet deletes, and raw SQL can bypass model events and leave orphaned passkeys. Hypervel Passkeys includes a cleanup command:
 

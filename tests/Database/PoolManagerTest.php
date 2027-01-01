@@ -674,7 +674,7 @@ class PoolManagerTest extends TestCase
     public function testPoolConnectTimeoutIsExposedWithoutLosingFractionalPrecision(): void
     {
         foreach (['mysql', 'mariadb', 'pgsql', 'sqlite'] as $driver) {
-            $config = $this->connectionConfig(['driver' => $driver]);
+            $config = $this->connectionConfig(['driver' => $driver] + ($driver === 'sqlite' ? ['database' => '/test.sqlite'] : []));
             $config['pool']['connect_timeout'] = 1.25;
             $pool = (new PoolManager($this->mockContainerWithPools(['default' => $config])))->pool('default');
 

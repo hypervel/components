@@ -11,7 +11,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Schema\Blueprint;
-use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Pennant\Contracts\CanListStoredFeatures;
@@ -618,7 +618,7 @@ class PennantIntegrationTest extends TestCase
             'cache.stores.pennant-alias' => ['driver' => 'redis', 'connection' => 'partition-cache'],
         ]);
 
-        $this->assertContains('partition-cache', ActiveDrivers::redisConnections());
+        $this->assertContains('partition-cache', $this->app->make(RedisConnections::class)->names());
     }
 
     public function testFeatureManagerSubclassOverridesAreHonoredByPolicyDiscoveryAndTenantInvalidation(): void

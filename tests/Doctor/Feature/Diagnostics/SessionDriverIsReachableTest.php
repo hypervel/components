@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Database\Connection;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Doctor\Diagnostics\SessionDriverIsReachable;
 use Hypervel\Doctor\Results\Link;
-use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\File;
-use Hypervel\Support\Facades\Schema;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\Fixtures\RedisPingServer;
 use Hypervel\Tests\Doctor\TestCase;
@@ -55,7 +55,7 @@ class SessionDriverIsReachableTest extends TestCase
             'session.files' => $this->path,
         ]);
 
-        $result = (new SessionDriverIsReachable)->check();
+        $result = $this->app->makeTransient(SessionDriverIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -68,7 +68,7 @@ class SessionDriverIsReachableTest extends TestCase
             'session.files' => $this->path . '/missing',
         ]);
 
-        $result = (new SessionDriverIsReachable)->check();
+        $result = $this->app->makeTransient(SessionDriverIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertEquals([Link::docs('session', 'configuration')], $result->links);
@@ -86,7 +86,7 @@ class SessionDriverIsReachableTest extends TestCase
     public function testUsesTheEffectiveRedisSessionConnection(?string $connection, string $expected): void
     {
         config(['session.driver' => 'redis', 'session.connection' => $connection]);
-        $result = RedisPingServer::check(new SessionDriverIsReachable, $expected, '+PONG');
+        $result = RedisPingServer::check($this->app->makeTransient(SessionDriverIsReachable::class), $expected, '+PONG');
 
         $this->assertSame('pass', $result->status->value, $result->details ?? '');
     }
@@ -103,7 +103,7 @@ class SessionDriverIsReachableTest extends TestCase
     {
         config(['session.driver' => 'redis', 'session.connection' => '']);
 
-        $result = (new SessionDriverIsReachable)->check();
+        $result = $this->app->makeTransient(SessionDriverIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('[session.connection] must be a non-empty string', $result->details);
@@ -112,7 +112,7 @@ class SessionDriverIsReachableTest extends TestCase
     public function testReportsRedisSessionsWhenTheServerRejectsThePing(): void
     {
         config(['session.driver' => 'redis', 'session.connection' => 'session']);
-        $result = RedisPingServer::check(new SessionDriverIsReachable, 'session', '-ERR max number of clients reached');
+        $result = RedisPingServer::check($this->app->makeTransient(SessionDriverIsReachable::class), 'session', '-ERR max number of clients reached');
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Redis connection [session] rejected PING: ERR max number of clients reached', $result->details);
@@ -123,9 +123,14 @@ class SessionDriverIsReachableTest extends TestCase
         config(['session.driver' => 'database', 'session.connection' => null, 'session.table' => 'custom_sessions']);
         $schema = Double::for(Builder::class)->strict();
         $schema->expects('hasTable')->with('custom_sessions')->returns(true);
-        Schema::shouldReceive('connection')->with(DB::getDefaultConnection())->andReturn($schema);
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('getSchemaBuilder')->returns($schema);
+        $database = Double::for(DatabaseManager::class)->strict();
+        $database->expects('getDefaultConnection')->returns('sessions');
+        $database->expects('connection')->with('sessions')->returns($connection);
+        $this->app->instance('db', $database);
 
-        $this->assertSame('pass', (new SessionDriverIsReachable)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(SessionDriverIsReachable::class)->check()->status->value);
     }
 
     #[TestWith(['database'])]
@@ -134,7 +139,7 @@ class SessionDriverIsReachableTest extends TestCase
     {
         config(['session.driver' => $driver, 'session.connection' => false]);
 
-        $result = (new SessionDriverIsReachable)->check();
+        $result = $this->app->makeTransient(SessionDriverIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Configuration value for key [session.connection] must be a string or null, boolean given.', $result->details);
@@ -144,7 +149,7 @@ class SessionDriverIsReachableTest extends TestCase
     {
         config(['session.driver' => 'database', 'session.table' => null]);
 
-        $result = (new SessionDriverIsReachable)->check();
+        $result = $this->app->makeTransient(SessionDriverIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The database session table is not configured.', $result->details);

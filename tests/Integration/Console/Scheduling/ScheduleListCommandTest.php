@@ -17,6 +17,7 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
 use function dirname;
@@ -51,11 +52,20 @@ class ScheduleListCommandTest extends TestCase
         $this->assertJsonStringEqualsJsonString('[]', $output);
     }
 
+    #[TestWith([['--timezone' => 'Mars/Phobos'], 'The --timezone option must be a valid timezone, [Mars/Phobos] given.'])]
+    #[TestWith([['--environment' => ['']], 'The --environment option requires a value.'])]
+    public function testAnUnreadableOptionFailsEvenWhenNoTasksAreDefined(array $options, string $message): void
+    {
+        $this->artisan(ScheduleListCommand::class, $options)
+            ->assertFailed()
+            ->assertOutputContains($message);
+    }
+
     public function testDisplaySchedule(): void
     {
         $this->schedule->command(FooCommand::class)->quarterly();
         $this->schedule->command('inspire')->twiceDaily(14, 18);
-        $this->schedule->command('foobar', ['a' => 'b'])->everyMinute();
+        $this->schedule->command('foobar', ['--a' => 'b'])->everyMinute();
         $this->schedule->job(FooJob::class)->everyMinute();
         $this->schedule->job(new FooParamJob('test'))->everyMinute();
         $this->schedule->job(FooJob::class)->name('foo-named-job')->everyMinute();
@@ -76,7 +86,7 @@ class ScheduleListCommandTest extends TestCase
             ->assertLinesInOrder([
                 '  0 0     1 1-12/3 *  php artisan foo:command .... Next Due: 3 months from now',
                 '  0 14,18 * *      *  php artisan inspire ........ Next Due: 14 hours from now',
-                '  * *     * *      *  php artisan foobar a=' . ProcessUtils::escapeArgument('b') . ' ... Next Due: 1 minute from now',
+                '  * *     * *      *  php artisan foobar --a=' . ProcessUtils::escapeArgument('b') . ' . Next Due: 1 minute from now',
                 "  * *     * *      *  {$ns}\\FooJob  Next Due: 1 minute from now",
                 "  * *     * *      *  {$ns}\\FooParamJob  Next Due: 1 minute from now",
                 '  * *     * *      *  foo-named-job .............. Next Due: 1 minute from now',
@@ -114,7 +124,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command(FooCommand::class)->quarterly();
         $task = $this->schedule->command('inspire')->twiceDaily(14, 18)->withoutOverlapping();
         $this->assertNotNull($task->mutex->acquire($task));
-        $this->schedule->command('foobar', ['a' => 'b'])->everyMinute();
+        $this->schedule->command('foobar', ['--a' => 'b'])->everyMinute();
         $this->schedule->job(FooJob::class)->everyMinute();
         $this->schedule->job(new FooParamJob('test'))->everyMinute();
         $this->schedule->job(FooJob::class)->name('foo-named-job')->everyMinute();
@@ -146,7 +156,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertFalse($data[0]['on_one_server']);
 
         $this->assertSame('* * * * *', $data[2]['expression']);
-        $this->assertSame('php artisan foobar a=' . ProcessUtils::escapeArgument('b'), $data[2]['command']);
+        $this->assertSame('php artisan foobar --a=' . ProcessUtils::escapeArgument('b'), $data[2]['command']);
         $this->assertNull($data[2]['description']);
         $this->assertSame('1 minute from now', $data[2]['next_due_date_human']);
 
@@ -234,7 +244,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command(FooCommand::class)->quarterly();
         $this->schedule->command('inspire')->twiceDaily(14, 18);
-        $this->schedule->command('foobar', ['a' => 'b'])->everyMinute();
+        $this->schedule->command('foobar', ['--a' => 'b'])->everyMinute();
 
         $output = $this->artisan(ScheduleListCommand::class, [
             '--next' => true,
@@ -249,7 +259,7 @@ class ScheduleListCommandTest extends TestCase
 
         $this->assertSame('* * * * *', $data[0]['expression']);
         $this->assertSame('1 minute from now', $data[0]['next_due_date_human']);
-        $this->assertSame('php artisan foobar a=' . ProcessUtils::escapeArgument('b'), $data[0]['command']);
+        $this->assertSame('php artisan foobar --a=' . ProcessUtils::escapeArgument('b'), $data[0]['command']);
 
         $this->assertSame('0 14,18 * * *', $data[1]['expression']);
         $this->assertSame('14 hours from now', $data[1]['next_due_date_human']);
@@ -395,7 +405,7 @@ class ScheduleListCommandTest extends TestCase
     {
         config()->set('app.timezone', 'America/Chicago');
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->app->make('cache'));
         $schedule->command('inspire')->daily();
         $this->app->instance(Schedule::class, $schedule);
 
@@ -458,7 +468,7 @@ class ScheduleListCommandTest extends TestCase
     public function testDisplayScheduleWithMultipleEnvironmentFilterAsJson(): void
     {
         $this->schedule->command(FooCommand::class)->environments('production')->everyMinute();
-        $this->schedule->command('foobar', ['a' => 'b'])->environments(['staging', 'local'])->everyTwoMinutes();
+        $this->schedule->command('foobar', ['--a' => 'b'])->environments(['staging', 'local'])->everyTwoMinutes();
         $this->schedule->command('inspire')->environments('local')->everyFiveMinutes();
         $this->schedule->job(FooJob::class)->everyTenMinutes();
 
@@ -471,7 +481,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertCount(3, $data);
 
         $this->assertSame('*/2 * * * *', $data[0]['expression']);
-        $this->assertSame('php artisan foobar a=' . ProcessUtils::escapeArgument('b'), $data[0]['command']);
+        $this->assertSame('php artisan foobar --a=' . ProcessUtils::escapeArgument('b'), $data[0]['command']);
         $this->assertSame(['staging', 'local'], $data[0]['environments']);
 
         $this->assertSame('*/5 * * * *', $data[1]['expression']);
@@ -515,7 +525,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command(FooCommand::class)->quarterly();
         $this->schedule->command('inspire')->twiceDaily(14, 18);
-        $this->schedule->command('foobar', ['a' => 'b'])->everyMinute();
+        $this->schedule->command('foobar', ['--a' => 'b'])->everyMinute();
         $this->schedule->job(FooJob::class)->everyMinute();
         $this->schedule->job(new FooParamJob('test'))->everyMinute();
         $this->schedule->job(FooJob::class)->name('foo-named-job')->everyMinute();
@@ -534,7 +544,7 @@ class ScheduleListCommandTest extends TestCase
         $this->artisan(ScheduleListCommand::class, ['--next' => true])
             ->assertSuccessful()
             ->assertLinesInOrder([
-                '  * *     * *      *  php artisan foobar a=' . ProcessUtils::escapeArgument('b') . ' ... Next Due: 1 minute from now',
+                '  * *     * *      *  php artisan foobar --a=' . ProcessUtils::escapeArgument('b') . ' . Next Due: 1 minute from now',
                 "  * *     * *      *  {$ns}\\FooJob  Next Due: 1 minute from now",
                 "  * *     * *      *  {$ns}\\FooParamJob  Next Due: 1 minute from now",
                 '  * *     * *      *  foo-named-job .............. Next Due: 1 minute from now',

@@ -16,6 +16,7 @@ use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenantExternalStateCleanupResult;
 
 use function array_key_last;
+use function array_map;
 use function array_values;
 use function count;
 use function is_array;
@@ -83,13 +84,14 @@ class TenantPasskeyPurger implements ResumableTenantExternalStateCleaner
             $ownerTable = $owner->getTable();
             $ownerKeyName = $owner->getKeyName();
             $morphClass = $owner->getMorphClass();
+            $hasKeyCast = ! $owner->getIncrementing() && $owner->hasCast($ownerKeyName);
 
             while ($remainingChunks > 0) {
                 $ownerIds = $ownerConnection
                     ->table($ownerTable)
                     ->requireWriter()
                     ->where('tenant_id', $tenantKey)
-                    ->forPageAfterId($chunkSize, $lastKey, $ownerKeyName)
+                    ->forPageAfterId($chunkSize, $owner->encodeBinaryAttributeForDatabase($ownerKeyName, $lastKey), $ownerKeyName)
                     ->pluck($ownerKeyName)
                     ->all();
 
@@ -97,6 +99,14 @@ class TenantPasskeyPurger implements ResumableTenantExternalStateCleaner
                     $cursor[$ownerClass] = true;
 
                     break;
+                }
+
+                // The passkey relation and the JSON cursor both use the public owner key.
+                if ($hasKeyCast) {
+                    $ownerIds = array_map(
+                        static fn (mixed $key) => $owner->setRawAttributes([$ownerKeyName => $key])->getKey(),
+                        $ownerIds,
+                    );
                 }
 
                 $passkeyConnection

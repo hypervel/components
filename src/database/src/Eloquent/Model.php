@@ -35,6 +35,7 @@ use Hypervel\Database\Eloquent\Attributes\Initialize;
 use Hypervel\Database\Eloquent\Attributes\RouteKey;
 use Hypervel\Database\Eloquent\Attributes\Scope as LocalScope;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
+use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -2164,7 +2165,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     private function hasRawBinaryKey(string $keyName): bool
     {
-        return $this->isBinaryCast($this->getCasts()[$keyName] ?? null) && array_key_exists($keyName, $this->attributes);
+        return AsBinary::isDeclaredBy($this->getCasts()[$keyName] ?? null) && array_key_exists($keyName, $this->attributes);
     }
 
     /**
@@ -3503,7 +3504,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Get the current key for a query that takes a model, even when its original key differs.
+     * Get the current key as stored in this model's primary key column, even when its original key differs.
+     * For a foreign key, match the value the relationship writes.
      *
      * @internal
      */

@@ -6,7 +6,12 @@ namespace Hypervel\Tests\Doctor;
 
 use DateTimeZone;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Doctor\Diagnostic;
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\DoctorServiceProvider;
+use Hypervel\Doctor\EnvironmentMode;
+use Hypervel\Doctor\Results\DiagnosticOutcome;
+use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Testbench\TestCase as Testbench;
 use Laravel\AgentDetector\AgentDetector;
 
@@ -56,6 +61,14 @@ abstract class TestCase extends Testbench
         return [
             DoctorServiceProvider::class,
         ];
+    }
+
+    /**
+     * Build the outcome Doctor reports for a diagnostic instance the test constructed itself.
+     */
+    protected function outcomeOf(Diagnostic $diagnostic, DiagnosticResult $result, EnvironmentMode $mode): DiagnosticOutcome
+    {
+        return new DiagnosticOutcome(DiagnosticDefinition::for($diagnostic::class), $diagnostic, $result, $mode);
     }
 
     /**

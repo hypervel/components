@@ -10,7 +10,6 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function class_exists;
 use function file_exists;
 use function Hypervel\Prompts\suggest;
 use function str_replace;
@@ -44,7 +43,7 @@ class ListenerMakeCommand extends GeneratorCommand
      */
     protected function buildClass(string $name): string
     {
-        $event = $this->option('event') ?? '';
+        $event = $this->optionString('event') ?? '';
 
         if (! Str::startsWith($event, [
             $this->rootNamespace(),
@@ -82,23 +81,17 @@ class ListenerMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
+        $hasEvent = $this->optionString('event') !== null;
+
         if ($this->option('queued')) {
-            return $this->option('event')
+            return $hasEvent
                 ? $this->resolveStubPath('/stubs/listener.typed.queued.stub')
                 : $this->resolveStubPath('/stubs/listener.queued.stub');
         }
 
-        return $this->option('event')
+        return $hasEvent
             ? $this->resolveStubPath('/stubs/listener.typed.stub')
             : $this->resolveStubPath('/stubs/listener.stub');
-    }
-
-    /**
-     * Determine if the class already exists.
-     */
-    protected function alreadyExists(string $rawName): bool
-    {
-        return class_exists($this->qualifyClass($rawName));
     }
 
     /**

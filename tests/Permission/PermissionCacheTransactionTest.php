@@ -32,6 +32,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
+use WeakReference;
 
 use function array_filter;
 use function Hypervel\Coroutine\parallel;
@@ -798,13 +799,15 @@ class PermissionCacheTransactionTest extends TestCase
         $subjectConnection = $user->getConnection();
         $subjectConnection->setTransactionManager($permissionConnection->getTransactionManager());
         $user->assignRole($role);
+        $permissionConnection->statement('PRAGMA busy_timeout = 0');
 
         $subjectConnection->beginTransaction();
-        $user->delete();
-
-        $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
-
-        $subjectConnection->rollBack();
+        try {
+            $user->delete();
+            $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
+        } finally {
+            $subjectConnection->rollBack();
+        }
 
         $user = $userClass::findOrFail($user->getKey());
         $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
@@ -812,6 +815,58 @@ class PermissionCacheTransactionTest extends TestCase
         $user->delete();
 
         $this->assertSame(0, $permissionConnection->table('model_has_roles')->count());
+    }
+
+    public function testSavingWithoutAssignmentsReleasesTheModelBeforeCommit(): void
+    {
+        [$subject] = $this->setUpAliasedPermissionStorage();
+
+        $subject->transaction(function (): void {
+            $user = AliasedPermissionUser::create(['email' => 'unassigned@example.com']);
+            $reference = WeakReference::create($user);
+            unset($user);
+
+            $this->assertNull($reference->get());
+        });
+    }
+
+    public function testDeferredAssignmentsKeepTheDatabaseSelectedAtSaveAndDelete(): void
+    {
+        [$subject, $storage] = $this->setUpAliasedPermissionStorage();
+        config()->set([
+            'permission.models.permission' => DynamicAliasedPermission::class,
+            'permission.models.role' => Role::class,
+        ]);
+        $this->flushPermissionState();
+
+        $database = $this->app->make(DatabaseManager::class);
+        $main = $database->connection();
+        $user = new AliasedPermissionUser(['email' => 'scoped@example.com']);
+
+        $subject->transaction(static fn () => $database->usingConnection(
+            self::STORAGE_CONNECTION,
+            static function () use ($user): void {
+                $user->assignRole(Role::create(['name' => 'site-editor']));
+                $user->save();
+            },
+        ));
+
+        $this->assertSame(0, $main->table('model_has_roles')->count());
+        $assignment = $storage->table('model_has_roles')->sole();
+        $main->table('model_has_roles')->insert((array) $assignment);
+
+        try {
+            $subject->transaction(static fn () => $database->usingConnection(self::STORAGE_CONNECTION . '::read', $user->delete(...)));
+            $this->fail('A read-only permission store allowed the subject deletion to commit.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('[' . self::STORAGE_CONNECTION . '::read] cannot be used here', $exception->getMessage());
+        }
+
+        $user = AliasedPermissionUser::findOrFail($user->getKey());
+        $subject->transaction(static fn () => $database->usingConnection(self::STORAGE_CONNECTION, $user->delete(...)));
+
+        $this->assertSame(0, $storage->table('model_has_roles')->count());
+        $this->assertSame(1, $main->table('model_has_roles')->count());
     }
 
     public function testQueuedAssignmentsRemainAvailableAfterSubjectRollback(): void

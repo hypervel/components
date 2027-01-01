@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Diagnostics\DebugModeMatchesEnvironment;
 use Hypervel\Doctor\Doctor;
+use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticFixOutcome;
-use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
@@ -59,7 +60,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
         config(['app.debug' => true]);
 
-        $result = (new DebugModeMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(DebugModeMatchesEnvironment::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Debug mode is enabled in production.', $result->summary);
@@ -73,7 +74,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'preview');
         config(['app.debug' => true]);
 
-        $result = (new DebugModeMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(DebugModeMatchesEnvironment::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Debug mode is enabled in production.', $result->summary);
@@ -87,7 +88,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
             'doctor.environments.local' => ['local', 'dev'],
         ]);
 
-        $result = (new DebugModeMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(DebugModeMatchesEnvironment::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('Debug mode matches the application environment.', $result->summary);
@@ -152,7 +153,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
                     }
 
                     $doctor = $this->app->make(Doctor::class);
-                    $fix = $doctor->fix($doctor->check(new DebugModeMatchesEnvironment));
+                    $fix = $doctor->fix($doctor->check(DiagnosticDefinition::for(DebugModeMatchesEnvironment::class)));
 
                     $this->assertSame($externalDebug === null ? 'pass' : 'fail', $fix->result->status->value);
                     $this->assertSame($externalDebug !== null, config('app.debug'));
@@ -200,7 +201,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
                 Artisan::call('config:clear');
                 File::put($this->environmentPath . '/.env', "APP_DEBUG=false\n");
 
-                $failure = EnvironmentConfiguration::refresh('app.debug', false);
+                $failure = $this->app->make(EnvironmentConfiguration::class)->refresh('app.debug', false);
 
                 $this->assertNull($failure);
                 $this->assertFalse(config('app.debug'));
@@ -250,9 +251,9 @@ class DebugModeMatchesEnvironmentTest extends TestCase
         return $this->withEnvironmentValues([
             'APP_DEBUG' => null,
         ], function (): DiagnosticFixOutcome {
-            $diagnostic = new DebugModeMatchesEnvironment;
+            $diagnostic = $this->app->makeTransient(DebugModeMatchesEnvironment::class);
 
-            return $this->app->make(Doctor::class)->fix(new DiagnosticOutcome($diagnostic, $diagnostic->check()));
+            return $this->app->make(Doctor::class)->fix($this->outcomeOf($diagnostic, $diagnostic->check(), EnvironmentMode::Production));
         });
     }
 }

@@ -245,7 +245,7 @@ Revocation is immediate in storage. If the revoked key was signing, Passport cre
 
 Applications may import customer-supplied private keys through `Hypervel\Passport\SigningKeyRepository::import`. Imported keys must be RSA keys of at least 2048 bits. They activate after `passport.key_activation_delay`, following any key already waiting to activate. An imported key follows the same automatic rotation policy as a generated key. If your application promises customer-managed keys, set `passport.key_rotation.enabled` to false, or override `SigningKeyRepository::rotateDueKeys()` when managing several key sets, and let customers supply replacements.
 
-Key management uses the default cache store for atomic locks. The store must be shared by every process that manages the same key set. Key-management operations cannot run inside an application database transaction; Passport commits its own changes before releasing the lock.
+Key management uses the [coordination store](/docs/{{version}}/cache#coordination-store) for atomic locks. The store must be shared by every process that manages the same key set. Key-management operations cannot run inside an application database transaction; Passport commits its own changes before releasing the lock.
 
 <a name="porting-from-laravel"></a>
 ### Porting From Laravel
@@ -515,11 +515,11 @@ $response = Http::asForm()->post($tokenUrl, [
 ]);
 ```
 
-Configure `passport.replay.store` with the name of a shared Redis or database cache store. Omit the setting or use null for the default store. An empty name is invalid. Local stores and stacks cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
+Configure `passport.replay.store` with the name of a shared Redis or database cache store. Omit the setting or use null for the [coordination store](/docs/{{version}}/cache#coordination-store). An empty name is invalid. Local stores and stacks cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
 
 A database replay store cannot share an active application transaction, since rolling back that transaction would restore a used assertion. Use a separate cache connection when wrapping requests in transactions. Redis is recommended for high-volume assertion authentication, avoiding a database write per assertion.
 
-If you use a dedicated database cache store for replay entries, include its name in `cache.pruning.database.stores` along with any other database cache stores to prune, for example `['database', 'replay']`. The scheduler prunes them in order. Choose a [database cache pruning schedule](/docs/{{version}}/cache#prerequisites-database) that suits the volume of assertions and proofs.
+If you use a dedicated database cache store for replay entries, include its name in `cache.pruning.database.stores` along with any other database cache stores to prune, for example `['database', 'database-coordination', 'replay']`. The scheduler prunes them in order. Choose a [database cache pruning schedule](/docs/{{version}}/cache#prerequisites-database) that suits the volume of assertions and proofs.
 
 Remote keys use `passport.cache.store`, independently of whether token caching is enabled. The store must support atomic locks. `passport.client_keys.ttl` defaults to one hour; a new key identifier may trigger an earlier refresh, limited by `passport.client_keys.refresh_interval`, which defaults to 60 seconds. The TTL must be at least the refresh interval. Publish replacement keys before clients begin signing with them. Remote requests use public HTTPS destinations, bounded response sizes and timeouts.
 

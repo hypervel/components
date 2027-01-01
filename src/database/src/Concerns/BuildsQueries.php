@@ -18,6 +18,7 @@ use Hypervel\Database\RecordNotFoundException;
 use Hypervel\Database\RecordsNotFoundException;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
+use Hypervel\Pagination\InvalidCursorException;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
@@ -545,15 +546,17 @@ trait BuildsQueries
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
     ): CursorPaginator {
+        $clientCursor = null;
+
         if (! $cursor instanceof Cursor) {
-            $cursor = is_string($cursor)
+            $cursor = $clientCursor = is_string($cursor)
                 ? Cursor::fromEncoded($cursor)
                 : CursorPaginator::resolveCurrentCursor($cursorName, $cursor);
         }
 
         // The caller must provide the complete unique order. Adding scope keys here
         // would require extra selected values and can replace an index range with a compound filter.
-        $orders = $this->ensureOrderForCursorPagination(! is_null($cursor) && $cursor->pointsToPreviousItems());
+        $orders = $this->ensureOrderForCursorPagination(! is_null($cursor) && $cursor->pointsToPreviousItems(), $clientCursor);
         $this->limit($perPage + 1);
         $builder = $this;
 
@@ -575,7 +578,7 @@ trait BuildsQueries
                     $order['original'] = $this->isCursorExpression($pageQuery, $column, $original)
                         ? new Expression($original) : $original;
                     $comparisons[] = $order;
-                    $bindings[$column] = $builder->getCursorParameterBinding($cursor, $column);
+                    $bindings[$column] = $builder->getCursorParameterBinding($cursor, $column, $clientCursor !== null);
                 }
             } finally {
                 $pageQuery->columns = $originalColumns;
@@ -601,10 +604,27 @@ trait BuildsQueries
     /**
      * Prepare the query's ordering and return the columns used for cursor comparisons.
      *
+     * @param null|Cursor $clientCursor a cursor decoded from a request or an encoded string
      * @return Collection<int, array{column: string, direction: string, ...}>
+     *
+     * @throws InvalidArgumentException
+     * @throws InvalidCursorException
      */
-    private function cursorOrders(QueryBuilder $query, bool $shouldReverse): Collection
+    private function cursorOrders(QueryBuilder $query, bool $shouldReverse, ?Cursor $clientCursor): Collection
     {
+        $orders = ($query->unions ? $query->unionOrders : $query->orders) ?? [];
+
+        foreach ($orders as $order) {
+            // The page boundary compares each ordered value, so an order without a named value skips rows.
+            if (! array_key_exists('direction', $order) || ! is_string($order['column'] ?? null)) {
+                throw new InvalidArgumentException('Cursor pagination requires every order to be a column or a selected alias with a direction. Select the expression with an alias and order by that alias.');
+            }
+
+            if ($clientCursor?->hasParameter($order['column']) === false) {
+                throw new InvalidCursorException("The cursor does not match this page's ordering.");
+            }
+        }
+
         $query->prepareCursorOrdering();
 
         if ($shouldReverse) {
@@ -618,16 +638,8 @@ trait BuildsQueries
             }
         }
 
-        $directed = [];
-
-        foreach (($query->unions ? $query->unionOrders : $query->orders) ?? [] as $order) {
-            if (array_key_exists('direction', $order)) {
-                $directed[] = $order;
-            }
-        }
-
-        // @phpstan-ignore return.type (Cursor orders use named columns or selected aliases with a direction.)
-        return new Collection($directed);
+        // @phpstan-ignore return.type (Every order was checked above to name a column or selected alias with a direction.)
+        return new Collection(($query->unions ? $query->unionOrders : $query->orders) ?? []);
     }
 
     /**
@@ -640,8 +652,12 @@ trait BuildsQueries
 
     /**
      * Get a cursor parameter for database binding.
+     *
+     * @param bool $fromClient whether the cursor was decoded from a request or an encoded string
+     *
+     * @throws InvalidCursorException
      */
-    protected function getCursorParameterBinding(Cursor $cursor, string $parameter): mixed
+    protected function getCursorParameterBinding(Cursor $cursor, string $parameter, bool $fromClient): mixed
     {
         return $cursor->parameter($parameter);
     }

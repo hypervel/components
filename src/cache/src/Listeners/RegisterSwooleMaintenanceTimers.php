@@ -15,11 +15,11 @@ use Throwable;
 use function count;
 use function is_int;
 
-class RegisterSwooleMaintenanceTimers extends BaseListener
+final readonly class RegisterSwooleMaintenanceTimers extends BaseListener
 {
     public function __construct(
         CacheManager $cache,
-        protected readonly Timer $timer,
+        private Timer $timer,
         Repository $config,
     ) {
         parent::__construct($cache, $config);
@@ -81,7 +81,7 @@ class RegisterSwooleMaintenanceTimers extends BaseListener
     /**
      * Get a Swoole cache store.
      */
-    protected function store(string $name): SwooleStore
+    private function store(string $name): SwooleStore
     {
         /** @var SwooleStore */
         return $this->cache->store($name)->getStore();

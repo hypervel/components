@@ -11,11 +11,11 @@ use Hypervel\Console\Prohibitable;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\ConnectionScope;
-use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Seeder;
 use InvalidArgumentException;
 
+use function assert;
 use function class_exists;
 use function microtime;
 use function number_format;
@@ -58,13 +58,21 @@ class SeedCommand extends Command
      */
     public function handle(): int
     {
-        if ($this->isProhibited() || ! $this->confirmToProceed()) {
+        // A blank class is a mistake in the command, so it fails before the production prompt.
+        $this->argumentString('class');
+        $this->optionString('class');
+        if ($this->isProhibited()) {
+            return self::FAILURE;
+        }
+
+        $database = $this->getDatabase();
+        if (! $this->confirmToProceed()) {
             return self::FAILURE;
         }
 
         $this->components->info('Seeding database.');
 
-        $this->scope->using($this->getDatabase(), $this->runSeeder(...));
+        $this->scope->using($database, $this->runSeeder(...));
 
         return self::SUCCESS;
     }
@@ -122,7 +130,8 @@ class SeedCommand extends Command
      */
     protected function seederClass(): string
     {
-        $class = $this->input->getArgument('class') ?? $this->input->getOption('class');
+        $class = $this->argumentString('class') ?? $this->optionString('class');
+        assert($class !== null);
 
         if (! str_contains($class, '\\')) {
             return $this->seederNamespace() . $class;
@@ -151,7 +160,7 @@ class SeedCommand extends Command
      */
     protected function getDatabase(): string
     {
-        return ConnectionName::requireWritable(DatabaseOption::read($this->input) ?? $this->resolver->getDefaultConnection())
+        return ConnectionName::requireWritable($this->optionString('database') ?? $this->resolver->getDefaultConnection())
             ?? throw new InvalidArgumentException('No default database connection is configured.');
     }
 }

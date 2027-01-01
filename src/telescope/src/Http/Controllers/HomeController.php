@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Http\Controllers;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\View\View;
 
 class HomeController
@@ -12,7 +12,7 @@ class HomeController
     /**
      * Display the Telescope view.
      */
-    public function index(CacheFactory $cache): View
+    public function index(CacheManager $cache): View
     {
         return view('telescope::layout', ['cache' => $cache]);
     }

@@ -16,6 +16,7 @@ use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -54,12 +55,12 @@ class ConsoleApplicationDeferredCallbacksTest extends TestCase
     {
         $application = $this->createConsoleApplication();
         $calls = [];
-        $mutex = Double::for(CommandMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->resolves(function () use (&$calls, $lock): Lock {
+        $mutex = new CommandMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->resolves(function () use (&$calls): bool {
             $calls[] = 'mutex-created';
 
-            return $lock;
+            return true;
         });
         $lock->expects('release')->resolves(function () use (&$calls): bool {
             $calls[] = 'mutex-released';

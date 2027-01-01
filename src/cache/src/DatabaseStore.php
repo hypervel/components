@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\CanFlushLocks;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\CoordinationStore;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
@@ -42,7 +41,7 @@ use function strtr;
 use function substr;
 use function unserialize;
 
-class DatabaseStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads, Store
+class DatabaseStore implements CanFlushLocks, CoordinationStore, ProvidesReplicaReads
 {
     use InteractsWithTime;
 
@@ -65,7 +64,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads
      */
     public function __construct(
         protected readonly ConnectionResolverInterface $resolver,
-        protected readonly ?string $connectionName,
+        protected readonly string $connectionName,
         protected readonly string $table,
         protected readonly string $prefix = '',
         protected readonly string $lockTable = self::DEFAULT_LOCK_TABLE,
@@ -84,7 +83,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads
      */
     protected function connection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connectionName ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
+        return $this->resolver->connection($this->connectionName);
     }
 
     /**

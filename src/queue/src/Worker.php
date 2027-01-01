@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Queue;
 
 use Closure;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Factory as QueueManager;
@@ -128,11 +128,6 @@ class Worker
      * The name of the worker.
      */
     protected ?string $name = null;
-
-    /**
-     * The cache repository implementation.
-     */
-    protected ?CacheContract $cache = null;
 
     /**
      * The callback used to determine if the application is in maintenance mode.
@@ -350,6 +345,7 @@ class Worker
         protected Dispatcher $events,
         protected ExceptionHandlerContract $exceptions,
         callable $isDownForMaintenance,
+        private readonly CacheManager $cache,
         ?Timer $timer = null,
     ) {
         $this->isDownForMaintenance = $isDownForMaintenance;
@@ -425,6 +421,7 @@ class Worker
             $lastRestart = $lifecycleWaiter->wait(fn (): ?int => $this->withCoroutineContext(
                 $options,
                 function () use ($connectionName, $queue, $options): ?int {
+                    $this->cache->coordinationStore();
                     $lastRestart = $this->getTimestampOfLastQueueRestart();
                     $this->raiseWorkerStartingEvent($connectionName, $queue, $options);
 
@@ -1168,6 +1165,7 @@ class Worker
      */
     public function runNextJob(string $connectionName, string $queue, WorkerOptions $options): null
     {
+        $this->cache->coordinationStore();
         $job = $this->withCoroutineContext(
             $options,
             fn (): ?JobContract => $this->getNextJob(
@@ -1255,10 +1253,6 @@ class Worker
     protected function getPausedQueues(string $connectionName, array $queues): array
     {
         if (! static::$pausable) {
-            return [];
-        }
-
-        if ($this->cache === null) {
             return [];
         }
 
@@ -1382,7 +1376,7 @@ class Worker
         try {
             try {
                 try {
-                    $job->payload();
+                    $countCrashes = $job->payload()['countCrashesAsExceptions'] ?? false;
                 } catch (InvalidPayloadException $e) {
                     $exceptionOccurred = $invalidPayloadException = $e;
                     $this->handleInvalidPayload($connectionName, $job, $e);
@@ -1413,7 +1407,9 @@ class Worker
                     (int) $options->maxTries
                 );
 
-                $processingMarker = $this->prepareJobProcessingMarker($connectionName, $job);
+                if ($countCrashes) {
+                    $processingMarker = $this->prepareJobProcessingMarker($connectionName, $job);
+                }
 
                 $runningJobId = $this->registerCoroutineJob($job, $options, $processingMarker);
 
@@ -1589,7 +1585,7 @@ class Worker
      */
     protected function prepareJobProcessingMarker(string $connectionName, JobContract $job): ?JobProcessingMarker
     {
-        if (! $this->shouldCountCrashesAsExceptions($job)) {
+        if ($job->uuid() === null || $job->maxExceptions() === null) {
             return null;
         }
 
@@ -1603,7 +1599,7 @@ class Worker
             throw $exception;
         }
 
-        $cache = $this->cache;
+        $cache = $this->cache->coordinationStore();
         [$key, $previous] = JobProcessingMarker::keys($job);
         if ($previous !== null && $cache->has($previous)) {
             $cache->forget($previous);
@@ -1621,19 +1617,6 @@ class Worker
         $job->beforeFailing($marker->clear(...));
 
         return $marker;
-    }
-
-    /**
-     * Determine whether the job counts interrupted attempts as exceptions.
-     *
-     * @phpstan-assert-if-true CacheContract $this->cache
-     */
-    protected function shouldCountCrashesAsExceptions(JobContract $job): bool
-    {
-        return $this->cache !== null
-            && ($job->payload()['countCrashesAsExceptions'] ?? false)
-            && $job->uuid() !== null
-            && $job->maxExceptions() !== null;
     }
 
     /**
@@ -1771,7 +1754,7 @@ class Worker
      */
     protected function markJobAsFailedIfWillExceedMaxExceptions(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if (! $this->cache || $job->hasFailed() || is_null($uuid = $job->uuid())
+        if ($job->hasFailed() || is_null($uuid = $job->uuid())
             || is_null($maxExceptions = $job->maxExceptions())
         ) {
             return;
@@ -1779,7 +1762,8 @@ class Worker
 
         $key = 'job-exceptions:' . $uuid;
         try {
-            $exceptions = $this->cache->add($key, 1, 86_400) ? 1 : $this->cache->increment($key);
+            $cache = $this->cache->coordinationStore();
+            $exceptions = $cache->add($key, 1, 86_400) ? 1 : $cache->increment($key);
         } catch (Throwable $exception) {
             $this->reportUnlessCanceled($exception);
 
@@ -1818,11 +1802,11 @@ class Worker
     {
         $job->fail($e);
 
-        if ($this->cache !== null && $job->hasFailed() && ! $job->hasLostReservation()
+        if ($job->hasFailed() && ! $job->hasLostReservation()
             && $job->maxExceptions() !== null && ($uuid = $job->uuid()) !== null
         ) {
             try {
-                $this->cache->forget('job-exceptions:' . $uuid);
+                $this->cache->coordinationStore()->forget('job-exceptions:' . $uuid);
             } catch (Throwable $exception) {
                 $this->reportUnlessCanceled($exception);
             }
@@ -1940,13 +1924,9 @@ class Worker
             return null;
         }
 
-        if ($this->cache) {
-            $timestamp = $this->cache->get(Queue::protocol()->restartSignalKey);
+        $timestamp = $this->cache->coordinationStore()->get(Queue::protocol()->restartSignalKey);
 
-            return is_null($timestamp) ? null : (int) $timestamp;
-        }
-
-        return null;
+        return is_null($timestamp) ? null : (int) $timestamp;
     }
 
     /**
@@ -2195,22 +2175,6 @@ class Worker
     public function sleep(float|int $seconds): void
     {
         Sleep::usleep((int) ($seconds * 1_000_000));
-    }
-
-    /**
-     * Set the cache repository implementation.
-     *
-     * The repository persists on the singleton worker for the worker lifetime
-     * and is read by every subsequent pause or restart check.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setCache(CacheContract $cache): static
-    {
-        $this->cache = $cache;
-
-        return $this;
     }
 
     /**

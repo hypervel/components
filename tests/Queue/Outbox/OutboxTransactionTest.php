@@ -22,6 +22,7 @@ use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use Hypervel\Queue\Outbox\OutboxDispatcher;
 use Hypervel\Queue\RedisQueue;
 use Hypervel\Support\Facades\Facade;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -90,7 +91,7 @@ class OutboxTransactionTest extends TestCase
     {
         [$queue, $database] = $this->queue();
         $cache = new Repository(new WorkerArrayStore);
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock(CoordinationCache::using($cache));
         $outer = (new OutboxTransactionJob('outer'))->viaOutbox();
         $inner = (new OutboxTransactionJob('inner'))->viaOutbox();
 
@@ -117,7 +118,7 @@ class OutboxTransactionTest extends TestCase
     {
         [$queue, $database] = $this->queue();
         $cache = new Repository(new WorkerArrayStore);
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock(CoordinationCache::using($cache));
         $jobs = array_map(static fn (int $id): OutboxTransactionJob => (new OutboxTransactionJob((string) $id))->viaOutbox(), range(1, 3));
 
         $database->beginTransaction();

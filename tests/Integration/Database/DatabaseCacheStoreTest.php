@@ -58,7 +58,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         DB::statement("with recursive keys(i) as (values(1) union all select i + 1 from keys where i < 1001) insert into keyed_cache select i, 0, 'old' from keys");
         DB::table('keyed_cache')->insert(['key' => 'live', 'expiration' => time() + 3600, 'value' => 'current']);
 
-        $store = new DatabaseStore(resolver: app('db'), connectionName: null, table: 'keyed_cache');
+        $store = new DatabaseStore(resolver: app('db'), connectionName: config()->string('database.default'), table: 'keyed_cache');
 
         $this->assertSame(1001, $store->pruneExpired());
         $this->assertSame(['live'], DB::table('keyed_cache')->pluck('key')->all());
@@ -75,7 +75,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
     public function testLongKeysAndLockOwnersPreserveTrailingSpaces(): void
     {
-        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName(), lockTable: $this->getLocksTableName());
+        $store = new DatabaseStore(app('db'), config()->string('database.default'), $this->getCacheTableName(), lockTable: $this->getLocksTableName());
         $key = str_repeat('a', 255);
         $longer = $key . ' ';
 
@@ -146,7 +146,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     #[RequiresDatabase(['mysql', 'mariadb'])]
     public function testOverlongKeysCannotCreateTruncatedEntries(): void
     {
-        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName(), 'p');
+        $store = new DatabaseStore(app('db'), config()->string('database.default'), $this->getCacheTableName(), 'p');
         $key = str_repeat('a', 1020);
 
         foreach ([
@@ -413,7 +413,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
     public function testManyMatchesNumericStringKeysExactlyAndInRequestOrder(): void
     {
-        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName());
+        $store = new DatabaseStore(app('db'), config()->string('database.default'), $this->getCacheTableName());
         $store->putMany(['01' => 'padded', '1' => 'one', '1e0' => 'exponent'], 60);
 
         $this->assertSame([
@@ -522,7 +522,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     #[TestWith([DatabaseCacheBulkOverride::class])]
     public function testStoreOverridesPreserveMixedPerKeyOutcomes(string $storeClass): void
     {
-        $repository = new Repository(new $storeClass(app('db'), null, $this->getCacheTableName(), $this->withCachePrefix('')));
+        $repository = new Repository(new $storeClass(app('db'), config()->string('database.default'), $this->getCacheTableName(), $this->withCachePrefix('')));
 
         $this->assertFalse($repository->tryPutMany(['reserved' => 'a', 'ordinary' => 'b'], ttl: null));
         $this->assertSame(['reserved' => null, 'ordinary' => 'b'], $repository->many(['reserved', 'ordinary']));
@@ -552,8 +552,8 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
     public function testFlushOnlyDeletesValuesAndLocksWithTheLiteralPrefix(): void
     {
-        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName(), 'App!%_😀', $this->getLocksTableName(), lockLottery: []);
-        $other = new DatabaseStore(app('db'), null, $this->getCacheTableName(), '', $this->getLocksTableName(), lockLottery: []);
+        $store = new DatabaseStore(app('db'), config()->string('database.default'), $this->getCacheTableName(), 'App!%_😀', $this->getLocksTableName(), lockLottery: []);
+        $other = new DatabaseStore(app('db'), config()->string('database.default'), $this->getCacheTableName(), '', $this->getLocksTableName(), lockLottery: []);
         $unrelated = ['app!%_😀k', 'Ápp!%_😀k', 'App!xy😀k', 'App!%_😁k'];
         foreach ($unrelated as $key) {
             $other->put($key, 'kept', 60);
@@ -622,7 +622,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $store = new DatabaseStore(
             resolver: app('db'),
-            connectionName: null,
+            connectionName: config()->string('database.default'),
             table: $this->getCacheTableName(),
             lockTable: $this->getLocksTableName(),
         );
@@ -634,7 +634,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $store = new DatabaseStore(
             resolver: app('db'),
-            connectionName: null,
+            connectionName: config()->string('database.default'),
             table: $this->getCacheTableName(),
             lockTable: $this->getCacheTableName(),
         );
@@ -646,7 +646,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $store = new DatabaseStore(
             resolver: app('db'),
-            connectionName: null,
+            connectionName: config()->string('database.default'),
             table: $this->getCacheTableName(),
             lockTable: $this->getCacheTableName(),
         );

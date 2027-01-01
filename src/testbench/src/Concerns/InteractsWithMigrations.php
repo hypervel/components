@@ -115,7 +115,12 @@ trait InteractsWithMigrations
      */
     protected function resolvePackageMigrationsOptions(array|string $paths = []): array
     {
-        $options = is_string($paths) || Arr::isList($paths) ? ['--path' => $paths] : $paths;
+        // No paths means the default ones. The migration commands reject an empty list that is supplied.
+        $options = match (true) {
+            $paths === [] => [],
+            is_string($paths) || Arr::isList($paths) => ['--path' => $paths],
+            default => $paths,
+        };
 
         if (isset($options['--realpath']) && ! is_bool($options['--realpath'])) {
             throw new InvalidArgumentException('Expect --realpath to be a boolean.');

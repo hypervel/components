@@ -27,6 +27,7 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
+use Hypervel\Pagination\InvalidCursorException;
 use Hypervel\RateLimiter\AdmissionPolicy;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
@@ -206,6 +207,7 @@ class Handler implements ExceptionHandlerContract
         BackedEnumCaseNotFoundException::class,
         HttpException::class,
         HttpResponseException::class,
+        InvalidCursorException::class,
         ModelNotFoundException::class,
         OriginMismatchException::class,
         RecordNotFoundException::class,
@@ -985,6 +987,7 @@ class Handler implements ExceptionHandlerContract
             $e instanceof AuthorizationException && ! $e->hasStatus() => new AccessDeniedHttpException($e->getMessage(), $e),
             $e instanceof OriginMismatchException => new HttpException(403, $e->getMessage(), $e),
             $e instanceof TokenMismatchException => new HttpException(419, $e->getMessage(), $e),
+            $e instanceof InvalidCursorException => new BadRequestHttpException($e->getMessage(), $e),
             $e instanceof RequestExceptionInterface => new BadRequestHttpException('Bad request.', $e),
             $e instanceof RecordNotFoundException => new NotFoundHttpException('Not found.', $e),
             $e instanceof RecordsNotFoundException => new NotFoundHttpException('Not found.', $e),

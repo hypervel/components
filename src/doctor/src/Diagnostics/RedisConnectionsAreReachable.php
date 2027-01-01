@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -15,11 +16,13 @@ use Throwable;
 
 use function array_keys;
 
-class RedisConnectionsAreReachable extends Diagnostic
+#[DiagnosticMetadata(group: 'redis', name: 'Redis connects')]
+final class RedisConnectionsAreReachable extends Diagnostic
 {
-    public string $name = 'Redis connects';
-
-    public string $group = 'redis';
+    public function __construct(
+        private readonly RedisConnections $redisConnections,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -43,7 +46,7 @@ class RedisConnectionsAreReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        [$connections, $failures] = RedisConnections::resolve();
+        [$connections, $failures] = $this->redisConnections->resolve();
 
         if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');
@@ -53,7 +56,7 @@ class RedisConnectionsAreReachable extends Diagnostic
             $connection = (string) $name;
 
             try {
-                RedisConnections::ensureReachable($connection, includeName: false);
+                $this->redisConnections->ensureReachable($connection, includeName: false);
             } catch (Throwable $e) {
                 if (Coroutine::causedByCancellation($e)) {
                     throw $e;

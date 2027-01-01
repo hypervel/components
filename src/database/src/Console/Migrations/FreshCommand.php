@@ -7,7 +7,6 @@ namespace Hypervel\Database\Console\Migrations;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Support\Arr;
@@ -64,16 +63,17 @@ class FreshCommand extends BaseCommand
             return self::FAILURE;
         }
 
-        $database = DatabaseOption::read($this->input);
+        $database = $this->optionString('database');
+        $schemaPath = $this->optionString('schema-path');
+        // A blank seeder must stop the command before any table is dropped.
+        $this->optionString('seeder');
         $paths = $this->getMigrationPaths();
         // A schema-only refresh loads one dump and runs no migrations, so only that connection is rebuilt.
         $connections = $this->migrator->getMigrationConnections($this->option('schema-only') ? [] : $paths, $database);
 
-        $schemaPath = $this->input->getOption('schema-path');
-
         if ($this->option('schema-only')) {
             // Check the dump before any database is created or wiped. Migrate then loads this exact file.
-            $schemaPath = $schemaPath ?: $this->defaultSchemaPath($connections[0]);
+            $schemaPath ??= $this->defaultSchemaPath($connections[0]);
 
             if (! is_file($schemaPath)) {
                 $this->components->error("Schema dump [{$schemaPath}] does not exist.");
@@ -157,7 +157,7 @@ class FreshCommand extends BaseCommand
      */
     protected function needsSeeding(): bool
     {
-        return $this->option('seed') || $this->option('seeder');
+        return $this->option('seed') || $this->optionString('seeder') !== null;
     }
 
     /**
@@ -167,7 +167,7 @@ class FreshCommand extends BaseCommand
     {
         if ($this->call('db:seed', Arr::whereNotNull([
             '--database' => $database,
-            '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
+            '--class' => $this->optionString('seeder') ?? 'Database\Seeders\DatabaseSeeder',
             '--force' => true,
         ])) !== self::SUCCESS) {
             throw new RuntimeException('Database seeding failed after the databases were refreshed.');

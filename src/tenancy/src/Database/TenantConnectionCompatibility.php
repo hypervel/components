@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Database;
 
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
@@ -33,7 +32,6 @@ class TenantConnectionCompatibility
         protected DatabaseManager $database,
         protected Repository $config,
         protected ConnectionFactory $factory,
-        protected Application $app,
     ) {
     }
 
@@ -184,7 +182,7 @@ class TenantConnectionCompatibility
             if ($driver === 'sqlite') {
                 $group = [[
                     'driver' => 'sqlite',
-                    'endpoint' => SQLiteDatabase::identity((string) ($candidate['database'] ?? ''), $connection, $this->app->basePath()),
+                    'endpoint' => SQLiteDatabase::identity((string) ($candidate['database'] ?? ''), $connection),
                     'database' => '',
                     'prefix' => $prefix,
                 ]];

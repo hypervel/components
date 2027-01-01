@@ -8,11 +8,7 @@ use Carbon\CarbonInterface;
 use Closure;
 use DateInterval;
 use DateTimeInterface;
-use Hypervel\Cache\ArrayStore;
-use Hypervel\Cache\NullStore;
-use Hypervel\Cache\WorkerArrayStore;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Passport\Bridge\ParsedKey;
@@ -36,7 +32,7 @@ class SigningKeyRepository
      * Create the signing-key store and its mutation dependencies.
      */
     public function __construct(
-        protected CacheFactory $cache,
+        private readonly CacheManager $cache,
         protected Repository $config,
         protected KeyGenerator $generator,
         protected ServerFactory $servers,
@@ -445,13 +441,8 @@ class SigningKeyRepository
     protected function mutate(Closure $callback): mixed
     {
         $this->ensureNoTransaction();
-        $store = $this->cache->store()->getStore();
 
-        if (! $store instanceof LockProvider || ! $store->supportsLocks() || $store instanceof ArrayStore || $store instanceof WorkerArrayStore || $store instanceof NullStore) {
-            throw new LogicException('Passport signing key management requires a shared cache store with atomic locks.');
-        }
-
-        return $store->lock('passport:signing-keys:' . $this->keySetName(), self::LOCK_SECONDS)->block(
+        return $this->cache->coordinationStore()->lock('passport:signing-keys:' . $this->keySetName(), self::LOCK_SECONDS)->block(
             self::LOCK_WAIT_SECONDS,
             fn () => Passport::signingKey()->getConnection()->transaction($callback),
         );

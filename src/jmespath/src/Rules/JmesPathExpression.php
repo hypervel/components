@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\JmesPath\Rules;
 
 use Closure;
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\JmesPath\ExpressionLimits;
-use Hypervel\JmesPath\Factory;
+use Hypervel\JmesPath\JmesPath;
 
 use function is_string;
 
-class JmesPathExpression implements ValidationRule
+final readonly class JmesPathExpression implements ValidationRule
 {
     /**
      * Create a new rule instance.
@@ -21,8 +20,9 @@ class JmesPathExpression implements ValidationRule
      * @param bool $associative Whether the expression will search PHP arrays rather than stdClass objects
      */
     public function __construct(
-        protected ?ExpressionLimits $limits = null,
-        protected bool $associative = false,
+        private JmesPath $jmespath,
+        private ?ExpressionLimits $limits = null,
+        private bool $associative = false,
     ) {
     }
 
@@ -37,11 +37,7 @@ class JmesPathExpression implements ValidationRule
             return;
         }
 
-        $messages = Container::getInstance()
-            ->make(Factory::class)
-            ->validate($value, $this->limits, $this->associative);
-
-        foreach ($messages as $message) {
+        foreach ($this->jmespath->validate($value, $this->limits, $this->associative) as $message) {
             $fail($message);
         }
     }

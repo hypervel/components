@@ -282,6 +282,9 @@ trait InteractsWithParallelDatabase
             );
         }
 
+        // The per-worker file is created from this name before any connection checks it.
+        SQLiteDatabase::ensureAbsoluteFilename($database);
+
         return true;
     }
 

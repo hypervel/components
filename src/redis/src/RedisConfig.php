@@ -31,6 +31,7 @@ use function strtolower;
 
 /**
  * @phpstan-type Options array{
+ *     read_timeout: float,
  *     prefix?: string,
  *     serializer?: RedisSerializer,
  *     compression?: RedisCompression,

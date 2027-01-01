@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Reverb;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Core\Events\BeforeServerStart;
-use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\Logger;
@@ -122,16 +122,16 @@ class ReverbServiceProviderTest extends TestCase
             'reverb.apps.apps.0.webhooks.batching.enabled' => true,
             'reverb.apps.apps.0.webhooks.url' => null,
         ]);
-        $this->assertNotContains('realtime', ActiveDrivers::redisConnections());
+        $this->assertNotContains('realtime', $this->app->make(RedisConnections::class)->names());
 
         config(['reverb.apps.apps.0.webhooks.url' => 'https://example.org/webhooks']);
-        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+        $this->assertContains('realtime', $this->app->make(RedisConnections::class)->names());
 
         config(['reverb.apps.apps.0.webhooks.batching.enabled' => 'off']);
-        $this->assertNotContains('realtime', ActiveDrivers::redisConnections());
+        $this->assertNotContains('realtime', $this->app->make(RedisConnections::class)->names());
 
         config(['reverb.apps.apps.0.webhooks.batching.enabled' => false, 'reverb.servers.reverb.scaling.enabled' => true]);
-        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+        $this->assertContains('realtime', $this->app->make(RedisConnections::class)->names());
     }
 
     public function testMalformedWebhookSettingsDoNotHideOtherRedisUsage(): void
@@ -144,7 +144,7 @@ class ReverbServiceProviderTest extends TestCase
                 ['webhooks' => ['url' => 'https://example.org/valid', 'batching' => ['enabled' => true]]],
             ],
         ]);
-        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+        $this->assertContains('realtime', $this->app->make(RedisConnections::class)->names());
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('webhooks.batching');

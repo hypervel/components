@@ -35,7 +35,7 @@ class DatabaseLock extends Lock implements RefreshableLock
     /**
      * The connection name.
      */
-    protected ?string $connectionName;
+    protected string $connectionName;
 
     /**
      * The database table name.
@@ -61,7 +61,7 @@ class DatabaseLock extends Lock implements RefreshableLock
      */
     public function __construct(
         ConnectionResolverInterface $resolver,
-        ?string $connectionName,
+        string $connectionName,
         string $name,
         string $table,
         int $seconds,
@@ -87,7 +87,7 @@ class DatabaseLock extends Lock implements RefreshableLock
      */
     protected function connection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connectionName ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
+        return $this->resolver->connection($this->connectionName);
     }
 
     /**

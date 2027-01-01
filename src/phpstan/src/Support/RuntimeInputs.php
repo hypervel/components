@@ -6,7 +6,6 @@ namespace Hypervel\PHPStan\Support;
 
 use Dotenv\Parser\Parser as DotenvParser;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\PHPStan\Reflection\SourceFiles;
@@ -643,7 +642,8 @@ class RuntimeInputs
         // @phpstan-ignore hypervel.untypedConfigRead (Only filesystem database paths contribute a runtime file dependency.)
         $database = $app->make('config')->get('database.connections.sqlite.database');
 
-        if (! is_string($database) || SQLiteDatabase::isInMemory($database) || SQLiteDatabase::isUri($database)) {
+        // The boot rejects a relative filename before it checks the file, so only an absolute one is read.
+        if (! is_string($database) || ! str_starts_with($database, '/')) {
             return [];
         }
 

@@ -18,7 +18,6 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -154,10 +153,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
 
     public function testRefreshRejectsAnEmptyConnectionName(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Supply a connection name for --database or omit the option.');
-
-        (void) $this->artisan('migrate:refresh', ['--database' => '']);
+        $this->artisan('migrate:refresh', ['--database' => ''])->assertOutputContains('The --database option requires a value.')->assertFailed();
     }
 
     public function testMigrationsDefaultConnectionCanBeChanged(): void

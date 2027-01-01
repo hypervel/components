@@ -20,6 +20,7 @@ use Hypervel\Queue\Events\JobReleasedAfterException;
 use Hypervel\Queue\Jobs\BeanstalkdJob;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -96,6 +97,7 @@ class PooledJobWorkerTest extends TestCase
             $events,
             Double::for(ExceptionHandler::class)->strict(),
             fn () => false,
+            CoordinationCache::make(),
         );
 
         // maxTries=0 takes the normal short-circuit that never reads attempts
@@ -135,7 +137,7 @@ class PooledJobWorkerTest extends TestCase
         $events->expects('dispatch')->times(4)->returns([]);
         $exceptions = Double::for(ExceptionHandler::class)->strict();
         $exceptions->allows('shouldStopRetries')->returns(false);
-        $worker = new Worker(Double::for(Factory::class)->strict(), $events, $exceptions, fn () => false);
+        $worker = new Worker(Double::for(Factory::class)->strict(), $events, $exceptions, fn () => false, CoordinationCache::make());
 
         try {
             $worker->process('connection', $job, new WorkerOptions(maxTries: 0, backoff: 3));
@@ -177,7 +179,7 @@ class PooledJobWorkerTest extends TestCase
         $container->instance(Dispatcher::class, $events);
         $exceptions = Double::for(ExceptionHandler::class)->strict();
         $exceptions->allows('shouldStopRetries')->returns(false);
-        $worker = new Worker(Double::for(Factory::class)->strict(), $events, $exceptions, fn () => false);
+        $worker = new Worker(Double::for(Factory::class)->strict(), $events, $exceptions, fn () => false, CoordinationCache::make());
 
         try {
             $worker->process('connection', $job, new WorkerOptions(maxTries: 1));

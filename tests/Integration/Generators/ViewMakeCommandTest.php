@@ -6,12 +6,17 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
+use function file_put_contents;
+
 class ViewMakeCommandTest extends TestCase
 {
     use CreatesTemporaryModules;
 
     protected $files = [
         'resources/views/foo.blade.php',
+        'resources/views/foo-bar.blade.php',
+        'resources/views/foo_bar.blade.php',
+        'tests/Feature/View/FooBarTest.php',
         'tests/Feature/View/FooTest.php',
     ];
 
@@ -31,6 +36,25 @@ class ViewMakeCommandTest extends TestCase
 
         $this->assertFilenameExists('resources/views/foo.blade.php');
         $this->assertFilenameExists('tests/Feature/View/FooTest.php');
+    }
+
+    public function testAnExistingTestIsKeptUnlessForced(): void
+    {
+        $this->artisan('make:view', ['name' => 'foo-bar', '--test' => true])->assertExitCode(0);
+
+        $test = base_path('tests/Feature/View/FooBarTest.php');
+        file_put_contents($test, '<?php // edited');
+
+        // A different view that maps to the same test class.
+        $this->artisan('make:view', ['name' => 'foo_bar', '--test' => true])
+            ->assertOutputContains('Test already exists.')
+            ->assertExitCode(0);
+
+        $this->assertSame('<?php // edited', file_get_contents($test));
+
+        $this->artisan('make:view', ['name' => 'foo_bar', '--test' => true, '--force' => true])->assertExitCode(0);
+
+        $this->assertStringContainsString('class FooBarTest', file_get_contents($test));
     }
 
     public function testItCanGenerateViewAndTestForAModule(): void

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
 const mounted = vi.hoisted(() => ({ app: null, root: null }));
 
 vi.mock('axios', () => ({
-    default: { post: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
+    default: { put: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
 }));
 vi.mock('./routes', () => ({ default: [{ path: '/', component: { render: () => null } }] }));
 vi.mock('vue/dist/vue.esm-bundler.js', async (importOriginal) => {
@@ -29,7 +29,7 @@ vi.mock('vue/dist/vue.esm-bundler.js', async (importOriginal) => {
 
 beforeEach(async () => {
     vi.resetModules();
-    axios.post.mockReset();
+    axios.put.mockReset();
     axios.delete.mockReset();
     vi.stubGlobal('Telescope', { path: 'telescope', timezone: 'UTC', recording: true });
     window.history.replaceState(null, '', '/telescope');
@@ -49,11 +49,11 @@ afterEach(() => {
 
 it('changes recording only after confirmation and prevents overlapping toggles', async () => {
     const response = Promise.withResolvers();
-    axios.post.mockReturnValue(response.promise);
+    axios.put.mockReturnValue(response.promise);
     const pending = mounted.root.toggleRecording();
     mounted.root.toggleRecording();
 
-    expect(axios.post).toHaveBeenCalledExactlyOnceWith('/telescope/telescope-api/toggle-recording');
+    expect(axios.put).toHaveBeenCalledExactlyOnceWith('/telescope/telescope-api/recording', { recording: false });
     expect(mounted.root.recording).toBe(true);
 
     response.resolve({ data: { success: true } });
@@ -62,7 +62,7 @@ it('changes recording only after confirmation and prevents overlapping toggles',
 });
 
 it('reports an unconfirmed recording change and permits a later request', async () => {
-    axios.post.mockRejectedValueOnce(new Error('Session expired')).mockResolvedValue({ data: { success: true } });
+    axios.put.mockRejectedValueOnce(new Error('Session expired')).mockResolvedValue({ data: { success: true } });
     await mounted.root.toggleRecording();
 
     expect(mounted.root.recording).toBe(true);
@@ -70,7 +70,7 @@ it('reports an unconfirmed recording change and permits a later request', async 
     expect(mounted.root.alert.message).toContain('Reload the page');
 
     await mounted.root.toggleRecording();
-    expect(axios.post).toHaveBeenCalledTimes(2);
+    expect(axios.put).toHaveBeenCalledTimes(2);
     expect(mounted.root.recording).toBe(false);
 });
 

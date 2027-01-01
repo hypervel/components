@@ -6,8 +6,6 @@ namespace Hypervel\Tests\Console\Scheduling;
 
 use Carbon\CarbonInterface;
 use Closure;
-use Hypervel\Cache\Repository;
-use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Console\Commands\ScheduleRunCommand;
 use Hypervel\Console\Events\ScheduledBackgroundTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskCanceled;
@@ -16,7 +14,6 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskSkipped;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\OutputStyle;
-use Hypervel\Console\Scheduling\CacheEventMutex;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -42,7 +39,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\Event as EventFacade;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -103,7 +100,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testForegroundCallbackDispatchesStartingAndFinishedEvents(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () {
             return 0;
@@ -141,7 +138,7 @@ class ScheduleRunCommandTest extends TestCase
             $this->call('test:deferred-child');
             $calls[] = 'parent finished';
         });
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'test:deferred-parent');
+        $event = new Event($this->sharedEventMutex(), 'test:deferred-parent');
         $event->after(function () use (&$calls): void {
             $calls[] = 'after';
         });
@@ -159,12 +156,36 @@ class ScheduleRunCommandTest extends TestCase
         ], $calls);
     }
 
+    public function testScheduledCommandReceivesArrayParametersAsLiteralArguments(): void
+    {
+        $received = null;
+        $this->app->make(Kernel::class)->command('test:literal {values*} {--model=*} {--keep}', function () use (&$received): void {
+            $received = [$this->argument('values'), $this->option('model'), $this->option('keep')];
+        });
+
+        $event = (new Schedule(CoordinationCache::make()))->command('test:literal', [
+            'App\Models\User',
+            '--keep',
+            '--model' => ['App\Models\User', 'App\Models\Audit'],
+            '--',
+            '--not-an-option',
+        ]);
+
+        $event->run($this->app);
+
+        $this->assertSame([
+            ['App\Models\User', '--not-an-option'],
+            ['App\Models\User', 'App\Models\Audit'],
+            true,
+        ], $received);
+    }
+
     #[DataProvider('deferredTaskOutcomes')]
     public function testDeferredCallbacksRespectTheWholeTaskOutcome(string $outcome, array $expected): void
     {
         $calls = [];
         $exception = new RuntimeException('Task failed');
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$calls, $outcome, $exception): bool {
+        $event = new CallbackEvent($this->sharedEventMutex(), function () use (&$calls, $outcome, $exception): bool {
             defer(function () use (&$calls): void {
                 $calls[] = 'ordinary';
             });
@@ -186,7 +207,7 @@ class ScheduleRunCommandTest extends TestCase
         if ($outcome !== 'success') {
             $this->handler->expects('report');
         }
-        $nextEvent = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$calls): void {
+        $nextEvent = new CallbackEvent($this->sharedEventMutex(), function () use (&$calls): void {
             defer(function () use (&$calls): void {
                 $calls[] = 'next task';
             });
@@ -217,10 +238,10 @@ class ScheduleRunCommandTest extends TestCase
         $calls = [];
         $cancellation = new CanceledException('Task canceled');
         $cleanup = $cleanupThrows ? new RuntimeException('Task cleanup failed.') : null;
-        $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('exists')->returns(false);
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->returns($lock);
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('isLocked')->returns(false);
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->returns(true);
         $event = new CallbackEvent($mutex, function () use (&$calls, $cancellation, $cleanup): void {
             defer(function () use (&$calls): void {
@@ -279,7 +300,7 @@ class ScheduleRunCommandTest extends TestCase
             $observedExitCode = $event->task->exitCode();
             $observedSkipped = $event->task->wasSkippedDueToOverlapping();
         });
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), static fn (): bool => true);
+        $event = new CallbackEvent($this->sharedEventMutex(), static fn (): bool => true);
         $event->finish($this->app, 1);
         $event->skippedBecauseOverlapping = true;
         $caught = null;
@@ -322,7 +343,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->handler->expects('report')->never();
 
         try {
-            $this->invokeRunEvents($this->makeCommand(), [new CallbackEvent(Double::for(EventMutex::class)->strict(), static fn (): bool => true)]);
+            $this->invokeRunEvents($this->makeCommand(), [new CallbackEvent($this->sharedEventMutex(), static fn (): bool => true)]);
             $this->fail('Expected the owned task to report cancellation.');
         } catch (ChildCancellationException $exception) {
             $this->assertSame($cancellation, $exception->getPrevious());
@@ -350,7 +371,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->handler->expects('report')->with(Argument::same($listenerFailure));
 
         try {
-            $this->invokeRunEvents($this->makeCommand(), [new CallbackEvent(Double::for(EventMutex::class)->strict(), static fn (): bool => true)]);
+            $this->invokeRunEvents($this->makeCommand(), [new CallbackEvent($this->sharedEventMutex(), static fn (): bool => true)]);
             $this->fail('Expected the owned task to report cancellation.');
         } catch (ChildCancellationException $exception) {
             $this->assertSame($cancellation, $exception->getPrevious());
@@ -364,7 +385,7 @@ class ScheduleRunCommandTest extends TestCase
         $calls = [];
         $cancellation = new CanceledException('Deferred work canceled');
         $cleanup = $cleanupThrows ? new RuntimeException('Deferred cleanup failed.') : null;
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$calls, $cancellation, $cleanup): void {
+        $event = new CallbackEvent($this->sharedEventMutex(), function () use (&$calls, $cancellation, $cleanup): void {
             defer(function () use ($cancellation, $cleanup): void {
                 try {
                     throw $cancellation;
@@ -413,7 +434,7 @@ class ScheduleRunCommandTest extends TestCase
 
             throw new RuntimeException('Starting listener failed.');
         });
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), static fn (): bool => true);
+        $event = new CallbackEvent($this->sharedEventMutex(), static fn (): bool => true);
 
         try {
             $this->invokeRunEvents($this->makeCommand(), [$event]);
@@ -441,7 +462,7 @@ class ScheduleRunCommandTest extends TestCase
                 $calls[] = 'deferred listener';
             });
         });
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'test:background-defer');
+        $event = new Event($this->sharedEventMutex(), 'test:background-defer');
         $event->runInBackground();
         $command = $this->makeCommand();
         $concurrent = new Concurrent(1);
@@ -459,7 +480,8 @@ class ScheduleRunCommandTest extends TestCase
     #[DataProvider('skippedBackgroundTasks')]
     public function testSkippedBackgroundTaskDoesNotDispatchCompletion(bool $onAnotherServer): void
     {
-        $mutex = Double::for(EventMutex::class)->strict();
+        $lock = Double::for(Lock::class)->strict();
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
         $event = new Event($mutex, 'test:skipped-background');
         $event->runInBackground();
         $command = $this->makeCommand();
@@ -471,8 +493,8 @@ class ScheduleRunCommandTest extends TestCase
             (new ReflectionProperty($command, 'schedule'))->setValue($command, $schedule);
         } else {
             $event->withoutOverlapping();
-            $mutex->expects('exists')->returns(false);
-            $mutex->expects('acquire')->returns(null);
+            $lock->expects('isLocked')->returns(false);
+            $lock->expects('acquire')->returns(false);
         }
         $concurrent = new Concurrent(1);
         (new ReflectionProperty($command, 'concurrent'))->setValue($command, $concurrent);
@@ -506,7 +528,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testFinishedOutputUsesTheSharedRuntimeFormatterWithoutAppendingUnits(): void
     {
-        $event = new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 0, 'test:duration');
+        $event = new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 0, 'test:duration');
         $command = $this->makeCommand(command: new ScheduleRunCommandWithFixedRuntime);
         $output = $this->captureOutput($command);
 
@@ -529,7 +551,7 @@ class ScheduleRunCommandTest extends TestCase
         $events = [];
 
         foreach (['first', 'second'] as $name) {
-            $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$observations, &$deferred, $name): int {
+            $event = new CallbackEvent($this->sharedEventMutex(), function () use (&$observations, &$deferred, $name): int {
                 $observations[$name]['run'] = [Coroutine::getCid(), count($deferred)];
 
                 return 0;
@@ -576,7 +598,7 @@ class ScheduleRunCommandTest extends TestCase
     {
         ContextRepository::getInstance()->add('trace_id', 'parent-trace');
         $observedTraceId = null;
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$observedTraceId): int {
+        $event = new CallbackEvent($this->sharedEventMutex(), function () use (&$observedTraceId): int {
             $context = CoroutineContext::get(ContextRepository::CONTEXT_KEY);
             $observedTraceId = $context instanceof ContextRepository
                 ? $context->get('trace_id')
@@ -606,7 +628,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->dispatcher = Double::for(Dispatcher::class)->strict();
         $this->dispatcher->expects('dispatch')->never();
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, fn (): int => 0);
 
@@ -630,7 +652,7 @@ class ScheduleRunCommandTest extends TestCase
             ScheduledTaskFinished::class,
         ]);
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, fn (): int => 0);
 
@@ -645,7 +667,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testBackgroundTaskDispatchesAllThreeEvents(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         // Use a partial mock of Event so run() succeeds without executing a real command
         $event = Double::for(new Event($eventMutex, 'test:background', null, false))->passthru();
@@ -671,7 +693,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testBackgroundTaskStillDispatchesBackgroundFinishedOnFailure(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $exception = new RuntimeException('Task exploded');
 
@@ -700,7 +722,7 @@ class ScheduleRunCommandTest extends TestCase
     public function testThrownRunIsRenderedAsFailedWhenTheEventRetainsAZeroExitCode(): void
     {
         $exception = new RuntimeException('Task exploded after an earlier successful run.');
-        $event = Double::for(new Event(Double::for(EventMutex::class)->strict(), 'test:stale-exit', null, false))->passthru();
+        $event = Double::for(new Event($this->sharedEventMutex(), 'test:stale-exit', null, false))->passthru();
         $event->finish($this->app, 0);
         $event->expects('run')->throws($exception);
 
@@ -730,7 +752,7 @@ class ScheduleRunCommandTest extends TestCase
 
         $this->handler->expects('report')->with(Argument::same($exception));
 
-        $event = new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 0, 'test:listener-failure');
+        $event = new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 0, 'test:listener-failure');
         $command = $this->makeCommand();
         $output = $this->captureOutput($command);
 
@@ -750,7 +772,7 @@ class ScheduleRunCommandTest extends TestCase
             ->with(Argument::satisfies(fn (Throwable $throwable): bool => $throwable instanceof RuntimeException
                 && $throwable->getMessage() === 'Scheduled command [test:non-zero] failed with exit code [1].'));
 
-        $event = new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 1, 'test:non-zero');
+        $event = new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 1, 'test:non-zero');
         $command = $this->makeCommand();
         $output = $this->captureOutput($command);
 
@@ -788,7 +810,7 @@ class ScheduleRunCommandTest extends TestCase
         $command = $this->makeCommand();
         $this->captureOutput($command);
 
-        $this->invokeRunEvent($command, new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 1, 'test:slow-listener'));
+        $this->invokeRunEvent($command, new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 1, 'test:slow-listener'));
 
         $this->assertInstanceOf(ScheduledTaskFinished::class, $finishedEvent);
         $this->assertInstanceOf(ScheduledTaskFailed::class, $failedEvent);
@@ -803,14 +825,14 @@ class ScheduleRunCommandTest extends TestCase
         $runtimes = [];
 
         // The fixture finishes instantly, so a negative threshold reports every run.
-        (new Schedule)->whenTaskRunsLongerThan(-1, function (Event $task, float $runtime) use (&$runtimes): void {
+        (new Schedule(CoordinationCache::make()))->whenTaskRunsLongerThan(-1, function (Event $task, float $runtime) use (&$runtimes): void {
             $runtimes[] = $runtime;
         });
 
         $command = $this->makeCommand();
         $this->captureOutput($command);
 
-        $this->invokeRunEvent($command, new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 1, 'test:slow-failure'));
+        $this->invokeRunEvent($command, new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 1, 'test:slow-failure'));
 
         $this->assertCount(1, $runtimes);
     }
@@ -821,7 +843,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->dispatcher = $this->app->make(Dispatcher::class);
         $this->handler->expects('report')->with(Argument::same($exception));
 
-        $schedule = new Schedule;
+        $schedule = new Schedule(CoordinationCache::make());
         $throwingCalls = 0;
         $laterCalls = 0;
 
@@ -838,7 +860,7 @@ class ScheduleRunCommandTest extends TestCase
         $command = $this->makeCommand();
         $this->captureOutput($command);
 
-        $this->invokeRunEvent($command, new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 0, 'test:throwing-handler'));
+        $this->invokeRunEvent($command, new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 0, 'test:throwing-handler'));
 
         $this->assertSame(1, $throwingCalls);
 
@@ -852,7 +874,7 @@ class ScheduleRunCommandTest extends TestCase
             ->with(Argument::satisfies(fn (Throwable $throwable): bool => $throwable instanceof RuntimeException
                 && $throwable->getMessage() === 'Scheduled command [test:background-non-zero] failed with exit code [1].'));
 
-        $event = new ScheduleRunExitCodeEvent(Double::for(EventMutex::class)->strict(), 1, 'test:background-non-zero');
+        $event = new ScheduleRunExitCodeEvent($this->sharedEventMutex(), 1, 'test:background-non-zero');
         $event->runInBackground();
 
         $command = $this->makeCommand();
@@ -880,12 +902,13 @@ class ScheduleRunCommandTest extends TestCase
         $this->dispatcher->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event) use (&$failedEvents): void {
             $failedEvents[] = $event;
         });
-        (new Schedule)->whenTaskRunsLongerThan(-1, function () use (&$durationCalls): void {
+        (new Schedule(CoordinationCache::make()))->whenTaskRunsLongerThan(-1, function () use (&$durationCalls): void {
             ++$durationCalls;
         });
 
-        $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('acquire')->returns(null);
+        $lock = Double::for(Lock::class)->strict();
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(false);
 
         $event = new ScheduleRunExitCodeEvent($mutex, 1, 'test:overlap-skip');
         $event->finish($this->app, 1);
@@ -963,7 +986,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->dispatcher = Double::for(Dispatcher::class)->strict();
         $this->dispatcher->expects('dispatch')->never();
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $event = Double::for(new Event($eventMutex, 'test:background', null, false))->passthru();
         $event->expects('run');
@@ -993,7 +1016,7 @@ class ScheduleRunCommandTest extends TestCase
     public function testSkippedNonRepeatableTaskIsOnlyEvaluatedOncePerMinute(): void
     {
         $deferred = [];
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () {
             return 0;
@@ -1023,7 +1046,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->dispatcher = Double::for(Dispatcher::class)->strict();
         $this->dispatcher->expects('dispatch')->never();
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () {
             return 0;
@@ -1043,8 +1066,9 @@ class ScheduleRunCommandTest extends TestCase
     public function testOverlapSkipsBeforeStartingAndRespectsTheRepeatInterval(): void
     {
         CarbonImmutable::setTestNow('2026-05-28 12:34:00');
-        $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('exists')->returns(true);
+        $lock = Double::for(Lock::class)->strict();
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
+        $lock->expects('isLocked')->returns(true);
         $event = (new Event($mutex, 'reports:send'))->everyTenSeconds()->withoutOverlapping()->onOneServer();
 
         $command = $this->makeCommand();
@@ -1060,7 +1084,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testPausedTaskIsSkippedWithoutRunningFilters(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = Double::for(new CallbackEvent($eventMutex, function () {
             return 0;
@@ -1094,7 +1118,7 @@ class ScheduleRunCommandTest extends TestCase
         });
         $cache = Double::for(Cache::class)->strict();
         $cache->expects('get')->with('hypervel:schedule:paused', false)->returns(true);
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), static fn (): bool => true);
+        $event = new CallbackEvent($this->sharedEventMutex(), static fn (): bool => true);
 
         $this->invokeRunEvents($this->makeCommand($cache), [$event]);
 
@@ -1107,7 +1131,7 @@ class ScheduleRunCommandTest extends TestCase
     {
         $runCount = 0;
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount) {
             ++$runCount;
@@ -1132,7 +1156,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testPausedNonRepeatableTaskIsOnlyEvaluatedOncePerMinute(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () {
             return 0;
@@ -1160,7 +1184,7 @@ class ScheduleRunCommandTest extends TestCase
 
         $runCount = 0;
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount): int {
             ++$runCount;
@@ -1185,7 +1209,7 @@ class ScheduleRunCommandTest extends TestCase
     {
         $runCount = 0;
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount) {
             ++$runCount;
@@ -1225,7 +1249,7 @@ class ScheduleRunCommandTest extends TestCase
         Date::setTestNow('2026-05-28 12:34:00');
         $runCount = 0;
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount) {
             ++$runCount;
@@ -1250,7 +1274,7 @@ class ScheduleRunCommandTest extends TestCase
     {
         $runs = [];
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runs): int {
             $runs[] = Date::now()->format('H:i:s');
@@ -1275,7 +1299,8 @@ class ScheduleRunCommandTest extends TestCase
     #[TestWith([true, true, 'Skipping [test:locked] because its overlap lock is held.'])]
     public function testLockedEventDoesNotReportAnIdleSchedule(bool $overlap, bool $verbose, string $message): void
     {
-        $mutex = Double::for(EventMutex::class)->strict();
+        $lock = Double::for(Lock::class)->strict();
+        $mutex = new EventMutex(CoordinationCache::withLock($lock));
         $event = (new Event($mutex, 'test:locked'))->onOneServer();
 
         $schedule = Double::for(Schedule::class)->strict();
@@ -1284,7 +1309,7 @@ class ScheduleRunCommandTest extends TestCase
             ->returns(new Collection([$event]));
         if ($overlap) {
             $event->withoutOverlapping();
-            $mutex->expects('exists')->returns(true);
+            $lock->expects('isLocked')->returns(true);
         } else {
             $schedule->expects('serverShouldRun')
                 ->with(Argument::same($event), Argument::type(CarbonInterface::class))
@@ -1318,7 +1343,7 @@ class ScheduleRunCommandTest extends TestCase
 
         $startedAt = Date::now()->startOfMinute();
         $expectedStartedAt = $startedAt->format('Y-m-d H:i:s');
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
         $callbackEvent = new CallbackEvent($eventMutex, function () use ($startedAt): int {
             Date::setTestNow($startedAt->copy()->addMinute());
 
@@ -1351,7 +1376,7 @@ class ScheduleRunCommandTest extends TestCase
         Date::setTestNow('2026-05-28 12:34:00');
 
         $startedAt = Date::now()->startOfMinute();
-        $event = Double::for(new Event(Double::for(EventMutex::class)->strict(), 'test:repeating-background', null, false))->passthru();
+        $event = Double::for(new Event($this->sharedEventMutex(), 'test:repeating-background', null, false))->passthru();
         $event->expects('run')
             ->resolves(function () use ($startedAt): void {
                 Date::setTestNow($startedAt->addMinute());
@@ -1379,7 +1404,7 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testConcurrentFinishesUseRunLocalExitCodeForSuccessAndFailureCallbacks(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
         $event = new Event($eventMutex, 'test:overlap');
         $channel = new Channel(2);
 
@@ -1460,7 +1485,7 @@ class ScheduleRunCommandTest extends TestCase
 
         parallel([
             function () use ($command, $schedule, $cache, &$returned): void {
-                $command->handle($schedule, $this->dispatcher, $cache, $this->handler);
+                $command->handle($schedule, $this->dispatcher, CoordinationCache::using($cache), $this->handler);
                 $returned = true;
             },
             function () use (&$signal, $entered, $release, $mutex, $event, &$returned): void {
@@ -1489,7 +1514,7 @@ class ScheduleRunCommandTest extends TestCase
         $command = $this->makeCommand();
         (new ReflectionMethod($command, 'listenForSignals'))->invoke($command);
         $calls = [];
-        $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$calls, $phase, $signal): void {
+        $event = new CallbackEvent($this->sharedEventMutex(), function () use (&$calls, $phase, $signal): void {
             $calls[] = 'first';
             if ($phase === 'foreground task') {
                 $signal(SIGTERM);
@@ -1511,7 +1536,7 @@ class ScheduleRunCommandTest extends TestCase
             return true;
         });
         (new ReflectionProperty($command, 'schedule'))->setValue($command, $schedule);
-        $next = new CallbackEvent(Double::for(EventMutex::class)->strict(), function () use (&$calls): void {
+        $next = new CallbackEvent($this->sharedEventMutex(), function () use (&$calls): void {
             $calls[] = 'second';
         });
         $next->when(function () use (&$calls): bool {
@@ -1553,8 +1578,8 @@ class ScheduleRunCommandTest extends TestCase
                 throw new RuntimeException('The running task was not released.');
             }
         });
-        $first = (new Event(Double::for(EventMutex::class)->strict(), 'test:occupy-slot'))->runInBackground();
-        $second = (new Event(Double::for(EventMutex::class)->strict(), 'test:must-not-run'))->runInBackground()->onOneServer();
+        $first = (new Event($this->sharedEventMutex(), 'test:occupy-slot'))->runInBackground();
+        $second = (new Event($this->sharedEventMutex(), 'test:must-not-run'))->runInBackground()->onOneServer();
         $second->when(function () use ($waiting): bool {
             $waiting->push(true, 5.0);
 
@@ -1697,14 +1722,14 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertSame([], $runningEvents->getValue($command));
     }
 
-    private function sharedEventMutex(): CacheEventMutex
+    private function sharedEventMutex(): EventMutex
     {
-        return new CacheEventMutex(new FakeCacheFactory(new Repository(new WorkerArrayStore)));
+        return new EventMutex(CoordinationCache::make());
     }
 
     public function testRunningEventIsForgottenWhenEventThrows(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = $this->sharedEventMutex();
 
         $exception = new RuntimeException('Task exploded');
 
@@ -1754,7 +1779,7 @@ class ScheduleRunCommandTest extends TestCase
         // Set dependencies that are normally injected via handle().
         (new ReflectionProperty($command, 'schedule'))->setValue($command, Double::for(Schedule::class)->strict());
         (new ReflectionProperty($command, 'dispatcher'))->setValue($command, $this->dispatcher);
-        (new ReflectionProperty($command, 'cache'))->setValue($command, $cache);
+        (new ReflectionProperty($command, 'cache'))->setValue($command, CoordinationCache::using($cache));
         (new ReflectionProperty($command, 'handler'))->setValue($command, $this->handler);
 
         return $command;

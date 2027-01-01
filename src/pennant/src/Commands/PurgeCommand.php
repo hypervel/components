@@ -40,20 +40,20 @@ class PurgeCommand extends Command
      */
     public function handle(FeatureManager $manager): int
     {
-        $store = $manager->store($this->option('store'));
+        // Read the whole selection first. A blank name would purge every feature or the default store.
+        $features = $this->argumentStrings('features') ?: null;
+        $except = $this->optionStrings('except');
+        $store = $manager->store($this->optionString('store'));
 
-        $features = $this->argument('features') ?: null;
+        if ($this->option('except-registered')) {
+            $except = [...$except, ...$store->defined()];
+        }
 
-        $except = collect($this->option('except'))
-            ->when($this->option('except-registered'), fn ($except) => $except->merge($store->defined()))
-            ->all();
-
-        if ($except) {
+        if ($except !== []) {
             // Compare registered names, so a feature class matches the name it's stored under.
             // Names must match exactly, so "01" and "1" stay distinct.
             $features = array_values(array_diff(
-                array_map($store->name(...), $features ?: $store->stored()),
-                // @phpstan-ignore argument.type (an --except given without a name must fail before anything is purged)
+                array_map($store->name(...), $features ?? $store->stored()),
                 array_map($store->name(...), $except),
             ));
         }

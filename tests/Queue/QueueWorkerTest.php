@@ -10,6 +10,7 @@ use DateInterval;
 use DateTimeInterface;
 use ErrorException;
 use Exception;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\Repository;
@@ -83,6 +84,7 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -125,6 +127,8 @@ class QueueWorkerTest extends TestCase
 
     protected ContainerContract $container;
 
+    private CacheManager $cache;
+
     /** @var list<array{Channel, int}> */
     protected array $registeredJobs = [];
 
@@ -136,6 +140,7 @@ class QueueWorkerTest extends TestCase
     {
         parent::setUp();
 
+        $this->cache = CoordinationCache::make();
         $this->events = new EventFake(new EventsDispatcher);
 
         Container::setInstance($this->container = new Container);
@@ -289,7 +294,7 @@ class QueueWorkerTest extends TestCase
         $job->attempts = 1;
         $job->maxExceptions = 2;
         $worker = $this->getWorker('default', ['queue' => [$job]]);
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
 
         $caught = null;
         try {
@@ -472,6 +477,27 @@ class QueueWorkerTest extends TestCase
         ], $seenDuringPop);
         $this->assertSame('previous', CoroutineContext::get('queue.worker.test.previous'));
         $this->assertFalse(CoroutineContext::has('queue.worker.test.new'));
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testInvalidCoordinationPreventsTakingJobsEvenWithoutPolling(bool $once): void
+    {
+        Worker::$restartable = false;
+        Worker::$pausable = false;
+        $cache = Double::for(CacheManager::class)->strict();
+        $failure = new RuntimeException('Invalid coordination store.');
+        $cache->expects('coordinationStore')->throws($failure);
+        $manager = Double::for(QueueManager::class)->strict();
+        $manager->expects('connection')->never();
+        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false, $cache);
+
+        $this->expectExceptionObject($failure);
+        if ($once) {
+            $worker->runNextJob('default', 'queue', new WorkerOptions);
+        } else {
+            $worker->daemon('default', 'queue', new WorkerOptions);
+        }
     }
 
     public function testDaemonLifecycleCallbacksRunInOwnedCoroutinesWithConfiguredContext(): void
@@ -753,7 +779,7 @@ class QueueWorkerTest extends TestCase
         $other = Double::for(WorkerFakeJob::class)->passthru(new WorkerFakeJob(static fn (): mixed => $otherGate->pop()));
         $other->allows('timeout')->returns(0);
         $worker = new KillTestWorker(...$this->workerDependencies('default', ['queue' => [$expired, $other]], timer: $timer));
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
         $worker->currentTime = 100;
         $options = new WorkerOptions;
         $worker->startMonitorForTest($options);
@@ -847,7 +873,6 @@ class QueueWorkerTest extends TestCase
         }));
         $job->allows('timeout')->returns(5);
         $worker = new KillTestWorker(...$this->workerDependencies('default', ['queue' => [$job]], timer: $timer));
-        $worker->setCache(new Repository(new WorkerArrayStore));
         $worker->currentTime = 100;
         $options = new WorkerOptions;
         $worker->startMonitorForTest($options);
@@ -945,7 +970,6 @@ class QueueWorkerTest extends TestCase
         $job->shouldFailOnTimeout = true;
         $job->maxExceptions = 3;
         $worker = new KillTestWorker(...$this->workerDependencies('default', ['queue' => [$job]], timer: $timer));
-        $worker->setCache(new Repository(new WorkerArrayStore));
         $worker->currentTime = 100;
         $options = new WorkerOptions;
         $worker->startMonitorForTest($options);
@@ -1046,7 +1070,7 @@ class QueueWorkerTest extends TestCase
         $job->payload = ['countCrashesAsExceptions' => true];
         $timer = new QueueWorkerTimer;
         $worker = new KillTestWorker(...$this->workerDependencies('default', ['queue' => [$job]], timer: $timer));
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
         $worker->currentTime = 100;
         $options = new WorkerOptions(maxTries: 3, backoff: 7);
         $worker->startMonitorForTest($options);
@@ -1257,8 +1281,7 @@ class QueueWorkerTest extends TestCase
         $timer = new QueueWorkerTimer;
         $worker = new KillTestWorker(...$this->workerDependencies(timer: $timer));
         $worker->currentTime = 100;
-        $cache = new Repository(new WorkerArrayStore);
-        $worker->setCache($cache);
+        $cache = $this->cache->coordinationStore();
         if ($failurePhase === 'marker clear') {
             $cache->setEventDispatcher($cacheEvents = new EventsDispatcher($this->container));
             $cacheEvents->listen(ForgettingKey::class, static function (ForgettingKey $event) use ($error): void {
@@ -1771,7 +1794,8 @@ class QueueWorkerTest extends TestCase
             new WorkerFakeManager('default', new WorkerFakeConnection('default', [])),
             $events,
             $this->exceptionHandler,
-            fn () => false
+            fn () => false,
+            $this->cache,
         );
 
         $this->assertTrue($worker->daemonShouldRunForTest(new WorkerOptions, 'default', 'queue'));
@@ -1794,6 +1818,7 @@ class QueueWorkerTest extends TestCase
             $events,
             $this->exceptionHandler,
             static fn (): bool => false,
+            $this->cache,
         );
 
         $this->assertFalse($worker->daemonShouldRunForTest($options, 'default', 'queue'));
@@ -1809,6 +1834,7 @@ class QueueWorkerTest extends TestCase
             $events,
             $this->exceptionHandler,
             fn (): never => $this->fail('A forced worker should not check maintenance mode.'),
+            $this->cache,
         );
 
         $this->assertTrue($worker->daemonShouldRunForTest(new WorkerOptions(force: true), 'default', 'queue'));
@@ -1832,8 +1858,7 @@ class QueueWorkerTest extends TestCase
                     : [];
             },
         );
-        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false);
-        $worker->setCache(Double::for(CacheContract::class)->strict());
+        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false, CoordinationCache::using(Double::for(CacheContract::class)->strict()));
         $options = new WorkerOptions(sleep: 0);
         $observed = [];
         $this->events->allows('dispatch')->resolves(function (object $event) use (&$observed): void {
@@ -1882,8 +1907,7 @@ class QueueWorkerTest extends TestCase
                 return $listening && $event === WorkerQueueResumed::class;
             },
         );
-        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false);
-        $worker->setCache(Double::for(CacheContract::class)->strict());
+        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false, CoordinationCache::using(Double::for(CacheContract::class)->strict()));
 
         $worker->runNextJob('default', 'queue', new WorkerOptions(sleep: 0));
         $this->assertSame([], $dispatched);
@@ -1907,8 +1931,7 @@ class QueueWorkerTest extends TestCase
         $manager->allows('getPausedQueues')->with(['queue'], 'default')->returns(['queue']);
         $cache = Double::for(CacheContract::class)->strict();
         $cache->allows('get')->with('hypervel:queue:restart')->returns(null);
-        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false);
-        $worker->setCache($cache);
+        $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false, CoordinationCache::using($cache));
         $options = new WorkerOptions(sleep: 0, stopWhenEmpty: true, memory: 1024);
 
         $this->assertSame(Worker::EXIT_SUCCESS, $worker->daemon('default', 'queue', $options));
@@ -1953,6 +1976,7 @@ class QueueWorkerTest extends TestCase
             $this->events,
             $this->exceptionHandler,
             fn () => false,
+            $this->cache,
         );
 
         $worker->runNextJob('default', 'high,low', new WorkerOptions);
@@ -1977,9 +2001,8 @@ class QueueWorkerTest extends TestCase
             new WorkerFakeManager('default', new BrokenQueueConnection('default', $e)),
             $this->events,
             $this->exceptionHandler,
-            function () {
-                return false;
-            }
+            static fn (): bool => false,
+            $this->cache,
         );
 
         $worker->runNextJob('default', 'queue', $this->workerOptions());
@@ -2116,9 +2139,8 @@ class QueueWorkerTest extends TestCase
             $this->exceptionHandler->expects('shouldStopRetries')->never();
         }
         $worker = $this->getWorker('default', ['queue' => [$job]]);
-        $cache = new Repository(new WorkerArrayStore);
+        $cache = $this->cache->coordinationStore();
         $cache->put('job-exceptions:uuid', 2, 60);
-        $worker->setCache($cache);
 
         $worker->runNextJob('default', 'queue', new WorkerOptions(
             maxTries: $scenario === 'last attempt' ? 1 : 0,
@@ -2196,8 +2218,7 @@ class QueueWorkerTest extends TestCase
         $job->maxExceptions = 2;
         $this->exceptionHandler = new ExceptionHandlerFake(new ShouldntRetryExceptionHandler);
 
-        $worker = $this->getWorker('default', ['queue' => [$job]]);
-        $worker->setCache(new Repository(new NullStore));
+        $worker = $this->getWorker('default', ['queue' => [$job]], cache: new Repository(new NullStore));
         $worker->runNextJob('default', 'queue', $this->workerOptions(['backoff' => 10]));
 
         $this->assertNull($job->releaseAfter);
@@ -2253,7 +2274,7 @@ class QueueWorkerTest extends TestCase
         $cache->expects('increment')->throws($cancellation);
 
         try {
-            $this->getWorker()->setCache($cache)->process('default', $job, $this->workerOptions());
+            $this->getWorker(cache: $cache)->process('default', $job, $this->workerOptions());
             $this->fail('Expected counter cancellation.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
@@ -2298,7 +2319,7 @@ class QueueWorkerTest extends TestCase
         });
 
         try {
-            $this->getWorker()->setCache($cache)->process('default', $job, $this->workerOptions());
+            $this->getWorker(cache: $cache)->process('default', $job, $this->workerOptions());
             $this->fail('Expected counter cancellation.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
@@ -2344,7 +2365,7 @@ class QueueWorkerTest extends TestCase
         $cache = new Repository(new WorkerArrayStore);
         $cache->put('job-exceptions:' . $job->uuid, 1, 60);
 
-        $worker = $this->getWorker('default', ['queue' => [$job]])->setCache($cache);
+        $worker = $this->getWorker('default', ['queue' => [$job]], cache: $cache);
         $worker->runNextJob('default', 'queue', $this->workerOptions(['maxTries' => 1]));
 
         $this->assertNull($cache->get('job-exceptions:' . $job->uuid));
@@ -2408,7 +2429,7 @@ class QueueWorkerTest extends TestCase
     public function testCrashesAreNotCountedUnlessTheJobCountsCrashesAsExceptions(): void
     {
         $worker = $this->getWorker();
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
 
         $job = new WorkerFakeJob;
         $job->uuid = 'uuid';
@@ -2426,7 +2447,7 @@ class QueueWorkerTest extends TestCase
     public function testJobIsFailedIfTheWorkerDiedWhileProcessingItAndItHasExceededMaxExceptions(): void
     {
         $worker = $this->getWorker();
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
 
         $first = new WorkerFakeJob;
         $second = new WorkerFakeJob;
@@ -2460,7 +2481,7 @@ class QueueWorkerTest extends TestCase
 
     public function testExpiredAttemptCannotClearTheNextWorkersCrashMarker(): void
     {
-        $worker = $this->getWorker()->setCache($cache = new Repository(new WorkerArrayStore));
+        $worker = $this->getWorker(cache: $cache = new Repository(new WorkerArrayStore));
         $options = new WorkerOptions(maxTries: 0);
         $interrupted = new CanceledException;
         $second = new WorkerFakeJob(static function () use ($interrupted): never {
@@ -2490,7 +2511,7 @@ class QueueWorkerTest extends TestCase
     public function testAttemptsThatFinishDoNotLeaveTheirMarkerBehind(): void
     {
         $worker = $this->getWorker();
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
 
         $released = new WorkerFakeJob(static fn (WorkerFakeJob $job) => $job->release());
         $thrown = new WorkerFakeJob(static fn () => throw new RuntimeException);
@@ -2525,7 +2546,7 @@ class QueueWorkerTest extends TestCase
         $this->events = new EventsDispatcher($this->container);
         $this->container->instance(EventDispatcher::class, $this->events);
         $cache = new Repository(new WorkerArrayStore);
-        $worker = $this->getWorker()->setCache($cache);
+        $worker = $this->getWorker(cache: $cache);
         $started = new Channel(1);
         $finish = new Channel(1);
         $nextCoroutine = null;
@@ -2612,7 +2633,7 @@ class QueueWorkerTest extends TestCase
         $this->container->instance(EventDispatcher::class, $this->events);
         $cache = new Repository(new WorkerArrayStore);
         $cache->setEventDispatcher($this->events);
-        $worker = $this->getWorker()->setCache($cache);
+        $worker = $this->getWorker(cache: $cache);
         $failure = new RuntimeException('Marker deletion failed.');
         $forgetCalls = 0;
         $failedEvents = [];
@@ -2681,7 +2702,7 @@ class QueueWorkerTest extends TestCase
         $handler->expects('getRunningCommand')->returns($interruptible);
         $job->resolvedJob = $handler;
         $worker = new KillTestWorker(...$this->workerDependencies('default', ['queue' => [$job]], timer: $timer));
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
         $worker->currentTime = 100;
         $options = new WorkerOptions(maxTries: 0);
         $worker->startMonitorForTest($options);
@@ -2745,7 +2766,7 @@ class QueueWorkerTest extends TestCase
         $timer = new QueueWorkerTimer;
         $worker = new KillTestWorker(...$this->workerDependencies(timer: $timer));
         $worker->currentTime = 100;
-        $worker->setCache($cache = new Repository(new WorkerArrayStore));
+        $cache = $this->cache->coordinationStore();
         $cache->setEventDispatcher($cacheEvents = new EventsDispatcher($this->container));
         $forgetEntered = new Channel(1);
         $allowForget = new Channel(1);
@@ -2851,7 +2872,8 @@ class QueueWorkerTest extends TestCase
         $job->expects('fire')->never();
         $job->expects('release')->never();
 
-        $worker = $this->getWorker()->setCache($cache = new Repository(new WorkerArrayStore));
+        $worker = $this->getWorker();
+        $cache = $this->cache->coordinationStore();
 
         try {
             $worker->process('default', $job, $this->workerOptions());
@@ -2898,7 +2920,7 @@ class QueueWorkerTest extends TestCase
         $cache->expects('add')->with('job-exceptions:' . $job->uuid, 1, 86_400)->returns(false);
         $cache->expects('increment')->with('job-exceptions:' . $job->uuid)->returns(3);
         $cache->expects('forget')->with('job-exceptions:' . $job->uuid);
-        $worker = $this->getWorker()->setCache($cache);
+        $worker = $this->getWorker(cache: $cache);
 
         $worker->markJobAsFailedIfWillExceedMaxExceptionsForTest($job, $exception);
 
@@ -2911,13 +2933,13 @@ class QueueWorkerTest extends TestCase
         $failure = new RuntimeException('job');
         $job = new WorkerFakeJob(static fn () => throw $failure);
         $job->maxExceptions = 1;
-        $worker = $this->getWorker('default', ['queue' => [$job]]);
-        $worker->setCache(new Repository(new class extends WorkerArrayStore {
+        $cache = new Repository(new class extends WorkerArrayStore {
             public function forget(string $key): bool
             {
                 return false;
             }
-        }, ['store' => 'blocked']));
+        }, ['store' => 'blocked']);
+        $worker = $this->getWorker('default', ['queue' => [$job]], cache: $cache);
 
         $worker->runNextJob('default', 'queue', $this->workerOptions());
 
@@ -2936,7 +2958,7 @@ class QueueWorkerTest extends TestCase
         $cache->expects('add')->with('job-exceptions:' . $job->uuid, 1, 86_400)->returns(false);
         $cache->expects('increment')->with('job-exceptions:' . $job->uuid)->throws($failure);
         $cache->expects('forget')->never();
-        $worker = $this->getWorker()->setCache($cache);
+        $worker = $this->getWorker(cache: $cache);
 
         $worker->markJobAsFailedIfWillExceedMaxExceptionsForTest($job, new RuntimeException('Job failed.'));
 
@@ -3367,6 +3389,7 @@ class QueueWorkerTest extends TestCase
             $this->events,
             $this->exceptionHandler,
             static fn (): bool => false,
+            $this->cache,
         );
 
         $worker->runNextJob('default', 'queue', $this->workerOptions());
@@ -3744,6 +3767,7 @@ class QueueWorkerTest extends TestCase
             $events,
             $this->exceptionHandler,
             static fn (): bool => false,
+            $this->cache,
         );
 
         $job = new WorkerFakeJob(static function () use (&$order): void {
@@ -3900,9 +3924,10 @@ class QueueWorkerTest extends TestCase
         $jobs = [],
         ?callable $isInMaintenanceMode = null,
         ?Timer $timer = null,
+        ?CacheContract $cache = null,
     ): InsomniacWorker {
         return new InsomniacWorker(
-            ...$this->workerDependencies($connectionName, $jobs, $isInMaintenanceMode, $timer)
+            ...$this->workerDependencies($connectionName, $jobs, $isInMaintenanceMode, $timer, $cache)
         );
     }
 
@@ -3911,14 +3936,14 @@ class QueueWorkerTest extends TestCase
         $jobs = [],
         ?callable $isInMaintenanceMode = null,
         ?Timer $timer = null,
+        ?CacheContract $cache = null,
     ): array {
         return [
             new WorkerFakeManager($connectionName, new WorkerFakeConnection($connectionName, $jobs)),
             $this->events,
             $this->exceptionHandler,
-            $isInMaintenanceMode ?? function () {
-                return false;
-            },
+            $isInMaintenanceMode ?? static fn (): bool => false,
+            $cache ? CoordinationCache::using($cache) : $this->cache,
             $timer,
         ];
     }
@@ -4343,6 +4368,11 @@ class WorkerFakeManager extends QueueManager
         $this->connections[$name] = $connection;
     }
 
+    public function getPausedQueues(array $queues, UnitEnum|string|null $connection = null): array
+    {
+        return [];
+    }
+
     public function connection(UnitEnum|string|null $name = null): Queue
     {
         if ($name instanceof UnitEnum) {
@@ -4724,7 +4754,7 @@ class WorkerFakeJob implements Job, JobLifecycleCallbacks
 
     public $maxTries;
 
-    public $maxExceptions = 0;
+    public ?int $maxExceptions = null;
 
     public $shouldFailOnTimeout = false;
 
@@ -4777,7 +4807,7 @@ class WorkerFakeJob implements Job, JobLifecycleCallbacks
         return $this->maxTries;
     }
 
-    public function maxExceptions(): int
+    public function maxExceptions(): ?int
     {
         return $this->maxExceptions;
     }

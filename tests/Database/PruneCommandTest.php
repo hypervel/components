@@ -23,13 +23,14 @@ use Hypervel\Tests\Database\Fixtures\Pruning\Models\PrunableTestSoftDeletedModel
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\Foundation\Fixtures\Modules\Reports\Models\Report;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 use function array_column;
+use function strtoupper;
 
 class PruneCommandTest extends TestCase
 {
@@ -59,22 +60,33 @@ class PruneCommandTest extends TestCase
 
     public function testPrunableModelAndExceptWithEachOther(): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException('The --model and --except options cannot be combined.'));
-
-        $this->artisan([
+        $this->assertStringContainsString('The --model and --except options cannot be combined.', $this->rejectedOutput([
             '--model' => PrunableTestModelWithPrunableRecords::class,
             '--except' => PrunableTestModelWithPrunableRecords::class,
-        ]);
+        ]));
     }
 
-    #[TestWith(['model'])]
-    #[TestWith(['except'])]
-    #[TestWith(['path'])]
-    public function testOptionWithoutAValueIsRejected(string $option): void
+    #[TestWith(['model', [null]])]
+    #[TestWith(['model', null])]
+    #[TestWith(['model', ''])]
+    #[TestWith(['model', []])]
+    #[TestWith(['except', [null]])]
+    #[TestWith(['except', null])]
+    #[TestWith(['except', [PrunableTestModelWithoutPrunableRecords::class, ' ']])]
+    #[TestWith(['path', [null]])]
+    #[TestWith(['path', null])]
+    #[TestWith(['path', ['app/Models', '']])]
+    public function testABlankSelectionPrunesNothing(string $option, mixed $value): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException("The --{$option} option requires a value."));
+        $this->assertStringContainsString("The --{$option} option requires a value.", $this->rejectedOutput(["--{$option}" => $value]));
+    }
 
-        $this->artisan(["--{$option}" => [null]]);
+    public function testAnExclusionThatIsNotAModelIsRejected(): void
+    {
+        $this->assertStringContainsString(
+            'The --except option requires model classes, [Missing\Model] given.',
+            $this->rejectedOutput(['--except' => 'Missing\Model']),
+        );
     }
 
     public function testPrunableModelWithPrunableRecords(): void
@@ -233,15 +245,29 @@ class PruneCommandTest extends TestCase
         $this->assertStringContainsString('Pruning [' . PrunableTestModelWithPrunableRecords::class . '] records.', $output);
     }
 
-    public function testExceptOptionAcceptsASingleModel(): void
+    /**
+     * @param Closure(class-string): string $written
+     */
+    #[DataProvider('exclusionSpellings')]
+    public function testExceptOptionExcludesAModelHoweverItsClassNameIsWritten(Closure $written): void
     {
         Application::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
         $this->createModulePruningTables();
 
-        $output = $this->artisan(['--except' => Report::class])->fetch();
+        $output = $this->artisan(['--except' => $written(Report::class)])->fetch();
 
         $this->assertStringNotContainsString('Pruning [' . Report::class . '] records.', $output);
         $this->assertStringContainsString('Pruning [' . PrunableTestModelWithPrunableRecords::class . '] records.', $output);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(class-string): string}>
+     */
+    public static function exclusionSpellings(): iterable
+    {
+        yield 'as declared' => [static fn (string $class): string => $class];
+        yield 'leading backslash' => [static fn (string $class): string => '\\' . $class];
+        yield 'different case' => [static fn (string $class): string => strtoupper($class)];
     }
 
     public function testModuleModelsArePrunedWhenTheApplicationHasNoModelsDirectory(): void
@@ -409,5 +435,19 @@ class PruneCommandTest extends TestCase
             ->run($input, $output);
 
         return $output;
+    }
+
+    /**
+     * Run the command with a selection it must reject, and return what it printed.
+     */
+    private function rejectedOutput(array $arguments): string
+    {
+        $output = new BufferedOutput;
+
+        $this->assertSame(PruneCommand::FAILURE, tap(new PruneCommand)
+            ->setHypervel(Application::getInstance())
+            ->run(new ArrayInput($arguments), $output));
+
+        return $output->fetch();
     }
 }

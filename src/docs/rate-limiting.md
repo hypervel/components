@@ -109,6 +109,8 @@ The Swoole store keeps native integer state in shared memory. It is shared by wo
 <a name="database-store"></a>
 ### Database Store
 
+The database store uses its configured connection or `database.default`. A scoped `DB::usingConnection()` call cannot reset a quota. Include the tenant in the limit key when tenants have independent budgets.
+
 The database store uses a dedicated `rate_limits` table. Fresh Hypervel applications include this migration by default. Existing applications may generate it using the `make:rate-limiter-table` command:
 
 ```shell

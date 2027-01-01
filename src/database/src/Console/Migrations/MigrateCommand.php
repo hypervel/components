@@ -7,8 +7,8 @@ namespace Hypervel\Database\Console\Migrations;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
-use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Events\SchemaLoaded;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Support\Arr;
@@ -40,7 +40,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
                 {--seed : Indicates if the seed task should be re-run}
                 {--seeder= : The class name of the root seeder}
                 {--step : Force the migrations to be run so they can be rolled back individually}
-                {--graceful : Return a successful exit code even if an error occurs}';
+                {--graceful : Return a successful exit code even if migrating or seeding fails}';
 
     /**
      * The console command description.
@@ -70,14 +70,21 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     public function handle(): int
     {
+        // A blank path is a mistake in the command, so it fails before the prompt and whatever --graceful allows.
+        $database = $this->optionString('database');
+        $this->optionStrings('path');
+        $this->optionString('schema-path');
+        $seeder = $this->optionString('seeder');
+
         if (! $this->confirmToProceed()) {
             return self::FAILURE;
         }
 
         try {
-            $this->runMigrations();
+            $this->runMigrations($database, $seeder);
         } catch (Throwable $e) {
-            if ($this->option('graceful')) {
+            // A canceled run is not an error to report as success.
+            if ($this->option('graceful') && ! Coroutine::causedByCancellation($e)) {
                 $this->components->warn($e->getMessage());
 
                 return self::SUCCESS;
@@ -94,9 +101,8 @@ class MigrateCommand extends BaseCommand implements Isolatable
      *
      * @throws RuntimeException
      */
-    protected function runMigrations(): void
+    protected function runMigrations(?string $database, ?string $seeder): void
     {
-        $database = DatabaseOption::read($this->input);
         $paths = $this->getMigrationPaths();
         // A schema-only run loads one dump and runs no migrations, so only that connection is prepared.
         $connections = $this->migrator->getMigrationConnections(
@@ -133,10 +139,10 @@ class MigrateCommand extends BaseCommand implements Isolatable
         });
 
         // Leave the DDL connection scope before resolving the seeder's default.
-        if ($this->option('seed') && ! $this->option('pretend')) {
+        if (($this->option('seed') || $seeder !== null) && ! $this->option('pretend')) {
             if ($this->call('db:seed', Arr::whereNotNull([
                 '--database' => $database,
-                '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
+                '--class' => $seeder ?? 'Database\Seeders\DatabaseSeeder',
                 '--force' => true,
             ])) !== self::SUCCESS) {
                 throw new RuntimeException('Database seeding failed after migrations ran.');
@@ -243,7 +249,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     protected function schemaPath(Connection $connection): string
     {
-        if ($path = $this->option('schema-path')) {
+        if (($path = $this->optionString('schema-path')) !== null) {
             return $path;
         }
 

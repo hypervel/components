@@ -39,7 +39,7 @@ class ShowCommand extends Command
      */
     public function handle(ConnectionResolverInterface $connections): int
     {
-        $connection = $connections->connection(DatabaseOption::read($this->input));
+        $connection = $connections->connection($this->optionString('database'));
 
         $schema = $connection->getSchemaBuilder();
 

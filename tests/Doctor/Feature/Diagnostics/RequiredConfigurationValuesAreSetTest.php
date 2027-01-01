@@ -15,7 +15,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
 {
     public function testPassesWithTheDefaultConfiguration(): void
     {
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -25,7 +25,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
     {
         config([$key => $value]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame("- {$key} ({$feature})", $result->details);
@@ -66,7 +66,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'logging.channels.slack' => ['driver' => 'slack', 'url' => null],
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('- logging.default (default log channel)', $result->details);
     }
@@ -77,7 +77,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
     {
         $this->app->instance('env', $environment);
         config(['logging.default' => null]);
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
         $this->assertSame($status, $result->status->value);
         if ($status === 'fail') {
             $this->assertSame('- logging.default (default log channel)', $result->details);
@@ -91,7 +91,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.default' => 'null',
             'broadcasting.connections' => [],
         ]);
-        $this->assertSame('pass', (new RequiredConfigurationValuesAreSet)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check()->status->value);
     }
 
     #[TestWith(['mail.default', 'typo', 'mail.mailers.typo'])]
@@ -101,7 +101,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
     public function testReportsUndefinedNamedRecords(string $key, string|array $value, string $record): void
     {
         config(['logging.default' => 'stack', $key => $value]);
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString($record, $result->details);
     }
@@ -112,7 +112,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
     public function testReportsTheMissingDriverInsteadOfGuessingItFromTheName(string $group, string $record, string $name, string $key): void
     {
         config(["{$group}.default" => $name, "{$group}.{$record}" => []]);
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString("{$group}.{$record}.{$key}", $result->details);
     }
@@ -127,19 +127,21 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'logging.default' => 'custom',
             'logging.channels.custom.driver' => 'application',
         ]);
-        $this->assertSame('pass', (new RequiredConfigurationValuesAreSet)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check()->status->value);
     }
 
-    public function testDoesNotInferDiskOrQueueCredentialsFromTheConnectionName(): void
+    #[TestWith([[]])]
+    #[TestWith(['local'])]
+    public function testDoesNotInferDiskOrQueueCredentialsFromTheConnectionName(array|string $disk): void
     {
         config([
             'filesystems.default' => 's3',
-            'filesystems.disks.s3' => [],
+            'filesystems.disks.s3' => $disk,
             'queue.default' => 'sqs',
             'queue.connections.sqs' => ['overflow' => ['enabled' => true, 'store' => '']],
         ]);
 
-        $this->assertSame('pass', (new RequiredConfigurationValuesAreSet)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check()->status->value);
     }
 
     public function testReportsMissingCredentialsForTheActivePusherBroadcastConnection(): void
@@ -152,7 +154,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.connections.pusher.secret' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('broadcasting.connections.pusher.app_id', $result->details);
@@ -171,7 +173,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.connections.reverb.secret' => 'secret',
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -185,7 +187,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.connections.pusher.key' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -200,7 +202,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.connections.websockets.secret' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('broadcasting.connections.websockets.app_id', $result->details);
@@ -216,7 +218,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.connections.ably.key' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('broadcasting.connections.ably.key', $result->details);
@@ -234,7 +236,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'filesystems.disks.media.secret' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('filesystems.disks.media.bucket', $result->details);
@@ -253,7 +255,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'filesystems.disks.s3.region' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -270,7 +272,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'logging.channels.alerts.url' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('logging.channels.alerts.url', $result->details);
@@ -298,7 +300,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'logging.channels.nested' => ['driver' => 'stack', 'channels' => $channels],
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('- logging.channels.nested.channels (log stack)', $result->details);
@@ -313,7 +315,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'logging.channels.slack.url' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -330,7 +332,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'logging.channels.papertrail.handler_with' => $handlerWith,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('logging.channels.papertrail.handler_with.host', $result->details);
@@ -349,7 +351,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'services.resend.key' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('services.postmark.key', $result->details);
@@ -369,7 +371,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             $credential => 'postmark-credential',
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame($status, $result->status->value);
     }
@@ -396,7 +398,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'services.postmark.key' => 'fallback-key',
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('mail.mailers.postmark.key', $result->details);
@@ -413,7 +415,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'services.resend.key' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('services.resend.key', $result->details);
@@ -429,7 +431,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'services.resend.key' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -442,7 +444,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'mail.mailers.smtp.host' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('mail.mailers.smtp.host', $result->details);
@@ -457,7 +459,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'queue.connections.jobs.overflow.store' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -471,7 +473,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'queue.connections.jobs.overflow.store' => null,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -484,7 +486,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'broadcasting.connections.notifications' => ['driver' => 'mercure', 'url' => 'https://hub.example.test/.well-known/mercure', ...$credentials],
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame($status, $result->status->value);
 
@@ -517,7 +519,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'queue.connections.overflow' => ['driver' => 'sqs', 'overflow' => ['enabled' => true, 'store' => '']],
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('queue.connections.overflow.overflow.store', $result->details);
@@ -532,7 +534,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'services' => $services,
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame($status, $result->status->value, $result->details ?? '');
 
@@ -571,7 +573,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             'mail.mailers.nested' => ['transport' => 'roundrobin', 'mailers' => []],
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('- mail.mailers.nested.mailers (roundrobin mailer)', $result->details);
     }
@@ -589,7 +591,7 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
             ],
         ]);
 
-        $result = (new RequiredConfigurationValuesAreSet)->check();
+        $result = $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check();
 
         $this->assertSame($status, $result->status->value);
 

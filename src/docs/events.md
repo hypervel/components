@@ -115,6 +115,12 @@ The `event:list` command may be used to list all of the listeners registered wit
 php artisan event:list
 ```
 
+With `--json`, each entry holds the `event` name, whether it `should_broadcast`, and its `listeners`. Each listener has a `listener` label and a `should_queue` flag:
+
+```json
+[{"event":"App\\Events\\OrderShipped","should_broadcast":false,"listeners":[{"listener":"App\\Listeners\\SendShipmentNotification@handle","should_queue":true}]}]
+```
+
 <a name="event-discovery-in-production"></a>
 #### Event Discovery in Production
 
@@ -679,9 +685,6 @@ class SendShipmentNotification implements ShouldQueue, ShouldBeEncrypted
 <a name="unique-event-listeners"></a>
 ### Unique Event Listeners
 
-> [!WARNING]
-> Unique listeners require a cache driver that supports [locks](/docs/{{version}}/cache#atomic-locks). The `redis`, `database`, `file`, `swoole`, and `array` cache drivers support atomic locks.
-
 Sometimes, you may want to ensure that only one instance of a specific listener is on the queue at any point in time. You may do so by implementing the `ShouldBeUnique` interface on your listener class:
 
 ```php
@@ -736,9 +739,6 @@ class AcquireProductKey implements ShouldQueue, ShouldBeUnique
 
 In the example above, the `AcquireProductKey` listener is unique by license ID. So, any new dispatches of the listener for the same license will be ignored until the existing listener has completed processing. This prevents duplicate product keys from being acquired for the same license. In addition, if the existing listener is not processed within one hour, the unique lock will be released and another listener with the same unique key can be queued.
 
-> [!WARNING]
-> If your application dispatches events from multiple web servers or containers, you should ensure that all of your servers are communicating with the same central cache server so that Hypervel can accurately determine if a listener is unique.
-
 <a name="keeping-listeners-unique-until-processing-begins"></a>
 #### Keeping Listeners Unique Until Processing Begins
 
@@ -762,7 +762,9 @@ class AcquireProductKey implements ShouldQueue, ShouldBeUniqueUntilProcessing
 <a name="unique-listener-locks"></a>
 #### Unique Listener Locks
 
-Behind the scenes, when a `ShouldBeUnique` listener is dispatched, Hypervel attempts to acquire a [lock](/docs/{{version}}/cache#atomic-locks) with the `uniqueId` key. If the lock is already held, the listener is not dispatched and Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered, with the `CallQueuedListener` wrapper on its `job` property. This lock is released when the listener completes processing or fails all of its retry attempts. By default, Hypervel will use the default cache driver to obtain this lock. However, if you wish to use another driver for acquiring the lock, you may define a `uniqueVia` method that returns the cache driver that should be used:
+Hypervel uses the [coordination store](/docs/{{version}}/cache#coordination-store) to [lock](/docs/{{version}}/cache#atomic-locks) each unique listener by its `uniqueId`. If the lock is held, Hypervel skips dispatch and emits `Hypervel\Queue\Events\UniqueJobSkipped` when an active listener is registered. Its `job` property holds the `CallQueuedListener` wrapper.
+
+To override the store, return a shared cache repository that supports locks from `uniqueVia()`.
 
 ```php
 <?php
@@ -779,9 +781,6 @@ class AcquireProductKey implements ShouldQueue, ShouldBeUnique
 {
     // ...
 
-    /**
-     * Get the cache driver for the unique listener lock.
-     */
     public function uniqueVia(LicenseSaved $event): Repository
     {
         return Cache::store('redis');
@@ -841,7 +840,7 @@ class UpdateProductSearchIndex implements ShouldQueue
 
 You may also set the maximum wait with a public `$debounceMaxWait` property on the listener. When set to a non-null value, `$debounceMaxWait` takes precedence over the `maxWait` argument of the `DebounceFor` attribute.
 
-You may customize the cache store used for debounce tracking by defining a `debounceVia` method on your listener. The method receives the event instance and should return a cache repository:
+Debounced listeners use the [coordination store](/docs/{{version}}/cache#coordination-store). To override it, return a shared cache repository from `debounceVia()`. For stacked or memoized repositories, Hypervel reads the current owner and first dispatch time from the authoritative layer.
 
 ```php
 use Hypervel\Contracts\Cache\Repository;
@@ -854,9 +853,6 @@ public function debounceVia(ProductUpdated $event): Repository
 ```
 
 Debounced listeners and unique listeners are mutually exclusive. A listener using the `DebounceFor` attribute should not implement `ShouldBeUnique`.
-
-> [!WARNING]
-> If your application dispatches events from multiple web servers or containers, you should ensure that all of your servers are communicating with the same central cache server.
 
 > [!WARNING]
 > Debouncing is a best-effort way to coalesce work, not a guarantee that only one matching listener will run. Concurrent dispatch and cleanup across multiple servers may allow more than one matching listener to run, and dispatch during middleware may extend an active `maxWait` window. Debounced listeners should be idempotent.

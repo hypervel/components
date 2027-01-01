@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console\Migrations;
 
 use Hypervel\Console\Command;
-use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Migrations\MigrationRepositoryInterface;
 use Hypervel\Database\Migrations\MigrationTarget;
 
@@ -42,7 +41,7 @@ class InstallCommand extends Command
     public function handle(MigrationTarget $target): void
     {
         $this->repository->setSource(
-            $target->resolve(DatabaseOption::read($this->input))
+            $target->resolve($this->optionString('database'))
         );
 
         if (! $this->repository->repositoryExists()) {

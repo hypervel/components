@@ -23,9 +23,11 @@ use Hypervel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
+use LogicException;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
@@ -91,6 +93,14 @@ class TwoFactorAuthenticatableTest extends TestCase
         $this->assertNotContains('abc123', $freshCodes);
         $this->assertContains('def456', $freshCodes);
         Event::assertDispatchedTimes(RecoveryCodeReplaced::class, 1);
+    }
+
+    public function testRecoveryCodeCannotBeConsumedInsideAnOuterTransaction(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('recovery code');
+
+        DB::transaction(fn () => (new UserWithTwoFactor)->consumeRecoveryCode('abc123'));
     }
 
     #[TestWith([EnableTwoFactorAuthentication::class, TwoFactorAuthenticationEnabled::class])]

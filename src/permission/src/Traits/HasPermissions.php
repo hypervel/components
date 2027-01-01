@@ -176,14 +176,15 @@ trait HasPermissions
             $registrar->forgetLoadedRelationProvenance($model, 'permissions');
         });
 
-        static::saved(function (Model $model): void {
-            if (method_exists($model, 'flushQueuedPermissionAssignments')) {
-                $registrar = Container::getInstance()->make(PermissionRegistrar::class);
-                $registrar->runPermissionStorageMutationAfterSubjectCommit(
-                    $model->getConnection(),
-                    fn () => $model->flushQueuedPermissionAssignments(),
-                );
+        static::saved(static function (self $model): void {
+            if (! $model->hasQueuedPermissionAssignments()) {
+                return;
             }
+
+            $model->permissionRegistrar()->runPermissionStorageMutationAfterSubjectCommit(
+                $model->getConnection(),
+                static fn () => $model->flushQueuedPermissionAssignments(),
+            );
         });
     }
 
@@ -1408,17 +1409,21 @@ trait HasPermissions
         }
     }
 
+    private function hasQueuedPermissionAssignments(): bool
+    {
+        return $this->queuedPermissionAssignments !== [];
+    }
+
     /**
      * Flush permission assignments queued before the model was saved.
      */
     protected function flushQueuedPermissionAssignments(): void
     {
-        $assignments = $this->queuedPermissionAssignments;
-
-        if ($assignments === []) {
+        if (! $this->hasQueuedPermissionAssignments()) {
             return;
         }
 
+        $assignments = $this->queuedPermissionAssignments;
         $registrar = $this->permissionRegistrar();
 
         $registrar->getPermissionConnection()->transaction(function () use ($assignments): void {

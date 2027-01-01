@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Telescope\Watchers;
 
 use DateTimeZone;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Events\ScheduledTaskFailed;
 use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -282,8 +284,7 @@ class ScheduleWatcherTest extends FeatureTestCase
         int $outputCalls = 1,
         ?string $output = null,
     ): Event {
-        $task = Double::for(Event::class)->strict();
-        $task->command = $command;
+        $task = Double::for(new Event(new EventMutex($this->app->make(CacheManager::class)), $command))->strict();
         $task->description = $command . ' description';
         $task->expression = '* * * * *';
         $task->timezone = 'UTC';

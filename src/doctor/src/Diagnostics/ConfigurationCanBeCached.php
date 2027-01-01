@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -16,11 +18,13 @@ use Throwable;
 use function sprintf;
 use function var_export;
 
-class ConfigurationCanBeCached extends Diagnostic
+#[DiagnosticMetadata(group: 'configuration', name: 'Config can be cached')]
+final class ConfigurationCanBeCached extends Diagnostic
 {
-    public string $name = 'Config can be cached';
-
-    public string $group = 'configuration';
+    public function __construct(
+        private readonly Repository $config,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -63,7 +67,7 @@ class ConfigurationCanBeCached extends Diagnostic
     private function cacheConfiguration(): void
     {
         try {
-            eval('return ' . var_export(config()->all(), true) . ';');
+            eval('return ' . var_export($this->config->all(), true) . ';');
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -78,7 +82,7 @@ class ConfigurationCanBeCached extends Diagnostic
      */
     private function serializationException(Throwable $previous): Throwable
     {
-        foreach (Arr::dot(config()->all()) as $key => $value) {
+        foreach (Arr::dot($this->config->all()) as $key => $value) {
             try {
                 eval('return ' . var_export($value, true) . ';');
             } catch (Throwable $exception) {

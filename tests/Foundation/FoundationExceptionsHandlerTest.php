@@ -30,6 +30,7 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithExceptionHandling;
 use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
+use Hypervel\Pagination\InvalidCursorException;
 use Hypervel\RateLimiter\AdmissionPolicy;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
@@ -966,6 +967,25 @@ class FoundationExceptionsHandlerTest extends TestCase
         $logger->expects('error')->never();
 
         $this->handler->report(new RecordsNotFoundException);
+    }
+
+    public function testAnInvalidClientCursorReturns400WithoutReporting(): void
+    {
+        $this->config->set('app.debug', true);
+        $this->requestDouble->expects('expectsJson')->returns(true);
+        $exception = new InvalidCursorException("The cursor does not match this page's ordering.");
+
+        $response = $this->handler->render($this->request, $exception);
+
+        $this->assertEquals(400, $response->getStatusCode());
+        $this->assertStringContainsString("The cursor does not match this page's ordering.", $response->getContent());
+
+        $logger = Double::for(LoggerInterface::class)->strict();
+        $this->container->instance(LoggerInterface::class, $logger);
+        $logger->expects('log')->never();
+        $logger->expects('error')->never();
+
+        $this->handler->report($exception);
     }
 
     public function testMultipleRecordsFoundIsReported(): void

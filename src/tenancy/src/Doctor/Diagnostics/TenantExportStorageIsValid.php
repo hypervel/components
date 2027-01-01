@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -13,26 +14,16 @@ use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
 
-class TenantExportStorageIsValid extends Diagnostic
+#[DiagnosticMetadata(group: 'tenancy', package: 'hypervel/tenancy')]
+final class TenantExportStorageIsValid extends Diagnostic
 {
-    public string $group = 'tenancy';
-
     /**
      * Create the tenant export storage diagnostic.
      */
     public function __construct(
-        protected DataOperationPreflight $preflight,
-        protected Repository $config,
+        private readonly DataOperationPreflight $preflight,
+        private readonly Repository $config,
     ) {
-        parent::__construct();
-    }
-
-    /**
-     * Get the Composer package that provides the diagnostic.
-     */
-    public function package(): ?string
-    {
-        return 'hypervel/tenancy';
     }
 
     /**

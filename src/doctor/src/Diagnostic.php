@@ -18,19 +18,6 @@ use function sprintf;
 
 abstract class Diagnostic
 {
-    public string $name;
-
-    public string $group;
-
-    /**
-     * Create a new diagnostic instance.
-     */
-    public function __construct()
-    {
-        $this->name ??= Str::of(class_basename(static::class))->snake(' ')->ucfirst()->toString();
-        $this->group ??= Str::kebab(class_basename(static::class));
-    }
-
     /**
      * Run the diagnostic.
      */
@@ -236,13 +223,5 @@ abstract class Diagnostic
         }
 
         return $tokens;
-    }
-
-    /**
-     * Get the Composer package that provides the diagnostic.
-     */
-    public function package(): ?string
-    {
-        return DiagnosticSource::resolve(static::class)->package;
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -12,17 +14,23 @@ use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
+use Hypervel\Foundation\Application;
 use Hypervel\Support\Env;
 
 use function is_file;
 use function is_writable;
 use function sprintf;
 
-class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'security', name: 'Debug matches environment')]
+final class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
 {
-    public string $name = 'Debug matches environment';
-
-    public string $group = 'security';
+    public function __construct(
+        private readonly Application $app,
+        private readonly Repository $config,
+        private readonly EnvironmentConfiguration $environmentConfiguration,
+        private readonly EnvironmentMode $mode,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -59,13 +67,13 @@ class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         if (! $this->debugIsEnabledInProduction()) {
             return $this->fixed('already-disabled');
         }
 
-        $path = app()->environmentFilePath();
+        $path = $this->app->environmentFilePath();
 
         if (! is_file($path) || ! is_writable($path)) {
             return $this->fixFailed('disable-failed')
@@ -74,7 +82,7 @@ class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
 
         Env::writeVariable('APP_DEBUG', 'false', $path, overwrite: true);
 
-        if (($failure = EnvironmentConfiguration::refresh('app.debug', false)) !== null) {
+        if (($failure = $this->environmentConfiguration->refresh('app.debug', false)) !== null) {
             return $this->fixFailed('disable-failed')->withDetails($failure);
         }
 
@@ -86,6 +94,6 @@ class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
      */
     private function debugIsEnabledInProduction(): bool
     {
-        return config()->boolean('app.debug') && EnvironmentMode::current()->isProduction();
+        return $this->config->boolean('app.debug') && $this->mode->isProduction();
     }
 }

@@ -41,13 +41,13 @@ class TableCommand extends Command
      */
     public function handle(ConnectionResolverInterface $connections): int
     {
-        $connection = $connections->connection(DatabaseOption::read($this->input));
+        $connection = $connections->connection($this->optionString('database'));
         $tables = (new Collection($connection->getSchemaBuilder()->getTables()))
             ->keyBy('schema_qualified_name')->all();
 
         $tableNames = (new Collection($tables))->keys();
 
-        $tableName = $this->argument('table') ?: search(
+        $tableName = $this->argumentString('table') ?? search(
             'Which table would you like to inspect?',
             fn (string $query) => $tableNames
                 ->filter(fn ($table) => str_contains(strtolower($table), strtolower($query)))
@@ -65,12 +65,10 @@ class TableCommand extends Command
                     return $index === false ? PHP_INT_MAX : $index;
                 }
             )
-        )->firstWhere('name', $tableName);
+        )->first(static fn (array $table): bool => $table['name'] === $tableName);
 
         if (! $table) {
-            $this->components->warn("Table [{$tableName}] doesn't exist.");
-
-            return self::FAILURE;
+            $this->fail("Table [{$tableName}] doesn't exist.");
         }
 
         [$columns, $indexes, $foreignKeys] = $connection->withoutTablePrefix(function ($connection) use ($table) {

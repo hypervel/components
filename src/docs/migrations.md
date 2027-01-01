@@ -223,6 +223,12 @@ php artisan migrate:status
 
 Before the first pending migration, migrations whose `shouldRun` method returns `false` are shown as skipped. Later unapplied migrations remain pending because their conditions may depend on earlier migrations.
 
+Use `--pending` to list only pending migrations. To make a deployment check fail while any are pending, give it the exit code to return, from 1 to 255:
+
+```shell
+php artisan migrate:status --pending=2
+```
+
 If you provide the `--step` option to the `migrate` command, the command will run each migration as its own batch, allowing you to roll back individual migrations later using the `migrate:rollback` command:
 
 ```shell
@@ -249,7 +255,7 @@ To load the schema dump into an empty database without running any outstanding m
 php artisan migrate --schema-only
 ```
 
-If you would like the `migrate` command to return a successful exit code when an error occurs, you may provide the `--graceful` option:
+Use `--graceful` to report migration and seeding errors as warnings and return a successful exit code. This includes declining to create a missing database. The command still fails if you leave `--database`, `--path`, `--schema-path` or `--seeder` blank, decline the production confirmation, or cancel the coroutine.
 
 ```shell
 php artisan migrate --graceful
@@ -260,14 +266,14 @@ php artisan migrate --graceful
 
 If you are deploying your application across multiple servers and running migrations as part of your deployment process, you likely do not want two servers attempting to migrate the database at the same time. To avoid this, you may use the `isolated` option when invoking the `migrate` command.
 
-When the `isolated` option is provided, Hypervel will acquire an atomic lock using your application's cache driver before attempting to run your migrations. All other attempts to run the `migrate` command while that lock is held will not execute; however, the command will still exit with a successful exit status code:
+With `--isolated`, Hypervel takes a lock on the [coordination store](/docs/{{version}}/cache#coordination-store) before running migrations. All other attempts to run the `migrate` command while that lock is held will not execute; however, the command will still exit with a successful exit status code:
 
 ```shell
 php artisan migrate --isolated
 ```
 
 > [!WARNING]
-> To utilize this feature, your application must be using the `redis`, `database`, `file`, or `array` cache driver as your application's default cache driver. If migrations may be started from multiple servers or containers, use a shared driver such as `redis` or `database`.
+> A database coordination store needs its lock table before the first isolated migration. For an empty database, use a shared Redis store or, on one host, a file cache.
 
 <a name="forcing-migrations-to-run-in-production"></a>
 #### Forcing Migrations to Run in Production
@@ -307,6 +313,8 @@ You may roll back a specific "batch" of migrations by providing the `batch` opti
 php artisan migrate:rollback --batch=3
 ```
 
+`--step` and `--batch` each take a positive integer and cannot be combined. Anything else, including an empty value, fails the command before it rolls anything back.
+
 If you would like to see the SQL statements that will be executed by the migrations without actually running them, you may provide the `--pretend` flag to the `migrate:rollback` command:
 
 ```shell
@@ -336,6 +344,8 @@ You may roll back and re-migrate a limited number of migrations by providing the
 ```shell
 php artisan migrate:refresh --step=5
 ```
+
+`--step` takes a positive integer. Anything else fails the command, so a mistyped value cannot reset every migration.
 
 <a name="drop-all-tables-migrate"></a>
 #### Drop All Tables and Migrate

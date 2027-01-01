@@ -6,7 +6,6 @@ namespace Hypervel\Database\Console\Migrations;
 
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
-use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Migrations\Migrator;
 
 class ResetCommand extends BaseCommand
@@ -44,11 +43,18 @@ class ResetCommand extends BaseCommand
      */
     public function handle(): int
     {
-        if ($this->isProhibited() || ! $this->confirmToProceed()) {
+        if ($this->isProhibited()) {
             return self::FAILURE;
         }
 
-        return $this->migrator->usingConnection(DatabaseOption::read($this->input), function () {
+        $database = $this->optionString('database');
+        $paths = $this->getMigrationPaths();
+
+        if (! $this->confirmToProceed()) {
+            return self::FAILURE;
+        }
+
+        return $this->migrator->usingConnection($database, function () use ($paths) {
             // First, we'll make sure that the migration table actually exists before we
             // start trying to rollback and re-run all of the migrations. If it's not
             // present we'll just bail out with an info message for the developers.
@@ -59,7 +65,7 @@ class ResetCommand extends BaseCommand
             }
 
             $this->migrator->setOutput($this->output)->reset(
-                $this->getMigrationPaths(),
+                $paths,
                 $this->option('pretend')
             );
 

@@ -479,9 +479,9 @@ When models are passed in a plain PHP array, their full attributes and loaded re
 ### Unique Jobs
 
 > [!WARNING]
-> Unique jobs require a cache driver that supports [locks](/docs/{{version}}/cache#atomic-locks). Currently, the `redis`, `database`, `file`, `swoole`, `array`, and `worker-array` cache drivers support atomic locks.
+> Unique jobs use the [coordination store](/docs/{{version}}/cache#coordination-store) by default. Dispatchers and workers must share the same lock store.
 
-The lock is acquired where the job is dispatched and released by the worker that processes it, so the cache store must be shared by both processes. Otherwise, duplicates may be queued and the original lock may remain held after processing. The `array` store is local to one coroutine, `worker-array` to one process, and `swoole` to workers of the same server. For separate queue workers or multiple servers, use a store shared by all of them, such as Redis or a database.
+A local store can admit duplicates and leave a lock held after the worker finishes. Use Redis or a shared database across servers.
 
 > [!WARNING]
 > Unique job constraints do not apply to jobs within batches.
@@ -536,9 +536,6 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUnique
 ```
 In the example above, the `UpdateSearchIndex` job is unique by a product ID. So, any new dispatches of the job with the same product ID will be ignored until the existing job has completed processing. In addition, if the existing job is not processed within one hour, the unique lock will be released and another job with the same unique key can be dispatched to the queue.
 
-> [!WARNING]
-> If your application dispatches jobs from multiple web servers or containers, you should ensure that all of your servers are communicating with the same central cache server so that Hypervel can accurately determine if a job is unique.
-
 <a name="keeping-jobs-unique-until-processing-begins"></a>
 #### Keeping Jobs Unique Until Processing Begins
 
@@ -559,7 +556,7 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUniqueUntilProcessing
 <a name="unique-job-locks"></a>
 #### Unique Job Locks
 
-Behind the scenes, when a `ShouldBeUnique` job is dispatched, Hypervel attempts to acquire a [lock](/docs/{{version}}/cache#atomic-locks) with the `uniqueId` key. If the lock is already held, the job is not dispatched. This lock is released when the job completes processing or fails all of its retry attempts. By default, Hypervel will use the default cache driver to obtain this lock. However, if you wish to use another driver for acquiring the lock, you may define a `uniqueVia` method that returns the cache driver that should be used:
+Dispatching a `ShouldBeUnique` job acquires a [lock](/docs/{{version}}/cache#atomic-locks) on the [coordination store](/docs/{{version}}/cache#coordination-store). A held lock prevents dispatch. The worker releases the lock when the job finishes or exhausts its retries. To override the store, return a shared cache repository from `uniqueVia()`.
 
 ```php
 use Hypervel\Contracts\Cache\Repository;
@@ -653,7 +650,7 @@ class UpdateSearchIndex implements ShouldQueue
 
 You may also set the maximum wait dynamically with a public `$debounceMaxWait` property on the job. When set to a non-null value, `$debounceMaxWait` takes precedence over the `maxWait` argument of the `DebounceFor` attribute.
 
-You may customize the cache store used for debounce tracking by defining a `debounceVia` method on your job:
+Debounce tracking uses the [coordination store](/docs/{{version}}/cache#coordination-store). To override it, return a shared repository from `debounceVia()`. With a stack or memoized repository, the worker checks the authoritative layer for the current owner.
 
 ```php
 use Hypervel\Contracts\Cache\Repository;
@@ -669,9 +666,6 @@ If a debounced job is superseded by a newer dispatch, Hypervel will dispatch the
 
 > [!WARNING]
 > Debounced jobs and unique jobs are mutually exclusive. A job using the `DebounceFor` attribute should not implement `ShouldBeUnique`.
-
-> [!WARNING]
-> If your application dispatches debounced jobs from multiple web servers or containers, you should ensure that all of your servers are communicating with the same central cache server.
 
 > [!WARNING]
 > Debouncing is a best-effort way to coalesce work, not a guarantee that only one matching job will run. Concurrent dispatch and cleanup, including cleanup after a failed or rolled-back dispatch, may allow more than one matching job to run. Dispatch during middleware and failed-dispatch cleanup may also extend an active `maxWait` window. Debounced jobs should be idempotent.
@@ -891,7 +885,7 @@ public function middleware(): array
 ```
 
 - Pass a string, integer or enum key. Backed enums use their value and unit enums use their case name. Use `''` for one lock across all jobs of the same type.
-- Choose a [lock-capable cache store](/docs/{{version}}/cache#atomic-locks) shared by all participating workers. The default cache store applies unless you call `store()`. Separate worker processes cannot coordinate through `array`, `worker-array` or separate Swoole tables.
+- Choose a [lock-capable cache store](/docs/{{version}}/cache#atomic-locks) shared by all participating workers. The [coordination store](/docs/{{version}}/cache#coordination-store) applies unless you call `store()`. Separate worker processes cannot coordinate through `array`, `worker-array` or separate Swoole tables.
 - On contention the job returns to the queue immediately by default. `releaseAfter()` takes a delay in seconds or a retry date. Each release consumes an attempt, so configure [enough attempts](#max-attempts). Use `dontRelease()` to discard the overlapping job.
 
 <a name="sharing-lock-keys"></a>
@@ -1903,7 +1897,7 @@ class ProcessPodcast implements ShouldQueue
 
 In this example, the job is released for ten seconds if the application is unable to obtain a Redis lock and will continue to be retried up to 25 times. However, the job will fail if three unhandled exceptions are thrown by the job.
 
-`MaxExceptions` tracks failures on your default cache store. Use a shared store with [atomic counters](/docs/{{version}}/cache#incrementing-decrementing-values). The worker clears the counter when it confirms a terminal failure under a retry or timeout policy.
+`MaxExceptions` tracks failures on the [coordination store](/docs/{{version}}/cache#coordination-store). Use a shared store with [atomic counters](/docs/{{version}}/cache#incrementing-decrementing-values). The worker clears the counter when it confirms a terminal failure under a retry or timeout policy.
 
 If the counter update fails, the worker reports the error and checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
 
@@ -1926,7 +1920,7 @@ class ProcessPodcast implements ShouldQueue
 }
 ```
 
-With crash counting enabled, the worker writes a cache marker for each attempt. On a retry, it checks for the previous attempt's marker. If present, it removes that marker and counts one exception. Workers use your default cache store, which must be shared by your workers and keep its data when they restart. Markers expire after 24 hours. An expired or removed marker cannot identify an interrupted attempt.
+With crash counting enabled, the worker writes a cache marker for each attempt. On a retry, it checks for the previous attempt's marker. If present, it removes that marker and counts one exception. The coordination store must retain markers across worker restarts. Markers expire after 24 hours. An expired or removed marker cannot identify an interrupted attempt.
 
 You may also use this attribute on queued listeners, mailables, and notifications, or set their public `$countCrashesAsExceptions` property to `true`. A maximum exception count must be configured for crash counting to take effect.
 
@@ -3009,7 +3003,7 @@ php artisan queue:restart
 This command will instruct all queue workers to gracefully exit after they finish processing their current job so that no existing jobs are lost. Since the queue workers will exit when the `queue:restart` command is executed, you should be running a process manager such as [Supervisor](#supervisor-configuration) to automatically restart the queue workers.
 
 > [!NOTE]
-> The queue uses the [cache](/docs/{{version}}/cache) to store restart signals, so you should verify that a cache driver is properly configured for your application before using this feature.
+> Send restart signals through the same [coordination store](/docs/{{version}}/cache#coordination-store) the workers read. Choosing a queue connection does not select this store.
 
 <a name="reacting-to-worker-signals"></a>
 ### Reacting to Worker Signals
@@ -3183,7 +3177,7 @@ A worker process may also be paused as a whole by sending it the `SIGUSR2` signa
 <a name="worker-restart-and-pause-signals"></a>
 #### Worker Restart and Pause Signals
 
-By default, queue workers poll the cache driver for restart and pause signals on each job iteration. While this polling is essential for responding to `queue:restart` and `queue:pause` commands, it does introduce a small performance overhead.
+Workers validate the [coordination store](/docs/{{version}}/cache#coordination-store) before taking a job. By default they poll it for pause and restart signals on each iteration. On one host, processes can share a file cache or SQLite file. Across hosts, use a shared database or Redis.
 
 If you need to optimize performance and don't require these interruption features, you may disable this polling globally by calling the `withoutInterruptionPolling` method on the `Queue` facade. This should typically be done in the `boot` method of your `AppServiceProvider`:
 
@@ -3623,6 +3617,8 @@ To clear multiple queues, provide a comma-separated list of queue names:
 php artisan queue:clear redis --queue=high,low,emails
 ```
 
+Only omitting the connection or the `--queue` option selects the default. A blank connection, a blank `--queue` value or an empty entry in the list fails the command before any queue is cleared.
+
 To prevent `queue:clear` from running in production, call the command's `prohibit` method from your `AppServiceProvider`'s `boot` method. Prohibited commands cannot be run using `--force`:
 
 ```php
@@ -3682,7 +3678,7 @@ The total includes pending, delayed, and reserved jobs. Beanstalkd's buried jobs
 <a name="monitoring-your-queues"></a>
 ## Monitoring Your Queues
 
-If your queue receives a sudden influx of jobs, it could become overwhelmed, leading to a long wait time for jobs to complete. If you wish, Hypervel can alert you when your queue job count exceeds a specified threshold.
+If your queue receives a sudden influx of jobs, it could become overwhelmed, leading to a long wait time for jobs to complete. If you wish, Hypervel can alert you when your queue job count reaches a specified threshold.
 
 To get started, you should schedule the `queue:monitor` command to [run every minute](/docs/{{version}}/scheduling). The command accepts the names of the queues you wish to monitor as well as your desired job count threshold:
 
@@ -3690,13 +3686,15 @@ To get started, you should schedule the `queue:monitor` command to [run every mi
 php artisan queue:monitor redis:default,redis:deployments --max=100
 ```
 
+Write each queue as `queue`, which uses the default connection, or `connection:queue`. Names are used exactly as written, so do not put a space after a comma. The `--max` option must be a whole number of zero or more. A blank connection or queue name, or any other `--max` value, fails the command before a queue is read. `queue:pause` and `queue:resume` read their queue the same way.
+
 To return the queue sizes as JSON, pass the `--json` option:
 
 ```shell
 php artisan queue:monitor redis:default,redis:deployments --max=100 --json
 ```
 
-Scheduling this command alone is not enough to trigger a notification alerting you of the queue's overwhelmed status. When the command encounters a queue that has a job count exceeding your threshold, a `Hypervel\Queue\Events\QueueBusy` event will be dispatched. You may listen for this event within your application's `AppServiceProvider` in order to send a notification to you or your development team:
+Scheduling this command alone is not enough to trigger a notification alerting you of the queue's overwhelmed status. When the command encounters a queue whose job count is at or above your threshold, a `Hypervel\Queue\Events\QueueBusy` event will be dispatched. You may listen for this event within your application's `AppServiceProvider` in order to send a notification to you or your development team:
 
 ```php
 use App\Notifications\QueueHasLongWaitTime;

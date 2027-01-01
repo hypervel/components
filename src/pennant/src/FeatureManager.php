@@ -130,7 +130,7 @@ class FeatureManager
      */
     public function driver(?string $name = null): Decorator
     {
-        $name = $name ?: $this->getDefaultDriver();
+        $name ??= $this->getDefaultDriver();
 
         return $this->stores[$name] = $this->get($name);
     }

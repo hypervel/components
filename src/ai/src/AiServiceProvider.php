@@ -41,8 +41,9 @@ class AiServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if ((Configured::array('ai.caching.embeddings')['cache'] ?? false) === true) {
-            $usage->cacheStore(Configured::string('ai.caching.embeddings.store'));
+        $configured = $this->app->make(Configured::class);
+        if (($configured->array('ai.caching.embeddings')['cache'] ?? false) === true) {
+            $usage->cacheStore($configured->string('ai.caching.embeddings.store'));
         }
     }
 

@@ -25,11 +25,11 @@ namespace ConsoleConsumer;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\CommandMutex;
-use Hypervel\Console\Scheduling\CacheEventMutex;
+use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\SchedulingMutex;
 
-function locks(CommandMutex $commands, Command $command, ?CacheEventMutex $events, Event $event, SchedulingMutex $schedule): void
+function locks(CommandMutex $commands, Command $command, ?EventMutex $events, Event $event, SchedulingMutex $schedule): void
 {
     $commands->create($command);
     $commands->forget($command);
@@ -103,4 +103,52 @@ function resetStore(CacheManager $cache): void
     Cache::setDefaultDriver('array');
     $cache->getDefaultDriver();
     Cache::getDefaultDriver();
+    $cache->setStore('redis');
+}
+
+namespace CoordinationConsumer;
+
+use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Doctor\Results\DiagnosticOutcome;
+use Hypervel\Queue\Worker;
+use Hypervel\Support\Facades\Schedule;
+
+function coordinate(Worker $worker, Event $event, EventMutex $mutex, DiagnosticOutcome $outcome): void
+{
+    $worker->setCache('redis');
+    Schedule::useCache('redis');
+    $event->preventOverlapsUsing($mutex);
+    $mutex->useStore('redis');
+    $outcome->fixRequiresOption();
+    $outcome->result->fixOptions([]);
+}
+
+namespace PipelineConsumer;
+
+use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
+use Hypervel\Pipeline\Pipeline;
+use Hypervel\Support\Facades\Pipeline as PipelineFacade;
+
+function transact(PipelineContract $contract, Pipeline $pipeline): void
+{
+    $contract->withinTransaction();
+    $pipeline->withinTransaction('reports');
+    PipelineFacade::withinTransaction();
+}
+
+namespace DiagnosticSourceConsumer;
+
+use Hypervel\Doctor\Diagnostic;
+use Hypervel\Doctor\DiagnosticSource;
+use Hypervel\Doctor\Results\DiagnosticFixOutcome;
+use Hypervel\Doctor\Results\DiagnosticOutcome;
+
+function describe(Diagnostic $diagnostic, DiagnosticOutcome $outcome, DiagnosticFixOutcome $fixOutcome): void
+{
+    $outcome->source();
+    $fixOutcome->source();
+    DiagnosticSource::for($diagnostic);
+    $diagnostic->package();
+    $outcome->diagnostic->source();
 }

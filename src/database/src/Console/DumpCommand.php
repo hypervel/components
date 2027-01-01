@@ -6,6 +6,7 @@ namespace Hypervel\Database\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
@@ -14,9 +15,10 @@ use Hypervel\Database\Events\SchemaDumped;
 use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Schema\SchemaState;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Support\Facades\Config;
 
 use function dirname;
+use function realpath;
+use function str_starts_with;
 
 class DumpCommand extends Command
 {
@@ -39,21 +41,40 @@ class DumpCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(ConnectionResolverInterface $connections, Dispatcher $dispatcher, MigrationTarget $target): int
-    {
+    public function handle(
+        ConnectionResolverInterface $connections,
+        Dispatcher $dispatcher,
+        Repository $config,
+        Filesystem $files,
+        MigrationTarget $target,
+    ): int {
+        $path = $this->optionString('path');
+
         if ($this->isProhibited()) {
             return self::FAILURE;
         }
 
         // Dump the connection that migrations run on, which `migrate` loads the dump into.
         $connection = $connections->connection(
-            $target->resolve(DatabaseOption::read($this->input))
+            $target->resolve($this->optionString('database'))
         );
 
-        $this->schemaState($connection)->dump(
-            $connection,
-            $path = $this->path($connection)
-        );
+        $path ??= $this->hypervel->databasePath('schema/' . $connection->getName() . '-schema.sql');
+        $migrations = $this->hypervel->databasePath('migrations');
+
+        $files->ensureDirectoryExists(dirname($path));
+
+        if ($this->option('prune') && ($pruned = realpath($migrations)) !== false) {
+            // Pruning removes the whole directory, so a dump written inside it, directly or through a link,
+            // would be deleted with the migrations.
+            $destination = ($existing = realpath($path)) === false ? realpath(dirname($path)) : dirname($existing);
+
+            if (str_starts_with($destination . DIRECTORY_SEPARATOR, $pruned . DIRECTORY_SEPARATOR)) {
+                $this->fail("The dump path [{$path}] is inside [{$migrations}], which --prune removes. Choose a path outside it.");
+            }
+        }
+
+        $this->schemaState($connection, $config->string('database.migrations.table'))->dump($connection, $path);
 
         if ($dispatcher->hasListeners(SchemaDumped::class)) {
             $dispatcher->dispatch(new SchemaDumped($connection, $path));
@@ -62,15 +83,17 @@ class DumpCommand extends Command
         $info = 'Database schema dumped';
 
         if ($this->option('prune')) {
-            (new Filesystem)->deleteDirectory(
-                $path = database_path('migrations'),
-                preserve: false
-            );
+            $files->deleteDirectory($migrations);
+
+            // A missing directory has nothing to prune, so only one that is still there is a failure.
+            if ($files->isDirectory($migrations)) {
+                $this->fail("The schema was dumped, but the migrations in [{$migrations}] could not be removed.");
+            }
 
             $info .= ' and pruned';
 
             if ($dispatcher->hasListeners(MigrationsPruned::class)) {
-                $dispatcher->dispatch(new MigrationsPruned($connection, $path));
+                $dispatcher->dispatch(new MigrationsPruned($connection, $migrations));
             }
         }
 
@@ -82,28 +105,12 @@ class DumpCommand extends Command
     /**
      * Create a schema state instance for the given connection.
      */
-    protected function schemaState(Connection $connection): SchemaState
+    protected function schemaState(Connection $connection, string $migrationTable): SchemaState
     {
-        $migrationTable = Config::string('database.migrations.table');
-
-        if ($this->option('without-migration-data')) {
-            $migrationTable = null;
-        }
-
         return $connection->getSchemaState()
-            ->withMigrationTable($migrationTable)
+            ->withMigrationTable($this->option('without-migration-data') ? null : $migrationTable)
             ->handleOutputUsing(function ($type, $buffer) {
                 $this->output->write($buffer);
             });
-    }
-
-    /**
-     * Get the path that the dump should be written to.
-     */
-    protected function path(Connection $connection): string
-    {
-        return tap($this->option('path') ?: database_path('schema/' . $connection->getName() . '-schema.sql'), function ($path) {
-            (new Filesystem)->ensureDirectoryExists(dirname($path));
-        });
     }
 }

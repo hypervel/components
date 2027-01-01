@@ -67,12 +67,12 @@ class QueryBuilderPaginationTest extends TestCase
     public function testIsolatedCursorOrdersKeepDriverClausesAndBindingsInside(): void
     {
         $builder = $this->builder()->from('events')->select('id')
-            ->orderByRaw('tenant_id + ?', [9])->orderByWithFill('id', from: 0, to: 10, step: 2)
+            ->orderByWithFill('id', from: 0, to: 10, step: 2)
             ->limitBy(1, 'id')
             ->beforeQuery(static fn (Builder $query) => $query->orderByRaw('priority + ?', [11]));
         $builder->connection->expects('selectResult')->with(
-            'select * from (select `id` from `events` order by tenant_id + ?, `id` asc with fill from ? to ? step ?, priority + ? limit 1 by `id`) as `cursor_table` where (`id` > ?) order by `id` asc limit 3',
-            [9, 0, 10, 2, 11, 2],
+            'select * from (select `id` from `events` order by `id` asc with fill from ? to ? step ?, priority + ? limit 1 by `id`) as `cursor_table` where (`id` > ?) order by `id` asc limit 3',
+            [0, 10, 2, 11, 2],
             true,
             QueryOptions::make(),
         )->returns(new Result(new Collection([(object) ['id' => 3]]), [], 'page'));

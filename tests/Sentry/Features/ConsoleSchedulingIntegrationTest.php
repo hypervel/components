@@ -11,6 +11,7 @@ use Hypervel\Console\Events\ScheduledTaskCanceled;
 use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Queue\ShouldQueue;
@@ -19,7 +20,7 @@ use Hypervel\Sentry\Features\ConsoleSchedulingIntegration;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Sentry\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -324,8 +325,9 @@ class ConsoleSchedulingIntegrationTest extends TestCase
 
     public function testOverlapSkippedTaskDoesNotInheritPreviousFailureStatus(): void
     {
-        $task = (new Event(new FakeEventMutex, 'reports:daily'))->withoutOverlapping();
+        $task = (new Event(new EventMutex(CoordinationCache::make()), 'reports:daily'))->withoutOverlapping();
         $task->finish($this->app, 1);
+        $this->assertNotNull($task->mutex->acquire($task));
 
         $this->dispatchHypervelEvent(new ScheduledTaskStarting($task));
         $task->run($this->app);

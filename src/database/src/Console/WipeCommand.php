@@ -33,11 +33,14 @@ class WipeCommand extends Command
      */
     public function handle(MigrationTarget $target): int
     {
-        if ($this->isProhibited() || ! $this->confirmToProceed()) {
+        if ($this->isProhibited()) {
             return self::FAILURE;
         }
 
-        $database = $target->resolve(DatabaseOption::read($this->input));
+        $database = $target->resolve($this->optionString('database'));
+        if (! $this->confirmToProceed()) {
+            return self::FAILURE;
+        }
 
         if ($this->option('drop-views')) {
             $this->dropAllViews($database);

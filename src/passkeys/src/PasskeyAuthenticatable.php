@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Passkeys;
 
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
@@ -27,8 +28,30 @@ trait PasskeyAuthenticatable
                 return;
             }
 
-            /** @var Model&PasskeyUser $model */
-            $model->passkeys()->delete();
+            $owner = $model->getConnection();
+            $passkeyModel = Passkeys::passkeyModel();
+            $passkey = new $passkeyModel;
+            $connection = $passkey->getConnectionName();
+            if ($connection === null || $connection === '') {
+                $connection = $passkeyModel::getConnectionResolver()?->getDefaultConnection();
+            }
+            ConnectionName::requireWritable($connection);
+
+            // Resolve the credential store and owner before a surrounding connection scope can end.
+            $type = $model->getMorphClass();
+            $id = $model->getKey();
+            $delete = static fn () => $passkeyModel::on($connection)
+                ->where('user_type', $type)
+                ->where('user_id', $id)
+                ->delete();
+
+            if ($passkey->hasApplicableTransaction() && $passkey->getConnection() === $owner) {
+                $delete();
+
+                return;
+            }
+
+            $owner->afterCommitOrNow($delete);
         });
     }
 

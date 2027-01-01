@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database;
 
+use Hypervel\Database\Console\ShowModelCommand;
 use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
@@ -22,6 +23,7 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Http\Fixtures\ModelInspectorTestModelResource;
 use LogicException;
+use Symfony\Component\Console\Tester\CommandTester;
 
 use function json_decode;
 
@@ -113,6 +115,19 @@ class ModelInspectorTest extends DatabaseTestCase
         $this->assertJson($output);
         $modelInfo = json_decode($output, true);
         $this->assertModelInfo($modelInfo);
+    }
+
+    public function testCommandReportsAnUnknownModelOnTheErrorStream(): void
+    {
+        $command = $this->app->make(ShowModelCommand::class);
+        $command->setHypervel($this->app);
+        $tester = new CommandTester($command);
+
+        $exitCode = $tester->execute(['model' => 'App\Models\Missing', '--json' => true], ['capture_stderr_separately' => true]);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame('', $tester->getDisplay());
+        $this->assertStringContainsString('App\Models\Missing', $tester->getErrorOutput());
     }
 
     #[RequiresDatabase(['pgsql', 'sqlite'])]

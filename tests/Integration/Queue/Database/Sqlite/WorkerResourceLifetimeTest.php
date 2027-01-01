@@ -240,8 +240,9 @@ class WorkerResourceLifetimeTest extends TestCase
         $connection->expects('getConnectionName')->times(2)->returns('default');
         $connection->expects('pop')->with('queue')->returns(null);
         $manager = Double::for(QueueManager::class)->strict();
+        $manager->allows('getPausedQueues')->returns([]);
         $manager->expects('connection')->with('default')->returns($connection);
-        $worker = new class($manager, $events, $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false) extends Worker {
+        $worker = new class($manager, $events, $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false, $this->app->make('cache')) extends Worker {
             protected function supportsAsyncSignals(): bool
             {
                 return false;
@@ -287,8 +288,9 @@ class WorkerResourceLifetimeTest extends TestCase
         $connection->expects('getConnectionName')->times(3)->returns('default');
         $connection->expects('pop')->with('queue')->returns($job);
         $manager = Double::for(QueueManager::class)->strict();
+        $manager->allows('getPausedQueues')->returns([]);
         $manager->expects('connection')->with('default')->returns($connection);
-        $worker = new class($manager, $events, $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false) extends Worker {
+        $worker = new class($manager, $events, $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false, $this->app->make('cache')) extends Worker {
             protected function supportsAsyncSignals(): bool
             {
                 return false;
@@ -335,8 +337,9 @@ class WorkerResourceLifetimeTest extends TestCase
         $connection->expects('getConnectionName')->times(6)->returns('default');
         $connection->expects('pop')->times(2)->with('queue')->returns(...$jobs);
         $manager = Double::for(QueueManager::class)->strict();
+        $manager->allows('getPausedQueues')->returns([]);
         $manager->expects('connection')->times(2)->with('default')->returns($connection);
-        $worker = new class($manager, $this->app->make(EventDispatcher::class), $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false) extends Worker {
+        $worker = new class($manager, $this->app->make(EventDispatcher::class), $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false, $this->app->make('cache')) extends Worker {
             protected function supportsAsyncSignals(): bool
             {
                 return false;
@@ -359,7 +362,7 @@ class WorkerResourceLifetimeTest extends TestCase
         $events->listen(WorkerPausing::class, static function (): void {
             DB::selectOne('SELECT 1');
         });
-        $worker = new class(Double::for(QueueManager::class)->strict(), $events, $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false, $timer) extends Worker {
+        $worker = new class(Double::for(QueueManager::class)->strict(), $events, $this->app->make(ExceptionHandlerContract::class), static fn (): bool => false, $this->app->make('cache'), $timer) extends Worker {
             public Channel $completed;
 
             /**

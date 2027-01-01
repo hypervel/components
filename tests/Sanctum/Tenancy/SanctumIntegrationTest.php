@@ -45,6 +45,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_any;
 use function is_callable;
@@ -163,16 +164,22 @@ class SanctumIntegrationTest extends TestCase
         $this->assertSame(2, $this->applicationCallbackCalls);
     }
 
-    public function testRejectsATenantScopedCredentialCache(): void
+    #[TestWith(['tenant-credentials'])]
+    #[TestWith(['credentials.stack'])]
+    public function testRejectsATenantScopedCredentialCache(string $store): void
     {
         config([
             'sanctum.cache.enabled' => true,
-            'sanctum.cache.store' => 'tenant-credentials',
-            'cache.stores.tenant-credentials' => ['driver' => 'tenant', 'store' => 'array'],
+            'sanctum.cache.store' => $store,
+            'cache.stores' => [
+                ...config()->array('cache.stores'),
+                'tenant-credentials' => ['driver' => 'tenant', 'store' => 'array'],
+                'credentials.stack' => ['driver' => 'stack', 'stores' => ['tenant-credentials']],
+            ],
         ]);
 
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('sanctum.cache.store [tenant-credentials] cannot use the [tenant] driver');
+        $this->expectExceptionMessage("sanctum.cache.store [{$store}] cannot use the [tenant] driver");
 
         $this->app->make(TenancyIntegration::class)->initialize();
     }

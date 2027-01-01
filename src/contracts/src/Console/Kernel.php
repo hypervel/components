@@ -82,6 +82,14 @@ interface Kernel
     public function call(string $command, array $parameters = [], ?OutputInterface $outputBuffer = null): int;
 
     /**
+     * Run an Artisan console command from an already-tokenized input.
+     *
+     * @throws CommandNotFoundException
+     * @throws Throwable when application bootstrap or command execution fails
+     */
+    public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int;
+
+    /**
      * Queue the given console command.
      *
      * @param array<array-key, mixed> $parameters

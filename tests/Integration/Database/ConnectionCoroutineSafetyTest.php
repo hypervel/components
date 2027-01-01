@@ -213,7 +213,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
         $manager = $this->app->make(DatabaseManager::class);
         $originalDefault = $manager->getDefaultConnection();
 
-        $testConnection = 'sqlite';
+        $testConnection = 'session_context_pool';
 
         $manager->usingConnection($testConnection, function () use ($manager, $testConnection) {
             $this->assertSame($testConnection, $manager->getDefaultConnection());
@@ -227,7 +227,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
         /** @var DatabaseManager $manager */
         $manager = $this->app->make(DatabaseManager::class);
         $originalDefault = $manager->getDefaultConnection();
-        $testConnection = 'sqlite';
+        $testConnection = 'session_context_pool';
         $expectedException = new RuntimeException('Test exception');
         $connectionInsideCallback = null;
         $caughtException = null;
@@ -256,7 +256,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
         /** @var DatabaseManager $manager */
         $manager = $this->app->make(DatabaseManager::class);
         $originalDefault = $manager->getDefaultConnection();
-        $testConnection = 'sqlite';
+        $testConnection = 'session_context_pool';
 
         $results = [];
         $channel = new Channel(2);
@@ -298,7 +298,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
         $connectionBefore = DB::connection();
         $this->assertSame($originalDefault, $connectionBefore->getName());
 
-        $testConnection = 'sqlite';
+        $testConnection = 'session_context_pool';
 
         $manager->usingConnection($testConnection, function () use ($testConnection) {
             $connection = DB::connection();
@@ -319,7 +319,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
         $manager = $this->app->make(DatabaseManager::class);
         $originalDefault = $manager->getDefaultConnection();
 
-        $testConnection = 'sqlite';
+        $testConnection = 'session_context_pool';
 
         $manager->usingConnection($testConnection, function () use ($testConnection) {
             $schemaBuilder = Schema::connection();
@@ -342,7 +342,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
         $resolver = $this->app->make('db.resolver');
 
         $originalDefault = $manager->getDefaultConnection();
-        $testConnection = 'sqlite';
+        $testConnection = 'session_context_pool';
 
         $this->assertSame($originalDefault, $resolver->getDefaultConnection());
 

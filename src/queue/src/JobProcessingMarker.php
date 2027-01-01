@@ -13,7 +13,7 @@ use function is_string;
 use function spl_object_id;
 
 /**
- * Coordinate cleanup for one attempt across its job coroutine and timeout monitor.
+ * Share one attempt marker between the job coroutine and timeout monitor.
  */
 class JobProcessingMarker
 {

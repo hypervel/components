@@ -71,12 +71,14 @@ final class Expression
      *
      * @param array<string, mixed> $tree
      * @param bool $associative Whether JSON objects are PHP arrays rather than stdClass objects
+     * @param int $workUnits The budget a search spends when it is given none
      */
     private function __construct(
         public readonly string $source,
         private readonly array $tree,
         public readonly bool $associative,
         public readonly ExpressionFunctions $functions,
+        private readonly int $workUnits,
     ) {
     }
 
@@ -84,6 +86,7 @@ final class Expression
      * Compile a JMESPath expression within the given limits.
      *
      * @param bool $associative Whether JSON objects are PHP arrays rather than stdClass objects
+     * @param int $workUnits The budget a search spends when it is given none
      *
      * @throws InvalidExpressionException
      */
@@ -92,6 +95,7 @@ final class Expression
         ExpressionLimits $limits = new ExpressionLimits,
         bool $associative = false,
         ExpressionFunctions $functions = new ExpressionFunctions,
+        int $workUnits = self::DEFAULT_WORK_UNITS,
     ): self {
         if (strlen($source) > $limits->bytes) {
             throw new InvalidExpressionException([sprintf(
@@ -129,7 +133,7 @@ final class Expression
             throw new InvalidExpressionException($messages);
         }
 
-        return new self($source, $ast, $associative, $functions);
+        return new self($source, $ast, $associative, $functions, $workUnits);
     }
 
     /**
@@ -139,14 +143,16 @@ final class Expression
      *
      * @param array<string, mixed> $ast
      * @param bool $associative Whether JSON objects are PHP arrays rather than stdClass objects
+     * @param int $workUnits The budget a search spends when it is given none
      */
     public static function fromAst(
         string $source,
         array $ast,
         bool $associative = false,
         ExpressionFunctions $functions = new ExpressionFunctions,
+        int $workUnits = self::DEFAULT_WORK_UNITS,
     ): self {
-        return new self($source, $associative ? $ast : self::detachObjects($ast), $associative, $functions);
+        return new self($source, $associative ? $ast : self::detachObjects($ast), $associative, $functions, $workUnits);
     }
 
     /**
@@ -208,14 +214,16 @@ final class Expression
     /**
      * Evaluate the expression against JSON data within a budget of work units.
      *
+     * @param null|int $workUnits The budget for this search, or null for the expression's own budget
+     *
      * @throws EvaluationException
      */
-    public function search(mixed $data, int $workUnits = self::DEFAULT_WORK_UNITS): mixed
+    public function search(mixed $data, ?int $workUnits = null): mixed
     {
         // Building never yields, so coroutines sharing this expression cannot
         // see a partly built program.
         $this->program ??= (new Compiler($this->associative, $this->functions))->compile($this->tree);
-        $evaluation = new Evaluation($workUnits, $this->associative);
+        $evaluation = new Evaluation($workUnits ?? $this->workUnits, $this->associative);
 
         return $evaluation->result(($this->program)($data, $evaluation));
     }

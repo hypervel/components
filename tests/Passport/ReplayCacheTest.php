@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passport;
 
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\RedisStore;
@@ -12,7 +13,6 @@ use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\WorkerArrayStore;
-use Hypervel\Contracts\Cache\Factory;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
@@ -42,7 +42,7 @@ class ReplayCacheTest extends TestCase
     {
         $app->make('config')->set([
             'passport' => require __DIR__ . '/../../src/passport/config/passport.php',
-            'cache.default' => 'replay',
+            'cache.coordination_store' => 'replay',
             'cache.stores.replay' => [
                 'driver' => 'database',
                 'connection' => 'replay',
@@ -85,6 +85,9 @@ class ReplayCacheTest extends TestCase
     {
         $now = $this->freezeSecond();
         config(['passport.replay.store' => $store]);
+        if ($store !== null) {
+            config(['cache.coordination_store' => 'worker-array']);
+        }
         $replays = $this->app->make(ReplayCache::class);
         $expiresAt = $now->getTimestamp() + 300;
 
@@ -154,8 +157,8 @@ class ReplayCacheTest extends TestCase
     #[DataProvider('unsupportedStores')]
     public function testLocalAndSwitchingStoresCannotBeUsedForReplayProtection(string $store): void
     {
-        $factory = Double::for(Factory::class)->strict();
-        $factory->allows('store')->with(null)->returns(new Repository(Double::for($store)->strict()));
+        $factory = Double::for(CacheManager::class)->strict();
+        $factory->allows('coordinationStore')->returns(new Repository(Double::for($store)->strict()));
         $replays = new ReplayCache($factory, $this->app->make(ConfigRepository::class));
 
         $this->expectException(LogicException::class);
@@ -183,8 +186,8 @@ class ReplayCacheTest extends TestCase
         $failure = new RuntimeException('Replay store unavailable');
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('add')->throws($failure);
-        $factory = Double::for(Factory::class)->strict();
-        $factory->allows('store')->with(null)->returns(new Repository($store));
+        $factory = Double::for(CacheManager::class)->strict();
+        $factory->allows('coordinationStore')->returns(new Repository($store));
 
         $this->expectExceptionObject($failure);
         (new ReplayCache($factory, $this->app->make(ConfigRepository::class)))->consume('assertion', time() + 300);

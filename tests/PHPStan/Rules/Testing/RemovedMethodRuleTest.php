@@ -75,6 +75,19 @@ class RemovedMethodRuleTest extends RuleTestCase
         ]);
     }
 
+    public function testNamesTheReplacementForRemovedStaticAccess(): void
+    {
+        // RemovedClassRule reports the classes imported by name, once at their imports.
+        $this->analyse([__DIR__ . '/data/removed-static-access.php'], [
+            ['current() was removed. Inject Hypervel\Doctor\EnvironmentMode.', 19],
+            ['fromHypervelEnvironment() was removed. Use EnvironmentMode::forEnvironment() with the doctor.environments settings.', 20],
+            ['redisConnections() was removed. Inject Hypervel\Doctor\Support\RedisConnections and call names().', 26],
+            ['Hypervel\Doctor\Facades\Doctor was removed. Inject Hypervel\Doctor\Doctor.', 34],
+            ['Hypervel\JmesPath\Factory was removed. Inject Hypervel\JmesPath\JmesPath.', 35],
+            ['Hypervel\Doctor\Facades\Doctor was removed. Inject Hypervel\Doctor\Doctor.', 36],
+        ]);
+    }
+
     public function testCacheReplacementsDoNotAffectStoreMethods(): void
     {
         $this->analyse([__DIR__ . '/data/cache-calls.php'], [

@@ -8,17 +8,16 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Events\Dispatcher;
-use Hypervel\Queue\Console\Concerns\ParsesQueue;
 use Hypervel\Queue\Events\QueuePaused;
 use Hypervel\Queue\Events\QueueResumed;
 use Hypervel\Queue\Events\QueuesPaused;
 use Hypervel\Queue\Events\QueuesResumed;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -68,8 +67,7 @@ class QueuePauseResumeTest extends TestCase
                 ],
             ],
         ]));
-        $cacheManager = Double::for(CacheFactory::class)->strict();
-        $cacheManager->allows('store')->returns($cache);
+        $cacheManager = CoordinationCache::using($cache);
         $container->instance('cache', $cacheManager);
         $container->instance('events', $this->events);
         $container->instance(DispatcherContract::class, $this->events);
@@ -362,43 +360,6 @@ class QueuePauseResumeTest extends TestCase
         $this->manager->resumeAll();
 
         $this->assertInstanceOf(QueuesResumed::class, $dispatchedEvent);
-    }
-
-    public function testParsingQueueString(): void
-    {
-        $parser = new class {
-            use ParsesQueue;
-
-            private Container $hypervel;
-
-            /**
-             * Create the queue parser.
-             */
-            public function __construct()
-            {
-                $this->hypervel = new Container;
-                $this->hypervel->instance('config', new ConfigRepository([
-                    'queue' => [
-                        'default' => 'redis',
-                    ],
-                ]));
-            }
-
-            /**
-             * Parse a queue connection and name.
-             */
-            public function parse(string $queue): array
-            {
-                return $this->parseQueue($queue);
-            }
-        };
-
-        $this->assertSame(['redis', 'default'], $parser->parse(''));
-        $this->assertSame(['redis', '0'], $parser->parse('0'));
-        $this->assertSame(['redis', 'emails'], $parser->parse('emails'));
-        $this->assertSame(['redis', 'emails'], $parser->parse(':emails'));
-        $this->assertSame(['database', 'notifications'], $parser->parse('database:notifications'));
-        $this->assertSame(['redis', 'foo:bar'], $parser->parse('redis:foo:bar'));
     }
 
     #[DataProvider('enumQueueProvider')]

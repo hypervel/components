@@ -27,6 +27,7 @@ use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\LuaScripts;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Horizon\UnitTestCase;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use JMac\Testing\Double;
@@ -110,7 +111,7 @@ class RedisQueueTest extends UnitTestCase
         });
         $cache = new Repository(new WorkerArrayStore);
         $job = new stdClass;
-        $this->assertTrue((new UniqueLock($cache))->acquireForDispatch($job));
+        $this->assertTrue((new UniqueLock(CoordinationCache::using($cache)))->acquireForDispatch($job));
         $jobs = $method === 'bulk' ? [$job, new stdClass] : [$job];
 
         try {

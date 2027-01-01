@@ -18,7 +18,7 @@ use function substr;
 
 class ControllerPathResolver
 {
-    private ?string $base = null;
+    private readonly string $base;
 
     private ?string $realBase = null;
 
@@ -26,11 +26,19 @@ class ControllerPathResolver
     private ?array $packagePaths = null;
 
     /**
+     * @param string $basePath the base path of the application whose controllers are resolved
+     */
+    public function __construct(string $basePath)
+    {
+        $this->base = rtrim($basePath, '/');
+    }
+
+    /**
      * Resolve a file path to an application-relative path when inside the app or a linked Composer package.
      */
     public function resolve(string $path): string
     {
-        $base = $this->base ??= rtrim(base_path(), '/');
+        $base = $this->base;
 
         if (str_starts_with($path, $base . '/')) {
             return substr($path, strlen($base) + 1);
