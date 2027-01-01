@@ -219,6 +219,17 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('database/seeders/Foo/BarSeeder.php');
     }
 
+    public function testANameWithAPhpExtensionNamesItsCompanionsWithoutTheExtension(): void
+    {
+        $this->artisan('make:model', ['name' => 'Foo.php', '--factory' => true])
+            ->assertExitCode(0);
+
+        $this->assertFileContains([
+            '/** @use HasFactory<\Database\Factories\FooFactory> */',
+        ], 'app/Models/Foo.php');
+        $this->assertFilenameExists('database/factories/FooFactory.php');
+    }
+
     public function testItGeneratesModelWithHasFactoryTraitWhenUsingAllOption(): void
     {
         $input = (new ConsoleInput)->confirm('A App\Models\Foo model does not exist. Do you want to generate it?', false);

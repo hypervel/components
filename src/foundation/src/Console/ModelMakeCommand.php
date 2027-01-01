@@ -112,7 +112,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createFactory(): int
     {
-        $factory = Str::studly($this->argument('name'));
+        $factory = Str::studly($this->getNameInput());
 
         return $this->call('make:factory', [
             'name' => "{$factory}Factory",
@@ -125,7 +125,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createMigration(): int
     {
-        $table = Str::snake(Str::pluralStudly(class_basename($this->argument('name'))));
+        $table = Str::snake(Str::pluralStudly(class_basename($this->getNameInput())));
 
         if ($this->option('pivot')) {
             $table = Str::singular($table);
@@ -142,7 +142,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createSeeder(): int
     {
-        $seeder = Str::studly(class_basename($this->argument('name')));
+        $seeder = Str::studly(class_basename($this->getNameInput()));
 
         return $this->call('make:seeder', [
             'name' => "{$seeder}Seeder",
@@ -154,7 +154,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createController(): int
     {
-        $controller = Str::studly(class_basename($this->argument('name')));
+        $controller = Str::studly(class_basename($this->getNameInput()));
 
         $resourceController = $this->option('resource') || $this->option('api');
 
@@ -172,7 +172,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createFormRequests(): int
     {
-        $request = Str::studly(class_basename($this->argument('name')));
+        $request = Str::studly(class_basename($this->getNameInput()));
 
         foreach (["Store{$request}Request", "Update{$request}Request"] as $name) {
             if ($this->call('make:request', ['name' => $name]) !== self::SUCCESS) {
@@ -188,7 +188,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createPolicy(): int
     {
-        $policy = Str::studly(class_basename($this->argument('name')));
+        $policy = Str::studly(class_basename($this->getNameInput()));
 
         return $this->call('make:policy', [
             'name' => "{$policy}Policy",
@@ -256,7 +256,7 @@ class ModelMakeCommand extends GeneratorCommand
         $replacements = [];
 
         if ($this->option('factory') || $this->option('all')) {
-            $modelPath = (new Stringable($this->argument('name')))->studly()->replace('/', '\\')->toString();
+            $modelPath = (new Stringable($this->getNameInput()))->studly()->replace('/', '\\')->toString();
 
             $factoryNamespace = ($module = $this->localModule())
                 ? '\\' . $module->namespace() . 'Database\Factories\\' . $modelPath . 'Factory'

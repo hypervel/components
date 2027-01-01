@@ -60,7 +60,7 @@ class ViewMakeCommand extends GeneratorCommand
     protected function getPath(string $name): string
     {
         return $this->viewPath(
-            $this->getNameInput() . '.' . $this->option('extension'),
+            $this->getNameInput() . '.' . $this->optionString('extension'),
         );
     }
 
@@ -163,7 +163,7 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function testClassFullyQualifiedName(): string
     {
-        $name = (new Stringable(Str::lower($this->getNameInput())))->replace('.' . $this->option('extension'), '');
+        $name = (new Stringable(Str::lower($this->getNameInput())))->replace('.' . $this->optionString('extension'), '');
 
         $namespacedName = (new Stringable(
             (new Stringable($name))

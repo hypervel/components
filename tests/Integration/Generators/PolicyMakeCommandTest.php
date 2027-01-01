@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class PolicyMakeCommandTest extends TestCase
 {
@@ -73,14 +74,15 @@ class PolicyMakeCommandTest extends TestCase
         ], 'app/Policies/FooPolicy.php');
     }
 
-    public function testEmptyGuardOptionUsesDefaultGuard(): void
+    #[TestWith(['', 'The --guard option requires a value.'])]
+    #[TestWith(['missing', 'The [missing] guard is not defined in your "auth" configuration file.'])]
+    public function testABlankOrUnknownGuardFailsWithoutWritingThePolicy(string $guard, string $message): void
     {
-        $this->artisan('make:policy', ['name' => 'FooPolicy', '--guard' => ''])
-            ->assertExitCode(0);
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--guard' => $guard])
+            ->assertFailed()
+            ->assertOutputContains($message);
 
-        $this->assertFileContains([
-            'use Hypervel\Foundation\Auth\User;',
-        ], 'app/Policies/FooPolicy.php');
+        $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
     }
 
     public function testItCanGeneratePolicyFileForAModule(): void
