@@ -20,6 +20,7 @@ class ResourceMakeCommandTest extends TestCase
             'namespace App\Http\Resources;',
             'use Hypervel\Http\Resources\Json\JsonResource;',
             'class FooResource extends JsonResource',
+            'throw new \LogicException(',
         ], 'app/Http/Resources/FooResource.php');
     }
 
@@ -44,6 +45,7 @@ class ResourceMakeCommandTest extends TestCase
             'namespace App\Http\Resources;',
             'use Hypervel\Http\Resources\JsonApi\JsonApiResource;',
             'class FooResource extends JsonApiResource',
+            'public array $attributes = [];',
         ], 'app/Http/Resources/FooResource.php');
 
         $this->assertFileNotContains([
