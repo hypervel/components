@@ -28,6 +28,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
+use WeakReference;
 
 use function array_filter;
 use function Hypervel\Coroutine\parallel;
@@ -717,6 +718,19 @@ class PermissionCacheTransactionTest extends TestCase
         $user->delete();
 
         $this->assertSame(0, $permissionConnection->table('model_has_roles')->count());
+    }
+
+    public function testSavingWithoutAssignmentsReleasesTheModelBeforeCommit(): void
+    {
+        [$subject] = $this->setUpAliasedPermissionStorage();
+
+        $subject->transaction(function (): void {
+            $user = AliasedPermissionUser::create(['email' => 'unassigned@example.com']);
+            $reference = WeakReference::create($user);
+            unset($user);
+
+            $this->assertNull($reference->get());
+        });
     }
 
     public function testDeferredAssignmentsKeepTheDatabaseSelectedAtSaveAndDelete(): void
