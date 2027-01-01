@@ -548,7 +548,7 @@ class Schedule
     }
 
     /**
-     * Configure the shared schedule after providers and console routes have added their tasks.
+     * Apply the callback once on the next events() read. Read after console startup to include all tasks.
      *
      * @internal
      * @param callable(self): void $callback

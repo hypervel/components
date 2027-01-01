@@ -29,7 +29,6 @@ use Hypervel\Routing\RoutingServiceProvider;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Env;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
@@ -53,6 +52,8 @@ use function array_filter;
 use function array_key_first;
 use function array_keys;
 use function array_map;
+use function array_merge;
+use function array_unique;
 use function array_values;
 use function array_walk;
 use function class_exists;
@@ -1114,40 +1115,37 @@ class Application extends Container implements ApplicationContract
     {
         $registry = $this->make(ModuleRegistry::class);
 
-        $providers = (new Collection($this->make('config')->array('app.providers')))
-            ->reject(static function (string $provider) use ($registry): bool {
-                $module = $registry->forClass($provider);
+        /** @var array<array-key, class-string> $configured */
+        $configured = $this->make('config')->array('app.providers');
+        $framework = [];
+        $application = [];
+        foreach ($configured as $provider) {
+            $module = $registry->forClass($provider);
+            if ($module !== null && ! $registry->isEnabled($module->name)) {
+                continue;
+            }
 
-                return $module !== null && ! $registry->isEnabled($module->name);
-            })
-            ->partition(fn (string $provider) => str_starts_with($provider, 'Hypervel\\'));
-
-        $discovered = static::sortByPriority($this->discoverProviders());
-
-        $modules = array_map(
-            static::sortByPriority(...),
-            array_column($registry->enabled(), 'providers')
-        );
-
-        $providers->splice(1, 0, [$discovered, ...$modules]);
-
-        // Route loading needs every package's patterns and callbacks, even without application routes.
-        $ordered = [];
-        foreach ($providers as $group) {
-            foreach ($group as $provider) {
-                if ($provider !== RouteServiceProvider::class) {
-                    $ordered[$provider] = $provider;
-                }
+            if (str_starts_with($provider, 'Hypervel\\')) {
+                $framework[] = $provider;
+            } else {
+                $application[] = $provider;
             }
         }
 
-        $ordered = array_values($ordered);
-        $ordered[] = RouteServiceProvider::class;
+        $groups = [$framework, static::sortByPriority($this->discoverProviders())];
+        foreach ($registry->enabled() as $module) {
+            $groups[] = static::sortByPriority($module->providers);
+        }
+        $groups[] = $application;
+
+        $classes = array_merge(...$groups);
+        $classes[] = RouteServiceProvider::class;
+        $classes = array_unique($classes);
         if ($configure !== null) {
-            $ordered = $configure($ordered);
+            $classes = $configure(array_values($classes));
         }
 
-        foreach ($ordered as $provider) {
+        foreach ($classes as $provider) {
             $this->register($provider);
         }
 
@@ -1324,14 +1322,18 @@ class Application extends Container implements ApplicationContract
             $this->make(HttpKernelContract::class);
         }
 
-        // Once the application has booted we will also fire some "booted" callbacks
-        // for any listeners that need to do work after this initial booting gets
-        // finished. This is useful when ordering the boot-up processes we run.
         $this->fireAppCallbacks($this->bootingCallbacks);
 
-        array_walk($this->serviceProviders, function ($p) {
-            $this->bootProvider($p);
+        // Providers added during boot can still register route patterns and callbacks.
+        array_walk($this->serviceProviders, function (ServiceProvider $provider): void {
+            if (! $provider instanceof RouteServiceProvider) {
+                $this->bootProvider($provider);
+            }
         });
+
+        if (isset($this->serviceProviders[RouteServiceProvider::class])) {
+            $this->bootProvider($this->serviceProviders[RouteServiceProvider::class]);
+        }
 
         $this->booted = true;
 

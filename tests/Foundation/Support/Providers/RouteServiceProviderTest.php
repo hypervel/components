@@ -39,6 +39,7 @@ class RouteServiceProviderTest extends TestCase
     protected function resolveApplication(): ApplicationContract
     {
         return Application::configure(static::applicationBasePath())
+            ->booting(static fn (Application $app) => $app->register(ReceiverPatternServiceProvider::class))
             ->withRouting(using: function (): void {
                 static::$loaded[] = 'application';
 
@@ -56,10 +57,7 @@ class RouteServiceProviderTest extends TestCase
      */
     protected function getPackageProviders(ApplicationContract $app): array
     {
-        return [
-            WebhookRoutesServiceProvider::class,
-            ReceiverPatternServiceProvider::class,
-        ];
+        return [WebhookRoutesServiceProvider::class];
     }
 
     /**
@@ -104,10 +102,6 @@ class WebhookRoutesServiceProvider extends ServiceProvider
 
             $router->post('webhooks/{receiver}', fn (string $receiver) => "webhook {$receiver}");
         });
-
-        $routing->beforeLoadingRoutes(function (): void {
-            RouteServiceProviderTest::$loaded[] = 'second callback';
-        });
     }
 }
 
@@ -116,8 +110,11 @@ class ReceiverPatternServiceProvider extends ServiceProvider
     /**
      * Bootstrap any application services.
      */
-    public function boot(): void
+    public function boot(Routing $routing): void
     {
         Route::pattern('receiver', '[a-z]+');
+        $routing->beforeLoadingRoutes(function (): void {
+            RouteServiceProviderTest::$loaded[] = 'second callback';
+        });
     }
 }
