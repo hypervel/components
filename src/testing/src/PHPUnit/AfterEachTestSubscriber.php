@@ -231,9 +231,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Foundation\Console\ChannelListCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\CliDumper::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\DevCommand::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Console\EventListCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\RouteListCommand::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Console\VendorPublishCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\DevCommands::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\FormRequest::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\HtmlDumper::class);
@@ -335,7 +333,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Support\Lottery::class);
         $this->callIfLoaded(\Hypervel\Support\Number::class);
         $this->callIfLoaded(\Hypervel\Support\Pluralizer::class);
-        $this->callIfLoaded(\Hypervel\Support\ServiceProvider::class);
         $this->callIfLoaded(\Hypervel\Support\Sleep::class);
         $this->callIfLoaded(\Hypervel\Support\Str::class);
         $this->callIfLoaded(\Hypervel\Support\StrCache::class);

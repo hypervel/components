@@ -41,6 +41,9 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['setRootControllerNamespace() was removed. Use a fully qualified controller class in action().', 51],
             ['alreadyExists() was removed. Use queueFile() to check for collisions before writing.', 56],
             ['resolveStubPath() was removed. Pass the shipped file to $paths->stub().', 57],
+            ['pathsToPublish() was removed. Inject ProviderRegistrations and call pathsToPublish().', 62],
+            ['dontUpdateMigrationDates() was removed. Set database.migrations.update_date_on_publish to false before providers boot.', 64],
+            ['resolveEventsUsing() was removed. Bind the events dispatcher on the test application.', 65],
         ]);
     }
 

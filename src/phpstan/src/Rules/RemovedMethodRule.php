@@ -33,11 +33,13 @@ use Hypervel\Foundation\Auth\EmailVerificationRequest;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Console\EventListCommand;
 use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Console\MailMakeCommand;
 use Hypervel\Foundation\Console\ModuleMakeCommand;
 use Hypervel\Foundation\Console\NotificationMakeCommand;
 use Hypervel\Foundation\Console\ProviderMakeCommand;
+use Hypervel\Foundation\Console\VendorPublishCommand;
 use Hypervel\Foundation\Console\ViewMakeCommand;
 use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -77,6 +79,7 @@ use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Facades\View as ViewFacade;
+use Hypervel\Support\ServiceProvider;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\Contracts\TestCase;
@@ -153,6 +156,13 @@ class RemovedMethodRule implements Rule
         'alwaysusediscoveredcommands' => [[Kernel::class, Artisan::class], 'Register commands with withCommands() on the application builder.'],
         'discoveredcommands' => [[Kernel::class, Artisan::class], 'Read the registered commands with all().'],
         'guessclassnamesusing' => [[DiscoverEvents::class], 'Map listener directories in Composer PSR-4 autoloading.'],
+        'pathstopublish' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call pathsToPublish().'],
+        'publishableproviders' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableProviders().'],
+        'publishablegroups' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableGroups().'],
+        'publishablemigrationpaths' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableMigrationPaths().'],
+        'dontupdatemigrationdates' => [[VendorPublishCommand::class], 'Set database.migrations.update_date_on_publish to false before providers boot.'],
+        'geteventsdispatcher' => [[EventListCommand::class], 'Inject the application event dispatcher.'],
+        'resolveeventsusing' => [[EventListCommand::class], 'Bind the events dispatcher on the test application.'],
         'lastdiscoveredevents' => [[EventServiceProvider::class], 'Use getEvents() on the event provider.'],
         'alwaysusediscoveredevents' => [[EventServiceProvider::class], 'Use the application event cache file.'],
         'addeventdiscoverypaths' => [[EventServiceProvider::class], 'Inject DiscoverEvents and call addPaths().'],
@@ -200,7 +210,7 @@ class RemovedMethodRule implements Rule
         'factory' => [[Component::class], 'Inject Hypervel\Contracts\View\Factory into the component.'],
         'forgetfactory' => [[Component::class], 'Resolve the view factory from the current application.'],
         'flushcache' => [[Component::class], 'Use view:clear to clear compiled views.'],
-        'flushstate' => [[LoadConfiguration::class, RegisterProviders::class, PackageManifest::class, Kernel::class, Artisan::class, DiscoverEvents::class, EventServiceProvider::class, RouteServiceProvider::class, CompilerEngine::class], 'Create a fresh application. Bootstrap settings belong to the application.'],
+        'flushstate' => [[LoadConfiguration::class, RegisterProviders::class, PackageManifest::class, Kernel::class, Artisan::class, DiscoverEvents::class, ServiceProvider::class, CompilerEngine::class], 'Create a fresh application. Bootstrap settings belong to the application.'],
         'forgetcompiledpath' => [[Compiler::class, Blade::class], 'Use Blade::renderUncached() for one-off templates.'],
         'withtemporaryview' => [[ViewFactory::class, ViewFacade::class], 'Use Blade::renderUncached() for one-off templates.'],
         'hasrenderedonce' => [[ViewFactory::class, ViewFacade::class], 'Use markAsRenderedOnce() to check and mark in one call.'],

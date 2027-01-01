@@ -7,15 +7,12 @@ namespace Hypervel\Foundation\Console;
 use Closure;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
-use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Events\Dispatcher;
-use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use ReflectionFunction;
 
-use function call_user_func;
 use function class_exists;
 use function class_implements;
 use function count;
@@ -23,7 +20,6 @@ use function implode;
 use function in_array;
 use function is_a;
 use function is_array;
-use function is_null;
 use function is_object;
 use function is_string;
 use function str_contains;
@@ -37,11 +33,6 @@ class EventListCommand extends Command
                             {--json : Output the events and listeners as JSON}';
 
     protected string $description = "List the application's events and listeners";
-
-    /**
-     * The events dispatcher resolver callback.
-     */
-    protected static ?Closure $eventsResolver = null;
 
     /**
      * Execute the console command.
@@ -128,7 +119,7 @@ class EventListCommand extends Command
         $listenerFilter = $this->option('listener');
         $root = $this->hypervel->projectPath() . '/';
 
-        foreach ($this->getRawListeners() as $event => $rawListeners) {
+        foreach ($this->hypervel->make(Dispatcher::class)->getRawListeners() as $event => $rawListeners) {
             foreach ($rawListeners as $rawListener) {
                 if (is_string($rawListener)) {
                     $formatted = $this->appendListenerInterfaces($rawListener);
@@ -223,51 +214,5 @@ class EventListCommand extends Command
     protected function filteringByEvent(): bool
     {
         return ! empty($this->option('event'));
-    }
-
-    /**
-     * Get the raw version of event listeners from the event dispatcher.
-     *
-     * @return array<string, array<int, array{class-string|object, string}|callable|string>>
-     *
-     * @throws BindingResolutionException
-     */
-    protected function getRawListeners(): array
-    {
-        return $this->getEventsDispatcher()->getRawListeners();
-    }
-
-    /**
-     * Get the event dispatcher.
-     *
-     * @return Dispatcher
-     *
-     * @throws BindingResolutionException
-     */
-    public function getEventsDispatcher()
-    {
-        return is_null(self::$eventsResolver)
-            ? $this->getHypervel()->make('events')
-            : call_user_func(self::$eventsResolver);
-    }
-
-    /**
-     * Set a callback that should be used when resolving the events dispatcher.
-     *
-     * The resolver persists in a static property for the worker lifetime
-     * and affects every subsequent event:list run.
-     */
-    #[TestsOnly]
-    public static function resolveEventsUsing(?Closure $resolver): void
-    {
-        static::$eventsResolver = $resolver;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$eventsResolver = null;
     }
 }

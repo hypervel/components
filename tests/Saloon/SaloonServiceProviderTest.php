@@ -13,7 +13,7 @@ use Hypervel\Saloon\OAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Saloon\SaloonManager;
 use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 
 use function dirname;
 
@@ -68,7 +68,7 @@ class SaloonServiceProviderTest extends TestCase
 
         $this->assertSame([
             $packageSource . 'config/saloon.php' => config_path('saloon.php'),
-        ], ServiceProvider::pathsToPublish(SaloonServiceProvider::class, 'saloon-config'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(SaloonServiceProvider::class, 'saloon-config'));
 
         $source = $packageSource . 'stubs/';
         $target = base_path('stubs/');

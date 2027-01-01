@@ -14,7 +14,7 @@ use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\DomainParser\Resources\CurrentPublicSuffixList;
 use Hypervel\DomainParser\Resources\CurrentTopLevelDomainList;
 use Hypervel\DomainParser\Resources\DomainResources;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
@@ -82,7 +82,7 @@ class DomainParserServiceProviderTest extends TestCase
      */
     public function testProviderPublishesConfiguration(): void
     {
-        $paths = ServiceProvider::pathsToPublish(
+        $paths = $this->app->make(ProviderRegistrations::class)->pathsToPublish(
             DomainParserServiceProvider::class,
             'domain-parser-config',
         );

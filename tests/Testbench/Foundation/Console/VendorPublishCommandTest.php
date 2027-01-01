@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Testbench\Foundation\Console;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Testbench\TestCase;
@@ -25,32 +26,18 @@ class VendorPublishCommandTest extends TestCase
 
     private string $workingDirectory;
 
-    /**
-     * @var array<class-string, array<string, string>>
-     */
-    private array $originalPublishes;
-
-    /**
-     * @var array<string, array<string, string>>
-     */
-    private array $originalPublishGroups;
-
     #[Override]
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->filesystem = new Filesystem;
-        $this->workingDirectory = package_path('tests', 'Testbench', 'Fixtures', 'vendor-publish-' . uniqid());
-        $this->originalPublishes = ServiceProvider::$publishes;
-        $this->originalPublishGroups = ServiceProvider::$publishGroups;
+        $this->workingDirectory = package_path('.cache', 'vendor-publish-' . uniqid());
     }
 
     #[Override]
     protected function tearDown(): void
     {
-        ServiceProvider::$publishes = $this->originalPublishes;
-        ServiceProvider::$publishGroups = $this->originalPublishGroups;
         $this->filesystem->deleteDirectory($this->workingDirectory);
 
         parent::tearDown();
@@ -78,9 +65,9 @@ class VendorPublishCommandTest extends TestCase
         $this->filesystem->ensureDirectoryExists(dirname($source));
         $this->filesystem->put($source, '<?php return ["published" => true];');
 
-        ServiceProvider::$publishes[TestVendorPublishServiceProvider::class] = [
+        $this->app->make(ProviderRegistrations::class)->publish(TestVendorPublishServiceProvider::class, [
             $source => $destination,
-        ];
+        ]);
 
         $this->artisan('vendor:publish', ['--provider' => TestVendorPublishServiceProvider::class])
             ->assertOutputContains(sprintf(

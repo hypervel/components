@@ -9,7 +9,7 @@ use Hypervel\JmesPath\Console\SearchCommand;
 use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\JmesPathServiceProvider;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 
 use function dirname;
 
@@ -28,7 +28,7 @@ class JmesPathServiceProviderTest extends TestCase
     {
         $this->assertSame(
             [dirname(__DIR__, 2) . '/src/jmespath/config/jmespath.php' => config_path('jmespath.php')],
-            ServiceProvider::pathsToPublish(JmesPathServiceProvider::class, 'jmespath-config'),
+            $this->app->make(ProviderRegistrations::class)->pathsToPublish(JmesPathServiceProvider::class, 'jmespath-config'),
         );
     }
 

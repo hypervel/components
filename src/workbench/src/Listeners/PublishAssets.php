@@ -6,7 +6,7 @@ namespace Hypervel\Workbench\Listeners;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Events\ServeCommandStarted;
 use Hypervel\Workbench\AuthServiceProvider;
@@ -26,6 +26,7 @@ class PublishAssets
     public function __construct(
         protected Application $app,
         protected Filesystem $files,
+        private readonly ProviderRegistrations $registrations,
     ) {
     }
 
@@ -37,7 +38,7 @@ class PublishAssets
      */
     public function handle(ServeCommandStarted $event): void
     {
-        foreach (ServiceProvider::pathsToPublish(AuthServiceProvider::class, 'hypervel-assets') as $from => $to) {
+        foreach ($this->registrations->pathsToPublish(AuthServiceProvider::class, 'hypervel-assets') as $from => $to) {
             if ($this->files->exists($to)) {
                 continue;
             }

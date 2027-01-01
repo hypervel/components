@@ -8,6 +8,7 @@ use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
@@ -25,6 +26,8 @@ class SupportServiceProviderTest extends TestCase
     use VerifiesDoubles;
 
     protected Application $app;
+
+    private ProviderRegistrations $registrations;
 
     protected function setUp(): void
     {
@@ -44,6 +47,7 @@ class SupportServiceProviderTest extends TestCase
         $one->boot();
         $two = new ServiceProviderForTestingTwo($app);
         $two->boot();
+        $this->registrations = $app->make(ProviderRegistrations::class);
     }
 
     public function testIsEnabledReturnsTrueByDefault(): void
@@ -73,9 +77,26 @@ class SupportServiceProviderTest extends TestCase
         $this->assertFalse($provider->isEnabled());
     }
 
+    public function testRegistrationsBelongToTheApplicationThatBootedTheProvider(): void
+    {
+        $other = (new Application)->make(ProviderRegistrations::class);
+        $other->publish(ServiceProviderForTestingTwo::class, ['other' => 'destination'], '0');
+
+        $this->assertSame(['0'], $other->publishableGroups());
+        $this->assertSame(['other' => 'destination'], $other->pathsToPublish());
+        $this->assertSame([], $this->registrations->pathsToPublish(group: '0'));
+    }
+
+    public function testTagMatchesOnlyTheProviderThatRegisteredIt(): void
+    {
+        $this->registrations->publish(ServiceProviderForTestingTwo::class, ['source/unmarked/one' => 'other'], '0');
+
+        $this->assertSame([], $this->registrations->pathsToPublish(ServiceProviderForTestingOne::class, '0'));
+    }
+
     public function testPublishableServiceProviders(): void
     {
-        $toPublish = ServiceProvider::publishableProviders();
+        $toPublish = $this->registrations->publishableProviders();
         $expected = [
             ServiceProviderForTestingOne::class,
             ServiceProviderForTestingTwo::class,
@@ -85,7 +106,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testPublishableGroups(): void
     {
-        $toPublish = ServiceProvider::publishableGroups();
+        $toPublish = $this->registrations->publishableGroups();
         $this->assertEquals([
             'some_tag',
             'tag_one',
@@ -98,7 +119,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testSimpleAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingOne::class);
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingOne::class);
         $this->assertArrayHasKey('source/unmarked/one', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertArrayHasKey('source/tagged/one', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertEquals([
@@ -113,7 +134,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testMultipleAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingTwo::class);
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingTwo::class);
         $this->assertArrayHasKey('source/unmarked/two/a', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertArrayHasKey('source/unmarked/two/b', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertArrayHasKey('source/unmarked/two/c', $toPublish, 'Service provider does not return expected published path key.');
@@ -131,7 +152,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testSimpleTaggedAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingOne::class, 'some_tag');
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingOne::class, 'some_tag');
         $this->assertArrayNotHasKey('source/tagged/two/a', $toPublish, 'Service provider does return unexpected tagged path key.');
         $this->assertArrayNotHasKey('source/tagged/two/b', $toPublish, 'Service provider does return unexpected tagged path key.');
         $this->assertArrayHasKey('source/tagged/one', $toPublish, 'Service provider does not return expected tagged path key.');
@@ -140,7 +161,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testMultipleTaggedAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingTwo::class, 'some_tag');
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingTwo::class, 'some_tag');
         $this->assertArrayHasKey('source/tagged/two/a', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayHasKey('source/tagged/two/b', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayNotHasKey('source/tagged/one', $toPublish, 'Service provider does return unexpected tagged path key.');
@@ -154,7 +175,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testMultipleTaggedAssetsAreMergedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(null, 'some_tag');
+        $toPublish = $this->registrations->pathsToPublish(null, 'some_tag');
         $this->assertArrayHasKey('source/tagged/two/a', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayHasKey('source/tagged/two/b', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayHasKey('source/tagged/one', $toPublish, 'Service provider does not return expected tagged path key.');
@@ -174,28 +195,28 @@ class SupportServiceProviderTest extends TestCase
         (fn () => $this->publishesMigrations(['source/tagged/four' => 'destination/tagged/four'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertContains('source/tagged/four', ServiceProvider::publishableMigrationPaths());
+        $this->assertContains('source/tagged/four', $this->registrations->publishableMigrationPaths());
 
         $this->app->make('config')->set('database.migrations.update_date_on_publish', false);
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', ServiceProvider::publishableMigrationPaths());
+        $this->assertNotContains('source/tagged/five', $this->registrations->publishableMigrationPaths());
 
         $this->app->make('config')->set('database.migrations', 'migrations');
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', ServiceProvider::publishableMigrationPaths());
+        $this->assertNotContains('source/tagged/five', $this->registrations->publishableMigrationPaths());
 
         $this->app->make('config')->set('database.migrations', null);
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', ServiceProvider::publishableMigrationPaths());
+        $this->assertNotContains('source/tagged/five', $this->registrations->publishableMigrationPaths());
     }
 
     public function testPublishesMigrationsDoesNotUpdateDatesWhenSettingIsOmitted(): void
@@ -209,12 +230,12 @@ class SupportServiceProviderTest extends TestCase
         (fn () => $this->publishesMigrations(['source' => 'destination']))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source', ServiceProvider::publishableMigrationPaths());
+        $this->assertNotContains('source', $this->registrations->publishableMigrationPaths());
     }
 
     public function testAllPathsAreReturnedWhenNoFilterIsSpecified(): void
     {
-        $allPaths = ServiceProvider::pathsToPublish();
+        $allPaths = $this->registrations->pathsToPublish();
 
         // Should contain paths from both providers
         $this->assertArrayHasKey('source/unmarked/one', $allPaths);
@@ -228,7 +249,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testEmptyArrayIsReturnedWhenProviderNotFound(): void
     {
-        $paths = ServiceProvider::pathsToPublish('NonExistent\Provider');
+        $paths = $this->registrations->pathsToPublish('NonExistent\Provider');
 
         $this->assertIsArray($paths);
         $this->assertEmpty($paths);
@@ -236,7 +257,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testEmptyArrayIsReturnedWhenGroupNotFound(): void
     {
-        $paths = ServiceProvider::pathsToPublish(null, 'nonexistent_group');
+        $paths = $this->registrations->pathsToPublish(null, 'nonexistent_group');
 
         $this->assertIsArray($paths);
         $this->assertEmpty($paths);

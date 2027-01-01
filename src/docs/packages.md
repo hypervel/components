@@ -131,7 +131,7 @@ Packages with `"type": "hypervel-module"` in their `composer.json` are discovere
 <a name="opting-out-of-package-discovery"></a>
 #### Opting Out of Package Discovery
 
-If you are the consumer of a package and would like to disable package discovery for a package, you may list the package name in the `extra` section of your application's `composer.json` file:
+Only the root project can exclude packages from discovery. List their names under `extra.hypervel.dont-discover` in the root `composer.json`. This also controls module and test registrar discovery.
 
 ```json
 "extra": {
@@ -728,7 +728,7 @@ php artisan vendor:publish --tag=public --force
 <a name="publishing-file-groups"></a>
 ## Publishing File Groups
 
-You may want to publish groups of package assets and resources separately. For instance, you might want to allow your users to publish your package's configuration files without being forced to publish your package's assets. You may do this by "tagging" them when calling the `publishes` method from a package's service provider. For example, let's use tags to define two publish groups for the `courier` package (`courier-config` and `courier-migrations`) in the `boot` method of the package's service provider:
+Register each group in your service provider’s `boot()` method. Use `publishesMigrations()` for migrations. Set `database.migrations.update_date_on_publish` before providers boot to control whether newly published migrations receive fresh timestamps. Omitting the setting preserves the original filenames.
 
 ```php
 /**
@@ -746,13 +746,13 @@ public function boot(): void
 }
 ```
 
-Now your users may publish these groups separately by referencing their tag when executing the `vendor:publish` command:
+Use `--tag` to select a group. Add `--provider` to restrict it to one provider. Each selector needs a nonblank value. An unknown group publishes nothing and succeeds. A missing registered source fails the command before it copies any files for that group.
 
 ```shell
 php artisan vendor:publish --tag=courier-config
 ```
 
-Your users can also publish all publishable files defined by your package's service provider using the `--provider` flag:
+Use `--provider` alone to include untagged files from that provider. To inspect the registered paths in code, inject `Hypervel\Support\ProviderRegistrations` and call `pathsToPublish(provider: CourierServiceProvider::class)`.
 
 ```shell
 php artisan vendor:publish --provider="Your\Package\ServiceProvider"

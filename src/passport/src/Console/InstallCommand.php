@@ -41,8 +41,11 @@ class InstallCommand extends Command
             $this->createKeys();
         }
 
-        $this->call('vendor:publish', ['--tag' => 'passport-config']);
-        $this->call('vendor:publish', ['--tag' => 'passport-migrations']);
+        foreach (['passport-config', 'passport-migrations'] as $tag) {
+            if ($this->call('vendor:publish', ['--tag' => $tag]) !== self::SUCCESS) {
+                $this->fail("Passport installation stopped because [{$tag}] could not be published.");
+            }
+        }
 
         if (! $this->option('without-migration-prompt')
             && $this->components->confirm('Would you like to run all pending database migrations?', true)) {

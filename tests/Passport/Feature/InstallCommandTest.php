@@ -90,6 +90,18 @@ class InstallCommandTest extends TestCase
         }
     }
 
+    public function testFailedPublicationStopsBeforeMigrations(): void
+    {
+        config(['passport.key_store' => 'database']);
+        $command = new RecordingPassportInstallCommand;
+        $command->statuses['vendor:publish'] = Command::FAILURE;
+        $tester = $this->tester($command);
+        $tester->setInputs(['yes', 'yes']);
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertSame(['vendor:publish'], array_column($command->calls, 'command'));
+    }
+
     public function testFailedMigrationsStopDatabaseKeyAndClientInstallation(): void
     {
         config(['passport.key_store' => 'database']);

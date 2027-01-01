@@ -13,6 +13,7 @@ use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Internal\RecursionGuard;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use PhpParser\ConstExprEvaluationException;
 use PhpParser\ConstExprEvaluator;
@@ -424,7 +425,7 @@ class ConfigSourceResolver
 
         $configDirectory = $this->fileHelper->normalizePath($app->configPath());
 
-        foreach (ServiceProvider::pathsToPublish() as $source => $target) {
+        foreach ($app->make(ProviderRegistrations::class)->pathsToPublish() as $source => $target) {
             $target = $this->fileHelper->normalizePath($target);
 
             if ($target !== $configDirectory && ! str_starts_with($target, $configDirectory . DIRECTORY_SEPARATOR)) {

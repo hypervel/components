@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Console\Commands;
 
 use Hypervel\Console\Command;
+use Hypervel\Reverb\ReverbServiceProvider;
 use Hypervel\Support\Env;
 use Hypervel\Support\EnvTemplate;
 use Hypervel\Support\Facades\File;
@@ -30,8 +31,14 @@ class InstallCommand extends Command
      */
     public function handle(): void
     {
+        if ($this->call('vendor:publish', [
+            '--provider' => ReverbServiceProvider::class,
+            '--tag' => 'reverb-config',
+        ]) !== self::SUCCESS) {
+            $this->fail('Reverb installation stopped because the configuration could not be published.');
+        }
+
         $this->addEnvironmentVariables();
-        $this->publishConfiguration();
         $this->updateBroadcastingDriver();
 
         $this->components->info('Reverb installed successfully.');
@@ -60,17 +67,6 @@ class InstallCommand extends Command
             'VITE_REVERB_PORT' => new EnvTemplate('${REVERB_PORT}'),
             'VITE_REVERB_SCHEME' => new EnvTemplate('${REVERB_SCHEME}'),
         ], $env);
-    }
-
-    /**
-     * Publish the Reverb configuration file.
-     */
-    protected function publishConfiguration(): void
-    {
-        $this->callSilently('vendor:publish', [
-            '--provider' => 'Hypervel\Reverb\ReverbServiceProvider',
-            '--tag' => 'reverb-config',
-        ]);
     }
 
     /**

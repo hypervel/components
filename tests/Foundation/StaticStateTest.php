@@ -7,8 +7,6 @@ namespace Hypervel\Tests\Foundation;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Console\CliDumper;
-use Hypervel\Foundation\Console\EventListCommand;
-use Hypervel\Foundation\Console\VendorPublishCommand;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -65,32 +63,6 @@ class StaticStateTest extends TestCase
         CliDumper::flushState();
 
         $this->assertNull($this->newCliDumper()->resolveDumpSource());
-    }
-
-    public function testVendorPublishCommandFlushStateRestoresMigrationDateUpdates(): void
-    {
-        $property = (new ReflectionClass(VendorPublishCommand::class))->getProperty('updateMigrationDates');
-
-        VendorPublishCommand::dontUpdateMigrationDates();
-
-        $this->assertFalse($property->getValue());
-
-        VendorPublishCommand::flushState();
-
-        $this->assertTrue($property->getValue());
-    }
-
-    public function testEventListCommandFlushStateClearsEventsResolver(): void
-    {
-        $property = (new ReflectionClass(EventListCommand::class))->getProperty('eventsResolver');
-
-        EventListCommand::resolveEventsUsing(fn () => 'events');
-
-        $this->assertNotNull($property->getValue());
-
-        EventListCommand::flushState();
-
-        $this->assertNull($property->getValue());
     }
 
     protected function newCliDumper(): CliDumper

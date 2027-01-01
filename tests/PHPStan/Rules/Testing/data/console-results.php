@@ -56,4 +56,12 @@ class ConsoleCalls extends TestCase
         $command->alreadyExists('Example');
         $command->resolveStubPath('example.stub');
     }
+
+    public function publishing(\Hypervel\Support\ProviderRegistrations $registrations): void
+    {
+        \Hypervel\Support\ServiceProvider::pathsToPublish();
+        $registrations->pathsToPublish();
+        \Hypervel\Foundation\Console\VendorPublishCommand::dontUpdateMigrationDates();
+        \Hypervel\Foundation\Console\EventListCommand::resolveEventsUsing(null);
+    }
 }

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Telescope\Console;
 use Hypervel\Console\Command as HypervelCommand;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Telescope\Console\InstallCommand;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\TestCase;
@@ -105,6 +106,15 @@ class InstallCommandTest extends TestCase
             $provider
         );
         $this->assertCount(1, $this->publishedTelescopeMigrations());
+    }
+
+    public function testPublishCommandPropagatesFailure(): void
+    {
+        $this->app->make(ProviderRegistrations::class)->publish(TelescopeServiceProvider::class, [
+            __DIR__ . '/missing.php' => $this->app->configPath('telescope.php'),
+        ], 'telescope-config');
+
+        $this->artisan('telescope:publish')->assertFailed();
     }
 
     public function testInstallCommandFailsWhenPublishingFails(): void

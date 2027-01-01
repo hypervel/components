@@ -20,6 +20,7 @@ use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Context;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -60,7 +61,7 @@ class LaravelInteropTest extends TestCase
         $this->assertFalse(class_exists('Illuminate\Contracts\Database\ModelIdentifier', false));
         $this->assertContains(
             $this->app->configPath('laravel-bridge.php'),
-            ServiceProvider::pathsToPublish(LaravelBridgeServiceProvider::class, 'laravel-bridge-config')
+            $this->app->make(ProviderRegistrations::class)->pathsToPublish(LaravelBridgeServiceProvider::class, 'laravel-bridge-config')
         );
 
         config(['laravel-bridge.queue' => true]);

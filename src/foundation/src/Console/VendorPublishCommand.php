@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Carbon\CarbonInterface;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Events\VendorTagPublished;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use League\Flysystem\Filesystem as Flysystem;
@@ -34,7 +32,6 @@ use function dirname;
 use function explode;
 use function Hypervel\Prompts\search;
 use function implode;
-use function in_array;
 use function is_string;
 use function preg_filter;
 use function preg_match;
@@ -47,6 +44,7 @@ use function strip_tags;
 use function strlen;
 use function strtolower;
 use function substr;
+use function trim;
 
 class VendorPublishCommand extends Command
 {
@@ -70,24 +68,11 @@ class VendorPublishCommand extends Command
      */
     protected string $description = 'Publish any publishable assets from vendor packages';
 
-    /**
-     * Indicates if migration dates should be updated while publishing.
-     */
-    protected static bool $updateMigrationDates = true;
+    private CarbonImmutable $publishedAt;
 
-    /**
-     * Create a new command instance.
-     *
-     * @param Filesystem $files the filesystem instance
-     * @param null|string $provider the provider to publish
-     * @param array<int, string> $tags the tags to publish
-     * @param null|CarbonInterface $publishedAt the time the command started
-     */
     public function __construct(
-        protected Filesystem $files,
-        protected ?string $provider = null,
-        protected array $tags = [],
-        protected ?CarbonInterface $publishedAt = null,
+        protected readonly Filesystem $files,
+        private readonly ProviderRegistrations $registrations,
     ) {
         parent::__construct();
     }
@@ -99,39 +84,43 @@ class VendorPublishCommand extends Command
     {
         $this->publishedAt = CarbonImmutable::now();
 
-        $this->determineWhatShouldBePublished();
+        [$provider, $tags] = $this->determineWhatShouldBePublished();
 
-        foreach ($this->tags ?: [null] as $tag) {
-            $this->publishTag($tag);
+        foreach ($tags ?: [null] as $tag) {
+            $this->publishTag($provider, $tag);
         }
     }
 
-    /**
-     * Determine the provider or tag(s) to publish.
-     */
-    protected function determineWhatShouldBePublished(): void
+    /** @return array{?string, list<string>} */
+    private function determineWhatShouldBePublished(): array
     {
         if ($this->option('all')) {
-            return;
+            return [null, []];
         }
 
-        $tags = (array) $this->option('tag');
+        $provider = $this->option('provider');
+        if ($this->input->hasParameterOption('--provider', true) && trim($provider ?? '') === '') {
+            throw new InvalidArgumentException('The --provider option requires a value.');
+        }
 
-        if (in_array(null, $tags, true)) {
+        $tags = [];
+        foreach ((array) $this->option('tag') as $tag) {
+            if ($tag === null || trim($tag) === '') {
+                throw new InvalidArgumentException('The --tag option requires a value.');
+            }
+
+            $tags[] = $tag;
+        }
+
+        if ($tags === [] && $this->input->hasParameterOption('--tag', true)) {
             throw new InvalidArgumentException('The --tag option requires a value.');
         }
 
-        [$this->provider, $this->tags] = [$this->option('provider'), $tags];
-
-        if (! $this->provider && ! $this->tags) {
-            $this->promptForProviderOrTag();
-        }
+        return $provider === null && $tags === [] ? $this->promptForProviderOrTag() : [$provider, $tags];
     }
 
-    /**
-     * Prompt for which provider or tag to publish.
-     */
-    protected function promptForProviderOrTag(): void
+    /** @return array{?string, list<string>} */
+    private function promptForProviderOrTag(): array
     {
         $choices = $this->publishableChoices();
 
@@ -146,10 +135,12 @@ class VendorPublishCommand extends Command
         );
 
         if ($choice === $choices[0]) {
-            return;
+            return [null, []];
         }
 
-        $this->parseChoice($choice);
+        [$type, $value] = explode(': ', strip_tags($choice), 2);
+
+        return $type === 'Provider' ? [$value, []] : [null, [$value]];
     }
 
     /**
@@ -161,82 +152,51 @@ class VendorPublishCommand extends Command
     {
         return array_merge(
             ['All providers and tags'],
-            preg_filter('/^/', '<fg=gray>Provider:</> ', Arr::sort(ServiceProvider::publishableProviders())),
-            preg_filter('/^/', '<fg=gray>Tag:</> ', Arr::sort(ServiceProvider::publishableGroups()))
+            preg_filter('/^/', '<fg=gray>Provider:</> ', Arr::sort($this->registrations->publishableProviders())),
+            preg_filter('/^/', '<fg=gray>Tag:</> ', Arr::sort($this->registrations->publishableGroups()))
         );
     }
 
-    /**
-     * Parse the answer that was given via the prompt.
-     */
-    protected function parseChoice(string $choice): void
+    private function publishTag(?string $provider, ?string $tag): void
     {
-        [$type, $value] = explode(': ', strip_tags($choice));
+        $paths = $this->registrations->pathsToPublish($provider, $tag);
 
-        if ($type === 'Provider') {
-            $this->provider = $value;
-        } elseif ($type === 'Tag') {
-            $this->tags = [$value];
-        }
-    }
+        if ($paths === []) {
+            $this->components->info(match (true) {
+                $tag !== null => "No publishable resources for tag [{$tag}].",
+                $provider !== null => "No publishable resources for provider [{$provider}].",
+                default => 'No publishable resources.',
+            });
 
-    /**
-     * Publish the assets for a tag.
-     */
-    protected function publishTag(?string $tag): void
-    {
-        $pathsToPublish = $this->pathsToPublish($tag);
-
-        if ($publishing = count($pathsToPublish) > 0) {
-            $this->components->info(sprintf(
-                'Publishing %sassets',
-                $tag ? "[{$tag}] " : '',
-            ));
+            return;
         }
 
-        foreach ($pathsToPublish as $from => $to) {
-            $this->publishItem($from, $to);
-        }
-
-        if ($publishing === false) {
-            $this->components->info('No publishable resources for tag [' . $tag . '].');
-        } else {
-            /** @var Dispatcher $events */
-            $events = $this->hypervel->make('events');
-
-            if ($events->hasListeners(VendorTagPublished::class)) {
-                $events->dispatch(new VendorTagPublished($tag, $pathsToPublish));
+        $files = [];
+        foreach ($paths as $from => $to) {
+            if ($this->files->isFile($from)) {
+                $files[$from] = true;
+            } elseif (! $this->files->isDirectory($from)) {
+                $this->fail("Can't locate path: [{$from}]");
             }
-
-            $this->newLine();
         }
-    }
 
-    /**
-     * Get all of the paths to publish.
-     *
-     * @return array<string, string>
-     */
-    protected function pathsToPublish(?string $tag): array
-    {
-        return ServiceProvider::pathsToPublish(
-            $this->provider,
-            $tag
-        );
-    }
+        $this->components->info($tag === null ? 'Publishing assets' : "Publishing [{$tag}] assets");
 
-    /**
-     * Publish the given item from and to the given location.
-     */
-    protected function publishItem(string $from, string $to): void
-    {
-        if ($this->files->isFile($from)) {
-            $this->publishFile($from, $to);
-        } elseif ($this->files->isDirectory($from)) {
-            $this->publishDirectory($from, $to);
-        } else {
-            $this->components->error("Can't locate path: <{$from}>");
+        foreach ($paths as $from => $to) {
+            if (isset($files[$from])) {
+                $this->publishFile($from, $to);
+            } else {
+                $this->publishDirectory($from, $to);
+            }
         }
+
+        $events = $this->hypervel->make(Dispatcher::class);
+
+        if ($events->hasListeners(VendorTagPublished::class)) {
+            $events->dispatch(new VendorTagPublished($tag, $paths));
+        }
+
+        $this->newLine();
     }
 
     /**
@@ -316,22 +276,22 @@ class VendorPublishCommand extends Command
         $indexedPublishedMigrations = false;
 
         foreach ($manager->listContents('from://', true)->sortByPath() as $file) {
-            $path = Str::after($file['path'], 'from://');
-
-            if ($file['type'] !== 'file') {
+            if (! $file->isFile()) {
                 continue;
             }
 
+            $location = $file->path();
+            $path = Str::after($location, 'from://');
             $isMigration = $updatesMigrationDates && $this->isMigrationFilename(basename($path));
 
             if ($isMigration) {
                 if (! $indexedPublishedMigrations) {
                     foreach ($manager->listContents('to://', true) as $published) {
-                        if ($published['type'] !== 'file') {
+                        if (! $published->isFile()) {
                             continue;
                         }
 
-                        $publishedPath = Str::after($published['path'], 'to://');
+                        $publishedPath = Str::after($published->path(), 'to://');
 
                         if ($this->isMigrationFilename(basename($publishedPath))) {
                             $publishedByDirectory[dirname($publishedPath)][] = $publishedPath;
@@ -357,7 +317,7 @@ class VendorPublishCommand extends Command
                     $path = $this->ensureMigrationNameIsUpToDate($path);
                 }
 
-                $manager->write('to://' . $path, $manager->read($file['path']));
+                $manager->write('to://' . $path, $manager->read($location));
 
                 if ($isMigration && ! $exists) {
                     $publishedByDirectory[dirname($path)][] = $path;
@@ -387,7 +347,6 @@ class VendorPublishCommand extends Command
             return $to;
         }
 
-        // @phpstan-ignore method.nonObject (`handle()` sets the time before publishing)
         $this->publishedAt = $this->publishedAt->addSecond();
 
         $updated = preg_replace(
@@ -404,14 +363,11 @@ class VendorPublishCommand extends Command
      */
     protected function isPublishableMigrationPath(string $from): bool
     {
-        if (
-            static::$updateMigrationDates === false
-            || ! is_string($source = realpath($from))
-        ) {
+        if (! is_string($source = realpath($from))) {
             return false;
         }
 
-        foreach (ServiceProvider::publishableMigrationPaths() as $path) {
+        foreach ($this->registrations->publishableMigrationPaths() as $path) {
             if (is_string($path = realpath($path)) && $source === $path) {
                 return true;
             }
@@ -478,25 +434,5 @@ class VendorPublishCommand extends Command
             $from,
             $to,
         ));
-    }
-
-    /**
-     * Instruct the command to not update the dates on migrations when publishing.
-     *
-     * The publishing mode persists in a static property for the worker
-     * lifetime and affects every subsequent vendor:publish run.
-     */
-    #[BootOnly]
-    public static function dontUpdateMigrationDates(): void
-    {
-        static::$updateMigrationDates = false;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$updateMigrationDates = true;
     }
 }
