@@ -309,9 +309,9 @@ class TenantFilesystemDriver
             );
         }
 
-        $baseConfiguration = $this->config->nullableArray("filesystems.disks.{$baseName}", null);
+        $baseConfiguration = $this->config->array('filesystems.disks', [])[$baseName] ?? null;
 
-        if ($baseConfiguration === null) {
+        if (! is_array($baseConfiguration)) {
             throw MisconfigurationException::because(
                 "the tenant filesystem base disk [{$baseName}] is not configured.",
             );

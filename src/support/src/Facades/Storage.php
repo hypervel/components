@@ -8,10 +8,12 @@ use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\LocalFilesystemAdapter;
 use Hypervel\Support\Attributes\TestsOnly;
+use InvalidArgumentException;
 use UnitEnum;
 
 use function array_merge;
 use function Hypervel\Support\enum_value;
+use function is_array;
 
 /**
  * @method static \Hypervel\Filesystem\FilesystemManager addPoolableDriver(string $driver)
@@ -195,7 +197,11 @@ class Storage extends Facade
     {
         /** @var ContainerContract $app */
         $app = static::$app;
-        $originalConfig = $app->make('config')->nullableArray("filesystems.disks.{$disk}", null) ?? [];
+        $originalConfig = $app->make('config')->array('filesystems.disks', [])[$disk] ?? [];
+
+        if (! is_array($originalConfig)) {
+            throw new InvalidArgumentException("Configuration for disk [{$disk}] must be an array or null.");
+        }
 
         return array_merge(
             ['throw' => $originalConfig['throw'] ?? false],

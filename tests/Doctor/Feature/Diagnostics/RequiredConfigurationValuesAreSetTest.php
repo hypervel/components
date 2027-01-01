@@ -10,6 +10,7 @@ use Hypervel\Tests\Doctor\TestCase;
 use Monolog\Handler\SyslogUdpHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use stdClass;
 
 class RequiredConfigurationValuesAreSetTest extends TestCase
 {
@@ -130,11 +131,13 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
         $this->assertSame('pass', (new RequiredConfigurationValuesAreSet)->check()->status->value);
     }
 
-    public function testDoesNotInferDiskOrQueueCredentialsFromTheConnectionName(): void
+    #[TestWith([[]])]
+    #[TestWith([new stdClass])]
+    public function testDoesNotInferDiskOrQueueCredentialsFromTheConnectionName(array|stdClass $disk): void
     {
         config([
             'filesystems.default' => 's3',
-            'filesystems.disks.s3' => [],
+            'filesystems.disks.s3' => $disk,
             'queue.default' => 'sqs',
             'queue.connections.sqs' => ['overflow' => ['enabled' => true, 'store' => '']],
         ]);

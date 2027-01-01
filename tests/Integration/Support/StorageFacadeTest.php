@@ -10,7 +10,9 @@ use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use League\Flysystem\UnableToReadFile;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function file_put_contents;
 
@@ -43,12 +45,24 @@ class StorageFacadeTest extends TestCase
         $this->assertNull($result);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testMalformedDiskConfigurationIsRejected(bool $fake): void
+    {
+        config(['filesystems.disks' => ['media.disk' => 'local']]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('media.disk');
+
+        $fake ? Storage::fake('media.disk') : Storage::disk('media.disk');
+    }
+
     public function testFakeWhenThrowSetToDiskThrowsExceptionOnError(): void
     {
-        config(['filesystems.disks.test' => ['throw' => true]]);
+        config(['filesystems.disks' => ['media.disk' => ['throw' => true]]]);
 
         $this->expectException(UnableToReadFile::class);
-        Storage::fake('test')->get('nonExistentFile');
+        Storage::fake('media.disk')->get('nonExistentFile');
     }
 
     public function testFakeWhenThrowOverwrittenUsesOverwrite(): void
