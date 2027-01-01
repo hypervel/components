@@ -240,12 +240,12 @@ class DatabaseConnectionIsReachableTest extends TestCase
         config([
             'database.default' => 'testing' . $suffix,
             'database.connections.testing' => [
-                'driver' => 'sqlite', 'database' => 'base',
+                'driver' => 'sqlite', 'database' => '/base',
                 'options' => [PDO::ATTR_TIMEOUT => 7],
-                'write' => ['database' => 'writer'],
+                'write' => ['database' => '/writer'],
                 'read' => [
-                    ['database' => 'reader-one'],
-                    ['database' => 'reader-two', 'options' => [PDO::ATTR_CASE => PDO::CASE_LOWER]],
+                    ['database' => '/reader-one'],
+                    ['database' => '/reader-two', 'options' => [PDO::ATTR_CASE => PDO::CASE_LOWER]],
                 ],
             ],
         ]);
@@ -264,7 +264,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             public function connect(array $config): PDO
             {
                 $this->probe->configurations[$config['database']] = $config;
-                if ($this->unreachable && $config['database'] === 'reader-two') {
+                if ($this->unreachable && $config['database'] === '/reader-two') {
                     throw new RuntimeException('Replica unavailable.');
                 }
 
@@ -277,7 +277,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
         $this->assertSame($unreachable && $suffix !== '::write' ? 'fail' : 'pass', $result->status->value, $result->details ?? '');
         $this->assertSame($expectedDatabases, array_keys($probe->configurations));
         foreach ($probe->configurations as $database => $configuration) {
-            $this->assertSame($database === 'reader-two' ? 2 : 7, $configuration['options'][PDO::ATTR_TIMEOUT]);
+            $this->assertSame($database === '/reader-two' ? 2 : 7, $configuration['options'][PDO::ATTR_TIMEOUT]);
         }
         if ($result->status->value === 'fail') {
             $this->assertSame('[read record 2] Replica unavailable.', $result->details);
@@ -290,10 +290,10 @@ class DatabaseConnectionIsReachableTest extends TestCase
     public static function splitConnections(): array
     {
         return [
-            'healthy split' => ['', false, ['writer', 'reader-one', 'reader-two']],
-            'unreachable replica' => ['', true, ['writer', 'reader-one', 'reader-two']],
-            'explicit read' => ['::read', true, ['reader-one', 'reader-two']],
-            'explicit write' => ['::write', true, ['writer']],
+            'healthy split' => ['', false, ['/writer', '/reader-one', '/reader-two']],
+            'unreachable replica' => ['', true, ['/writer', '/reader-one', '/reader-two']],
+            'explicit read' => ['::read', true, ['/reader-one', '/reader-two']],
+            'explicit write' => ['::write', true, ['/writer']],
         ];
     }
 

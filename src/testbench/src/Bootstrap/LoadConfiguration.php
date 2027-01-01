@@ -104,7 +104,15 @@ class LoadConfiguration extends BaseLoadConfiguration
             && ! SQLiteDatabase::isInMemory($sqliteDatabase)
             && ! SQLiteDatabase::isUri($sqliteDatabase);
 
-        if ($repository->nullableString('database.default', null) === 'sqlite' && $usesLocalFile && ! is_file($sqliteDatabase)) {
+        if ($repository->nullableString('database.default', null) !== 'sqlite' || ! $usesLocalFile) {
+            return;
+        }
+
+        // A relative name would be looked up in the working directory, and a miss there would
+        // quietly switch the tests to another connection.
+        SQLiteDatabase::ensureAbsoluteFilename($sqliteDatabase, 'sqlite');
+
+        if (! is_file($sqliteDatabase)) {
             $repository->set('database.default', 'testing');
             $this->rewriteQueueDatabaseConnection($repository, 'queue.batching.database');
             $this->rewriteQueueDatabaseConnection($repository, 'queue.failed.database');

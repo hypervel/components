@@ -55,13 +55,27 @@ class SqliteDatabaseExistsTest extends TestCase
 
         config([
             'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => 'database/database.sqlite',
+            'database.connections.sqlite.database' => $basePath . '/database/database.sqlite',
         ]);
 
         $result = $this->app->makeTransient(SqliteDatabaseExists::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame($basePath . '/database/database.sqlite', $result->context['database']);
+    }
+
+    public function testARelativeFilenameIsInvalidSettingsAndNoFileIsOffered(): void
+    {
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => 'database.sqlite',
+        ]);
+
+        $result = $this->app->makeTransient(SqliteDatabaseExists::class)->check();
+
+        $this->assertSame('skip', $result->status->value);
+        $this->assertSame('sqlite-database-exists.invalid', $result->code);
+        $this->assertFalse($result->fixable);
     }
 
     public function testInvalidSplitDoesNotOfferToCreateADatabaseFile(): void
@@ -117,8 +131,8 @@ class SqliteDatabaseExistsTest extends TestCase
                 'read' => [],
                 'write' => [
                     ['database' => ':memory:'],
-                    ['database' => 'first.sqlite'],
-                    ['database' => 'second.sqlite'],
+                    ['database' => $this->basePath . '/first.sqlite'],
+                    ['database' => $this->basePath . '/second.sqlite'],
                 ],
             ],
         ]);
@@ -139,13 +153,13 @@ class SqliteDatabaseExistsTest extends TestCase
 
         config([
             'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => 'database/database.sqlite',
+            'database.connections.sqlite.database' => $basePath . '/database/database.sqlite',
         ]);
 
         $diagnostic = $this->app->makeTransient(SqliteDatabaseExists::class);
         $result = $diagnostic->check();
 
-        config(['database.connections.sqlite.database' => 'database/changed.sqlite']);
+        config(['database.connections.sqlite.database' => $basePath . '/database/changed.sqlite']);
 
         $fix = $diagnostic->fix($result);
 

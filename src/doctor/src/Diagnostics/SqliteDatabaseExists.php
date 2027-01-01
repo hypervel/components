@@ -16,20 +16,17 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Foundation\Application;
 use InvalidArgumentException;
 
 use function dirname;
 use function is_file;
 use function is_string;
-use function realpath;
 use function str_starts_with;
 
 #[DiagnosticMetadata(group: 'database', name: 'SQLite database exists')]
 final class SqliteDatabaseExists extends Diagnostic implements Fixable
 {
     public function __construct(
-        private readonly Application $app,
         private readonly Configured $configured,
         private readonly ConnectionFactory $factory,
         private readonly Filesystem $files,
@@ -103,8 +100,10 @@ final class SqliteDatabaseExists extends Diagnostic implements Fixable
                 continue;
             }
 
+            // Only a custom connection resolver can still carry a relative name, and that resolver
+            // decides what it means.
             if (! str_starts_with($database, '/')) {
-                $database = realpath($database) ?: $this->app->basePath($database);
+                continue;
             }
 
             if (! is_file($database)) {

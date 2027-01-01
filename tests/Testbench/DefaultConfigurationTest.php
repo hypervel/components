@@ -12,6 +12,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
@@ -144,6 +145,25 @@ class DefaultConfigurationTest extends TestCase
             'memory URI' => ['file::memory:'],
             'file URI' => ['file:/tmp/testbench.sqlite?mode=rwc'],
         ];
+    }
+
+    #[Test]
+    public function itRejectsARelativeSqliteFilenameInsteadOfFallingBack(): void
+    {
+        $config = new Repository([
+            'database' => [
+                'default' => 'sqlite',
+                'connections' => [
+                    'sqlite' => ['database' => 'database/database.sqlite'],
+                ],
+            ],
+        ]);
+        $method = new ReflectionMethod(TestbenchLoadConfiguration::class, 'configureDefaultDatabaseConnection');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('SQLite database [database/database.sqlite] on connection [sqlite] must be an absolute path.');
+
+        $method->invoke(new TestbenchLoadConfiguration, $config);
     }
 
     #[Test]

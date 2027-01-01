@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Connectors\Connector;
 use Hypervel\Database\Connectors\MariaDbConnector;
 use Hypervel\Database\Connectors\MySqlConnector;
 use Hypervel\Database\Connectors\PostgresConnector;
 use Hypervel\Database\Connectors\SQLiteConnector;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
-use Hypervel\Foundation\Application;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -27,15 +27,13 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
-use function basename;
-use function bin2hex;
+use function chdir;
 use function defined;
 use function dirname;
 use function extension_loaded;
+use function getcwd;
 use function json_decode;
-use function random_bytes;
 use function str_replace;
-use function sys_get_temp_dir;
 
 class DatabaseConnectorTest extends TestCase
 {
@@ -725,90 +723,45 @@ class DatabaseConnectorTest extends TestCase
         $connector->connect($config);
     }
 
-    /**
-     * Reject missing SQLite paths when no application root exists.
-     */
-    #[DataProvider('missingSQLitePathProvider')]
-    public function testSQLiteRejectsMissingPathsWithoutAnApplicationRoot(bool $absolute): void
+    public function testSQLiteReportsAMissingAbsolutePath(): void
     {
-        $database = 'missing-' . bin2hex(random_bytes(16)) . '.sqlite';
+        $database = ParallelTesting::tempDir('DatabaseConnectorTest') . '/missing.sqlite';
+        $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection'])->getMock();
+        $connector->expects($this->never())->method('createConnection');
 
-        if ($absolute) {
-            $database = sys_get_temp_dir() . '/' . $database;
+        try {
+            $connector->connect(['database' => $database]);
+            $this->fail('A missing database file reached connection creation.');
+        } catch (SQLiteDatabaseDoesNotExistException $exception) {
+            $this->assertSame($database, $exception->path);
         }
-
-        $process = new Process([
-            PHP_BINARY,
-            '-r',
-            <<<'PHP'
-                require $argv[1];
-
-                $container = new \Hypervel\Container\Container;
-                \Hypervel\Container\Container::setInstance($container);
-
-                $connector = new class extends \Hypervel\Database\Connectors\SQLiteConnector {
-                    public function createConnection(string $dsn, array $config, array $options): \PDO
-                    {
-                        throw new \LogicException('The missing path unexpectedly reached connection creation.');
-                    }
-                };
-
-                try {
-                    $connector->connect(['database' => $argv[2]]);
-                    $exception = null;
-                } catch (\Throwable $throwable) {
-                    $exception = $throwable;
-                }
-
-                echo json_encode([
-                    'base_path_defined' => defined('BASE_PATH'),
-                    'application_bound' => $container->has(\Hypervel\Contracts\Foundation\Application::class),
-                    'exception' => $exception === null ? null : $exception::class,
-                    'path' => $exception instanceof \Hypervel\Database\SQLiteDatabaseDoesNotExistException
-                        ? $exception->path
-                        : null,
-                ], JSON_THROW_ON_ERROR);
-                PHP,
-            dirname(__DIR__, 2) . '/vendor/autoload.php',
-            $database,
-        ]);
-        $process->mustRun();
-
-        $this->assertSame([
-            'base_path_defined' => false,
-            'application_bound' => false,
-            'exception' => SQLiteDatabaseDoesNotExistException::class,
-            'path' => $database,
-        ], json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR));
     }
 
-    /**
-     * Provide missing absolute and relative SQLite paths.
-     */
-    public static function missingSQLitePathProvider(): array
+    public function testSQLiteRejectsARelativeFilenameEvenWhenTheWorkingDirectoryHasThatFile(): void
     {
-        return [
-            'absolute' => [true],
-            'relative' => [false],
-        ];
-    }
+        $filesystem = new Filesystem;
+        $directory = ParallelTesting::tempDir('DatabaseConnectorTest');
+        $filesystem->deleteDirectory($directory);
+        $filesystem->ensureDirectoryExists($directory);
+        $filesystem->put($directory . '/database.sqlite', 'untouched');
+        $workingDirectory = getcwd();
+        $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection'])->getMock();
+        $connector->expects($this->never())->method('createConnection');
 
-    /**
-     * Resolve relative SQLite paths against the application root.
-     */
-    public function testSQLiteRelativePathResolvesAgainstApplicationRoot(): void
-    {
-        new Application(__DIR__);
-
-        $config = ['database' => basename(__FILE__)];
-        $dsn = 'sqlite:' . __FILE__;
-        $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = $this->versionedPdo('3.40.1');
-        $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
-        $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
-
-        $this->assertTrue(Application::getInstance()->has(ApplicationContract::class));
-        $this->assertSame($connection, $connector->connect($config));
+        try {
+            chdir($directory);
+            $connector->connect(['database' => 'database.sqlite']);
+            $this->fail('A relative filename was resolved against the working directory.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'SQLite database [database.sqlite] must be an absolute path. In application configuration build it with database_path().',
+                $exception->getMessage(),
+            );
+            $this->assertSame('untouched', $filesystem->get($directory . '/database.sqlite'));
+        } finally {
+            chdir($workingDirectory);
+            $filesystem->deleteDirectory($directory);
+        }
     }
 
     public function testSQLiteNamedMemoryDatabasesMayBeConnectedTo(): void

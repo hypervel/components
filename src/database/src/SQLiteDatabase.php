@@ -34,17 +34,38 @@ class SQLiteDatabase
     }
 
     /**
-     * Compare configured databases without opening them. Only ordinary paths
-     * get the connector's application directory fallback.
+     * Ensure a configured database name means the same file wherever the process was started.
+     *
+     * An ordinary filename must be absolute. In-memory names and `file:` URIs are used as written.
+     *
+     * @throws InvalidArgumentException
      */
-    public static function identity(string $database, string $connection, string $basePath): string
+    public static function ensureAbsoluteFilename(string $database, ?string $connection = null): void
+    {
+        if (str_starts_with($database, '/') || static::isUri($database) || static::isInMemory($database)) {
+            return;
+        }
+
+        $target = $connection === null ? '' : " on connection [{$connection}]";
+
+        throw new InvalidArgumentException(
+            "SQLite database [{$database}]{$target} must be an absolute path. In application configuration build it with database_path()."
+        );
+    }
+
+    /**
+     * Compare configured databases without opening them.
+     */
+    public static function identity(string $database, string $connection): string
     {
         if ($database === ':memory:') {
             return "private-memory:{$connection}";
         }
 
         if (! static::isUri($database)) {
-            return 'file:' . (realpath($database) ?: realpath($basePath . '/' . $database) ?: $database);
+            static::ensureAbsoluteFilename($database, $connection);
+
+            return 'file:' . (realpath($database) ?: $database);
         }
 
         $uri = self::parseUri($database);
