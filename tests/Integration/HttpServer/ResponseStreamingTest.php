@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\HttpServer;
 
+use GuzzleHttp\Cookie\CookieJar;
 use Hypervel\Engine\Http\V2\Client as Http2Client;
 use Hypervel\Engine\Http\V2\Request as Http2Request;
 use Swoole\Coroutine\Socket;
@@ -49,6 +50,15 @@ class ResponseStreamingTest extends HttpServerIntegrationTestCase
         $this->assertStringContainsString('raw=a%2Fb', $cookie);
         $this->assertStringContainsString('partitioned', strtolower($cookie));
         $this->assertStringNotContainsString('a%252Fb', $cookie);
+    }
+
+    public function testRememberCookieForDottedGuardSurvivesARoundTrip(): void
+    {
+        $options = ['cookies' => new CookieJar];
+        $response = $this->request('GET', '/remember-cookie', $options);
+        $this->assertStringStartsWith('remember_admin%2Eapi_', $response->getHeaderLine('Set-Cookie'));
+
+        $this->assertSame('remembered', (string) $this->request('GET', '/remember-cookie', $options)->getBody());
     }
 
     public function testHttpOneBinaryResponsesHonorRangesAndHead(): void

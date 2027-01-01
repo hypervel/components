@@ -6,6 +6,7 @@ namespace Hypervel\Sanctum\Http\Middleware;
 
 use Closure;
 use Hypervel\Auth\AuthenticationException;
+use Hypervel\Auth\GuardKey;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
@@ -72,7 +73,7 @@ class AuthenticateSession implements AuthenticatesSessions
             $passwordHash = $user->getAuthPassword();
             $hasStaleRecallerHash = $guard->viaRemember()
                 && ! $this->validateRecallerPasswordHash($request, $guard, $passwordHash);
-            $storedHash = $session->get('password_hash_' . $name);
+            $storedHash = $session->get(GuardKey::passwordHash((string) $name));
             $hasStaleSessionHash = $storedHash !== null
                 && ! $this->validatePasswordHash($guard, $passwordHash, $storedHash);
 
@@ -142,7 +143,7 @@ class AuthenticateSession implements AuthenticatesSessions
     protected function storePasswordHashInSession(Request $request, string $guard, StatefulGuard $guardInstance, Authenticatable $user): void
     {
         $request->session()->put(
-            "password_hash_{$guard}",
+            GuardKey::passwordHash($guard),
             $guardInstance->hashPasswordForCookie($user->getAuthPassword())
         );
     }

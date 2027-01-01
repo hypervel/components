@@ -98,7 +98,7 @@ class PasskeyRegistrationRequest extends FormRequest
     public function registrationOptions(): PublicKeyCredentialCreationOptions
     {
         /** @var null|string $serialized */
-        $serialized = $this->session()->pull('passkey.registration_options_' . Passkeys::guardName());
+        $serialized = $this->session()->pull(Passkeys::registrationOptionsKey());
 
         if (! is_string($serialized) || $serialized === '') {
             throw ValidationException::withMessages([

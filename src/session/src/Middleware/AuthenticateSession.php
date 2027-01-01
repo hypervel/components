@@ -7,6 +7,7 @@ namespace Hypervel\Session\Middleware;
 use BadMethodCallException;
 use Closure;
 use Hypervel\Auth\AuthenticationException;
+use Hypervel\Auth\GuardKey;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Contracts\Auth\StatefulGuard;
@@ -58,11 +59,12 @@ class AuthenticateSession implements AuthenticatesSessions
             }
         }
 
-        $sessionPasswordHash = $request->session()->get('password_hash_' . $this->auth->getDefaultDriver());
+        $key = GuardKey::passwordHash($this->auth->getDefaultDriver());
+        $sessionPasswordHash = $request->session()->get($key);
 
         if ($sessionPasswordHash === null) {
             $this->storePasswordHashInSession($request);
-            $sessionPasswordHash = $request->session()->get('password_hash_' . $this->auth->getDefaultDriver());
+            $sessionPasswordHash = $request->session()->get($key);
         }
 
         if (! $this->validatePasswordHash($passwordHash, $sessionPasswordHash)) {
@@ -91,7 +93,7 @@ class AuthenticateSession implements AuthenticatesSessions
 
         $passwordHash = $this->resolveStatefulGuard()->hashPasswordForCookie($passwordHash);
 
-        $request->session()->put('password_hash_' . $this->auth->getDefaultDriver(), $passwordHash);
+        $request->session()->put(GuardKey::passwordHash($this->auth->getDefaultDriver()), $passwordHash);
     }
 
     /**

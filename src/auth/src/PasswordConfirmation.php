@@ -17,7 +17,7 @@ final class PasswordConfirmation
      */
     public static function sessionKey(string $guard): string
     {
-        return "auth.password_confirmed_at_{$guard}";
+        return 'auth.password_confirmed_at_' . GuardKey::segment($guard);
     }
 
     /**

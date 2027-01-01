@@ -131,9 +131,9 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         $this->provider = $provider;
         $this->timebox = $timebox ?: new Timebox;
 
-        $classHash = hash('xxh128', static::class);
-        $this->hashedName = 'login_' . $this->name . '_' . $classHash;
-        $this->hashedRecallerName = 'remember_' . $this->name . '_' . $classHash;
+        $suffix = GuardKey::segment($this->name) . '_' . hash('xxh128', static::class);
+        $this->hashedName = 'login_' . $suffix;
+        $this->hashedRecallerName = 'remember_' . $suffix;
         $this->userContextKey = $this->contextKey('user');
         $this->missingUserContextKey = $this->contextKey('missing_user');
         $this->loggedOutContextKey = $this->contextKey('loggedOut');
@@ -543,12 +543,12 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         if ($passwordHash) {
             $this->session->put(
-                'password_hash_' . $this->name,
+                GuardKey::passwordHash($this->name),
                 $this->hashPasswordForCookie($passwordHash)
             );
         } else {
             // A hash left by a previous user would log this passwordless user out.
-            $this->session->remove('password_hash_' . $this->name);
+            $this->session->remove(GuardKey::passwordHash($this->name));
         }
 
         // If the user should be permanently "remembered" by the application we will
@@ -738,7 +738,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         $this->rehashUserPasswordForDeviceLogout($password);
 
         $this->session->put(
-            'password_hash_' . $this->name,
+            GuardKey::passwordHash($this->name),
             $this->hashPasswordForCookie($user->getAuthPassword())
         );
 

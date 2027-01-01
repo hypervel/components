@@ -6,6 +6,7 @@ namespace Hypervel\Passkeys;
 
 use Closure;
 use Hypervel\Auth\AuthenticationRedirects;
+use Hypervel\Auth\GuardKey;
 use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
@@ -378,6 +379,18 @@ class Passkeys
         return self::container()
             ->make(AuthFactory::class)
             ->getDefaultDriver();
+    }
+
+    /** @internal */
+    public static function registrationOptionsKey(): string
+    {
+        return 'passkey.registration_options_' . GuardKey::segment(self::guardName());
+    }
+
+    /** @internal */
+    public static function verificationOptionsKey(): string
+    {
+        return 'passkey.verification_options_' . GuardKey::segment(self::guardName());
     }
 
     /**

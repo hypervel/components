@@ -663,7 +663,7 @@ if (Auth::attemptWhen([
 
 Via the `Auth` facade's `guard` method, you may specify which guard instance you would like to utilize when authenticating the user. This allows you to manage authentication for separate parts of your application using entirely separate authenticatable models or user tables.
 
-The guard name passed to the `guard` method should correspond to one of the guards configured in your `auth.php` configuration file:
+Pass the exact name from `auth.guards` to `guard()`. Names like `admin`, `admin.api` and `admin%2Eapi` are independent. Pass the original name to authentication and password confirmation methods. Hypervel encodes it when building session keys and remember-me cookies.
 
 ```php
 if (Auth::guard('admin')->attempt($credentials)) {

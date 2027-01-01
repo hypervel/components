@@ -32,7 +32,7 @@ class PasskeyRegistrationController extends Controller
 
         $serialized = WebAuthn::toJson($options);
 
-        $request->session()->put('passkey.registration_options_' . Passkeys::guardName(), $serialized);
+        $request->session()->put(Passkeys::registrationOptionsKey(), $serialized);
 
         return response()->json([
             'options' => WebAuthn::toBrowserArray($options),
