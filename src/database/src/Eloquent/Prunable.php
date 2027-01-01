@@ -23,30 +23,33 @@ trait Prunable
         $total = 0;
         $events = null;
 
-        $this->prunable()
-            ->when(static::isSoftDeletable(), function ($query) {
-                $query->withTrashed();
-            })->chunkById($chunkSize, function ($models) use (&$events, &$total) {
-                $models->each(function ($model) use (&$total) {
-                    try {
-                        $model->prune();
+        $query = $this->prunable();
+        $query->getQuery()->requireWriter();
+        if (static::isSoftDeletable()) {
+            $query->withTrashed();
+        }
 
-                        ++$total;
-                    } catch (Throwable $e) {
-                        if (Coroutine::causedByCancellation($e)) {
-                            throw $e;
-                        }
+        $query->chunkById($chunkSize, function ($models) use (&$events, &$total) {
+            $models->each(function ($model) use (&$total) {
+                try {
+                    $model->prune();
 
-                        app(ExceptionHandler::class)->report($e);
+                    ++$total;
+                } catch (Throwable $e) {
+                    if (Coroutine::causedByCancellation($e)) {
+                        throw $e;
                     }
-                });
 
-                $events ??= app(Dispatcher::class);
-
-                if ($events->hasListeners(ModelsPruned::class)) {
-                    $events->dispatch(new ModelsPruned(static::class, $total));
+                    app(ExceptionHandler::class)->report($e);
                 }
             });
+
+            $events ??= app(Dispatcher::class);
+
+            if ($events->hasListeners(ModelsPruned::class)) {
+                $events->dispatch(new ModelsPruned(static::class, $total));
+            }
+        });
 
         return $total;
     }

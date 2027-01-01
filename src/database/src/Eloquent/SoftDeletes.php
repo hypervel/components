@@ -106,15 +106,12 @@ trait SoftDeletes
             return 0;
         }
 
-        // We will actually pull the models from the database table and call delete on
-        // each of them individually so that their events get fired properly with a
-        // correct set of attributes in case the developers wants to check these.
         $key = ($instance = new static)->getKeyName();
-
+        $query = $instance->withTrashed()->whereIn($key, $instance->prepareKeysForQuery($key, $ids));
+        $query->getQuery()->requireWriter();
         $count = 0;
 
-        // Forward through the existing instance; a static call would construct another model first.
-        foreach ($instance->withTrashed()->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
+        foreach ($query->get() as $model) {
             if ($model->forceDelete()) {
                 ++$count;
             }

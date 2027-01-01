@@ -2384,14 +2384,12 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return 0;
         }
 
-        // We will actually pull the models from the database table and call delete on
-        // each of them individually so that their events get fired properly with a
-        // correct set of attributes in case the developers wants to check these.
         $key = ($instance = new static)->getKeyName();
-
+        $query = $instance->whereIn($key, $instance->prepareKeysForQuery($key, $ids));
+        $query->getQuery()->requireWriter();
         $count = 0;
 
-        foreach ($instance->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
+        foreach ($query->get() as $model) {
             if ($model->delete()) {
                 ++$count;
             }

@@ -18,10 +18,14 @@ trait MassPrunable
     {
         $softDeletable = static::isSoftDeletable();
 
-        $query = tap($this->prunable(), function (Builder $query) use ($chunkSize, $softDeletable): void {
-            $query->when($softDeletable, fn (Builder $query): Builder => $query->withTrashed())
-                ->when(! $query->getQuery()->limit, fn (Builder $query): Builder => $query->limit($chunkSize));
-        });
+        $query = $this->prunable();
+        $query->getQuery()->requireWriter();
+        if ($softDeletable) {
+            $query->withTrashed();
+        }
+        if (! $query->getQuery()->limit) {
+            $query->limit($chunkSize);
+        }
 
         $total = 0;
         $events = null;
@@ -41,7 +45,7 @@ trait MassPrunable
                     $key = $base->writeKey ?? ($model->hasPrimaryKey() ? $model->getKeyName() : null)
                         ?? throw new LogicException('Call identifiedBy() in prunable() to identify rows for joined pruning on [' . static::class . '].');
                     $qualifiedKey = $batch->qualifyColumn($key);
-                    $ids = (clone $base)->select($qualifiedKey)->useWritePdo()->pluck($qualifiedKey);
+                    $ids = (clone $base)->select($qualifiedKey)->pluck($qualifiedKey);
 
                     if ($ids->isEmpty()) {
                         break;

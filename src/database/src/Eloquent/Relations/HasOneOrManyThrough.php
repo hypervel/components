@@ -709,14 +709,17 @@ abstract class HasOneOrManyThrough extends Relation
         }
 
         $key = $model->getKeyName();
+        $query = clone $this->query;
+        $query->getQuery()->requireWriter();
+        $column = $model->getQualifiedKeyName();
 
         // Pluck applies casts; restore binary binding intent for keys selected by the framework.
-        $ids = $this->allRelatedIds()->map(fn ($id) => $model->encodeBinaryAttributeForDatabase($key, $id));
+        $ids = $query->select($column)->pluck($column)->map(fn ($id) => $model->encodeBinaryAttributeForDatabase($key, $id));
 
         // The selection already applied the relation's scopes, including explicit removals.
         $this->updateRelatedKeys(
             $model->newQueryWithoutRelationships()->withoutGlobalScopes(),
-            $model->getQualifiedKeyName(),
+            $column,
             $ids,
             $columns,
         );

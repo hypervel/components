@@ -5695,8 +5695,7 @@ class Builder implements BuilderContract
      */
     public function updateOrInsert(array $attributes, array|callable $values = []): bool
     {
-        ConnectionName::requireWritable($this->connection->getNameWithReadWriteType());
-        $query = (clone $this)->useWritePdo()->where($attributes);
+        $query = (clone $this)->requireWriter()->where($attributes);
         $exists = $query->exists();
 
         if (! is_array($values)) {
@@ -6261,6 +6260,19 @@ class Builder implements BuilderContract
         $this->useWritePdo = true;
 
         return $this;
+    }
+
+    /**
+     * A read that decides a mutation cannot use a replica, even on an explicit reader alias.
+     *
+     * @internal
+     * @return $this
+     */
+    public function requireWriter(): static
+    {
+        ConnectionName::requireWritable($this->connection->getNameWithReadWriteType());
+
+        return $this->useWritePdo();
     }
 
     /**

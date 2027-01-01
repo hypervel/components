@@ -1176,7 +1176,7 @@ trait HasPermissions
         array $columns,
         ?array $ids = null,
     ): Collection {
-        $query = $relation->newPivotQuery()->select($columns);
+        $query = $relation->newPivotQuery()->requireWriter()->select($columns);
 
         if ($ids !== null) {
             $query->whereIn($relation->getRelatedPivotKeyName(), $ids);

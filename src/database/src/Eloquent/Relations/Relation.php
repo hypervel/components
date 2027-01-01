@@ -10,6 +10,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\ArrayReader;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -24,6 +25,7 @@ use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
+use InvalidArgumentException;
 use Stringable;
 
 use function array_chunk;
@@ -410,6 +412,13 @@ abstract class Relation implements BuilderContract
         // Prepare scopes once so counting bindings and splitting the update do not replay them.
         $query = $query->applyScopes()->withoutGlobalScopes();
         $connection = $query->getConnection();
+        // The update uses a fresh model query, which can pick up a different scoped default.
+        $target = ConnectionName::requireWritable($connection->getNameWithReadWriteType());
+        $related = $this->getBaseQuery()->getConnection();
+        if ($connection !== $related && $target !== $related->getNameWithReadWriteType()) {
+            throw new InvalidArgumentException("Cannot touch related rows on [{$target}]. Build the relationship inside the intended connection scope.");
+        }
+
         $base = $query->getQuery();
 
         // Limits and offsets select across the whole list and must not be reapplied per chunk.

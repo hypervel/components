@@ -1512,11 +1512,9 @@ class BelongsToMany extends Relation
 
         // Pivot queries return raw keys; retain their binary binding intent without decoding them.
         $key = $this->relatedKey;
-        $ids = $this->allRelatedIds()->map(fn ($id) => $this->related->prepareBinaryAttributesForDatabase([$key => $id])[$key]);
+        $ids = $this->newPivotQuery()->requireWriter()->pluck($this->relatedPivotKey)
+            ->map(fn ($id) => $this->related->prepareBinaryAttributesForDatabase([$key => $id])[$key]);
 
-        // If we actually have IDs for the relation, we will run the query to update all
-        // the related model's timestamps, to make sure these all reflect the changes
-        // to the parent models. This will help us keep any caching synced up here.
         // Pivot selection does not apply related-model scopes, but explicit removals still apply.
         $this->updateRelatedKeys(
             $this->getRelated()->newQueryWithoutRelationships()->withoutGlobalScopes($this->query->removedScopes()),
