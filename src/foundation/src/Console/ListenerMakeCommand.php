@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -14,8 +13,6 @@ use function str_replace;
 
 class ListenerMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
@@ -23,7 +20,8 @@ class ListenerMakeCommand extends GeneratorCommand
                     {name : The name of the listener}
                     {--e|event= : The event class being listened for}
                     {--f|force : Create the class even if the listener already exists}
-                    {--queued : Indicates the event listener should be queued}';
+                    {--queued : Indicates the event listener should be queued}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

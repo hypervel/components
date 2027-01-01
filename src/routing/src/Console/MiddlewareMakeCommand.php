@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 
 class MiddlewareMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
-    protected ?string $signature = 'make:middleware {name : The name of the middleware}';
+    protected ?string $signature = 'make:middleware {name : The name of the middleware}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

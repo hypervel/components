@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
@@ -19,8 +18,6 @@ use function trim;
 
 class ComponentMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The console command name.
      */
@@ -44,7 +41,11 @@ class ComponentMakeCommand extends GeneratorCommand
     protected function generate(): void
     {
         if (! $this->generatesClass()) {
-            $this->writeView();
+            $this->call('make:view', [
+                'name' => $this->getView(),
+                '--force' => $this->option('force'),
+                '--test' => $this->option('test'),
+            ]);
 
             return;
         }
@@ -52,18 +53,9 @@ class ComponentMakeCommand extends GeneratorCommand
         parent::generate();
 
         if (! $this->option('inline')) {
-            $this->writeView();
+            $path = $this->viewPath($this->getView()) . '.blade.php';
+            $this->queueFile($path, $this->files->get($this->paths()->stub(__DIR__ . '/stubs/view.stub')), 'View', reuse: true);
         }
-    }
-
-    /**
-     * Write the view for the component.
-     */
-    protected function writeView(): void
-    {
-        $path = $this->viewPath($this->getView()) . '.blade.php';
-
-        $this->queueFile($path, $this->files->get($this->paths()->stub(__DIR__ . '/stubs/view.stub')), 'View', reuse: ! $this->option('view'));
     }
 
     protected function buildClass(string $name): string
@@ -124,6 +116,7 @@ class ComponentMakeCommand extends GeneratorCommand
             ['inline', null, InputOption::VALUE_NONE, 'Create a component that renders an inline view'],
             ['view', null, InputOption::VALUE_NONE, 'Create an anonymous component with only a view'],
             ['path', null, InputOption::VALUE_REQUIRED, 'The location where the component view should be created'],
+            ['test', null, InputOption::VALUE_NONE, 'Generate an accompanying PHPUnit test'],
             ['force', 'f', InputOption::VALUE_NONE, 'Create the class even if the component already exists'],
         ];
     }

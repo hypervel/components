@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
@@ -18,8 +17,6 @@ use function str_replace;
 
 class MailMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
@@ -27,7 +24,8 @@ class MailMakeCommand extends GeneratorCommand
                     {name : The name of the mailable}
                     {--f|force : Create the class even if the mailable already exists}
                     {--m|markdown= : Create a new Markdown template for the mailable}
-                    {--view= : Create a new Blade template for the mailable}';
+                    {--view= : Create a new Blade template for the mailable}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

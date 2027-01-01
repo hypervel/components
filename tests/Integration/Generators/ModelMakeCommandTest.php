@@ -343,15 +343,12 @@ class ModelMakeCommandTest extends TestCase
     {
         $module = $this->createTemporaryModule();
 
-        // Without src/Models, the model is generated directly in the module root namespace.
         $this->artisan('make:model', ['name' => 'Category', '--module' => $module->name])
             ->assertExitCode(0);
 
-        $categoryPath = $module->sourcePath('Category.php');
+        $categoryPath = $module->sourcePath('Models/Category.php');
         $this->assertFileExists($categoryPath);
-        $this->assertStringContainsString('namespace Modules\Shop;', file_get_contents($categoryPath));
-
-        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+        $this->assertStringContainsString('namespace Modules\Shop\Models;', file_get_contents($categoryPath));
 
         $this->artisan('make:model', [
             'name' => 'Post',

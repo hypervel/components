@@ -12,12 +12,10 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 
-use function array_keys;
-use function array_values;
-use function dirname;
 use function in_array;
 use function preg_match;
 use function str_replace;
+use function strtr;
 use function trim;
 
 class ModuleMakeCommand extends Command implements PromptsForMissingInput
@@ -76,61 +74,17 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
             return self::FAILURE;
         }
 
-        $package = "{$vendor}/{$name}";
+        $stub = $files->get($paths->stub(__DIR__ . '/stubs/module.composer.stub'));
         $namespace = "{$baseNamespace}\\{$studlyName}";
-        $providerClass = "{$studlyName}ServiceProvider";
-        $provider = "{$namespace}\\Providers\\{$providerClass}";
+        $composer = strtr($stub, [
+            '{{ package }}' => "{$vendor}/{$name}",
+            '{{ name }}' => $name,
+            '{{ studlyName }}' => $studlyName,
+            '{{ namespace }}' => str_replace('\\', '\\\\', $namespace),
+        ]);
 
-        $this->writeStub(
-            $files,
-            $paths->stub(__DIR__ . '/stubs/module.composer.stub'),
-            "{$directory}/composer.json",
-            [
-                '{{ package }}' => $package,
-                '{{ name }}' => $name,
-                '{{ studlyName }}' => $studlyName,
-                '{{ namespace }}' => str_replace('\\', '\\\\', $namespace),
-                '{{ provider }}' => str_replace('\\', '\\\\', $provider),
-            ],
-        );
-
-        $this->writeStub(
-            $files,
-            $paths->stub(__DIR__ . '/stubs/provider.stub'),
-            "{$directory}/src/Providers/{$providerClass}.php",
-            [
-                '{{ namespace }}' => "{$namespace}\\Providers",
-                '{{ class }}' => $providerClass,
-            ],
-        );
-
-        $this->writeStub(
-            $files,
-            $paths->stub(__DIR__ . '/stubs/module.routes.stub'),
-            "{$directory}/routes/web.php",
-            [
-                '{{ package }}' => $package,
-                '{{ name }}' => $name,
-                '{{ studlyName }}' => $studlyName,
-                '{{ namespace }}' => $namespace,
-                '{{ provider }}' => $provider,
-            ],
-        );
-
-        $this->writeStub(
-            $files,
-            $paths->stub(__DIR__ . '/../../../database/src/Console/Seeds/stubs/seeder.stub'),
-            "{$directory}/database/seeders/DatabaseSeeder.php",
-            [
-                '{{ namespace }}' => "{$namespace}\\Database\\Seeders",
-                '{{ class }}' => 'DatabaseSeeder',
-            ],
-        );
-
-        foreach (['src/Models', 'database/factories', 'database/migrations', 'tests/Feature', 'tests/Unit'] as $subdirectory) {
-            $files->ensureDirectoryExists("{$directory}/{$subdirectory}");
-            $files->put("{$directory}/{$subdirectory}/.gitkeep", '');
-        }
+        $files->ensureDirectoryExists($directory);
+        $files->replace("{$directory}/composer.json", $composer);
 
         $syncResult = $this->call('module:sync');
 
@@ -141,21 +95,6 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
         $this->components->info("Module [{$name}] created successfully.");
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Write a stub file to the target path with the given replacements.
-     *
-     * @param array<string, string> $replacements
-     */
-    protected function writeStub(Filesystem $files, string $stubPath, string $targetPath, array $replacements): void
-    {
-        $files->ensureDirectoryExists(dirname($targetPath));
-
-        $files->put(
-            $targetPath,
-            str_replace(array_keys($replacements), array_values($replacements), $files->get($stubPath)),
-        );
     }
 
     /**

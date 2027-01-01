@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace {{ namespace }};
 
 use Hypervel\Http\Resources\Json\ResourceCollection;
+use {{ resource }};
 
 final class {{ class }} extends ResourceCollection
 {
+    public ?string $collects = {{ collects }}::class;
 }

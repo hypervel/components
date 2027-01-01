@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 
 class JobMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
@@ -18,7 +15,8 @@ class JobMakeCommand extends GeneratorCommand
                     {name : The name of the job}
                     {--f|force : Create the class even if the job already exists}
                     {--sync : Indicates that the job should be synchronous}
-                    {--batched : Indicates that the job should be batchable}';
+                    {--batched : Indicates that the job should be batchable}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

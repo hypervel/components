@@ -10,6 +10,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\ProviderRegistrations;
 
 use function count;
+use function realpath;
 use function sprintf;
 
 final class StubPublishCommand extends Command
@@ -26,14 +27,22 @@ final class StubPublishCommand extends Command
         $stubs = [];
         foreach ($registrations->stubDirectories as $directory) {
             foreach ($files->files($directory) as $stub) {
-                if ($stub->getExtension() === 'stub') {
-                    $stubs[$stub->getPathname()] = $stub->getFilename();
+                if ($stub->getExtension() !== 'stub') {
+                    continue;
                 }
+
+                $name = $stub->getFilename();
+                $path = $stub->getPathname();
+                if (isset($stubs[$name]) && realpath($stubs[$name]) !== $stub->getRealPath()) {
+                    $this->fail("Conflicting stub sources [{$stubs[$name]}] and [{$path}]. Give each stub a unique filename.");
+                }
+
+                $stubs[$name] = $path;
             }
         }
 
         $published = 0;
-        foreach ($stubs as $from => $name) {
+        foreach ($stubs as $name => $from) {
             if ($publisher->publish($from, $paths->root . '/stubs/' . $name)) {
                 ++$published;
             }

@@ -4,19 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 
 class JobMiddlewareMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'make:job-middleware
                     {name : The name of the middleware}
-                    {--f|force : Create the class even if the job middleware already exists}';
+                    {--f|force : Create the class even if the job middleware already exists}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

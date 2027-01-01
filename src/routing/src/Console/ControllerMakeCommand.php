@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputOption;
 
 final class ControllerMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     protected ?string $name = 'make:controller';
 
     protected string $description = 'Create a single-action controller';
@@ -31,6 +28,7 @@ final class ControllerMakeCommand extends GeneratorCommand
     protected function getOptions(): array
     {
         return [
+            ['test', null, InputOption::VALUE_NONE, 'Generate an accompanying PHPUnit test'],
             ['force', null, InputOption::VALUE_NONE, 'Create the class even if the controller already exists'],
         ];
     }

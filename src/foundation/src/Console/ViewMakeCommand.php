@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 
@@ -16,15 +15,14 @@ use function trim;
 
 class ViewMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'make:view
                     {name : The name of the view}
                     {--extension=blade.php : The extension of the generated view}
-                    {--f|force : Create the view even if the view already exists}';
+                    {--f|force : Create the view even if the view already exists}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.
@@ -69,12 +67,8 @@ class ViewMakeCommand extends GeneratorCommand
         return $this->paths()->stub(__DIR__ . '/stubs/view.stub');
     }
 
-    protected function handleTestCreation(string $name): bool
+    protected function generateTest(string $name): void
     {
-        if (! $this->option('test')) {
-            return false;
-        }
-
         $prefix = $this->testNamespacePrefix();
         $segments = explode('.', Str::after($name, '::'));
         $class = $prefix . 'Feature\View\\' . implode('\\', array_map(Str::studly(...), $segments)) . 'Test';
@@ -85,7 +79,5 @@ class ViewMakeCommand extends GeneratorCommand
         );
 
         $this->queueFile($this->paths()->classPath($class, $this->localModule()), $contents, 'Test');
-
-        return true;
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
@@ -19,15 +18,14 @@ use function str_replace;
 
 class NotificationMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'make:notification
                     {name : The name of the notification}
                     {--f|force : Create the class even if the notification already exists}
-                    {--m|markdown= : Create a new Markdown template for the notification}';
+                    {--m|markdown= : Create a new Markdown template for the notification}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

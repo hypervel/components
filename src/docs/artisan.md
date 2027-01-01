@@ -1234,7 +1234,7 @@ Run `vendor/bin/hypervel` from the package containing `tests/app.php` to generat
 <a name="stub-customization"></a>
 ## Stub Customization
 
-Run `php artisan stub:publish` in an application or `vendor/bin/hypervel stub:publish` in a package. Edit the templates in the project's `stubs/` directory. Generators use these templates even when targeting a module. Publishing keeps existing files unless you pass `--force`. Use `--existing` to replace only previously published files.
+Run `php artisan stub:publish` in an application or `vendor/bin/hypervel stub:publish` in a package. Edit the templates in the project's `stubs/` directory. Generators use these templates even when targeting a module. Publishing keeps existing files unless you pass `--force`. Use `--existing` to replace only previously published files. Give each template a unique filename. If two different files have the same name, publication stops before writing any templates, even with `--force`.
 
 Keep the spaces in placeholders such as `{{ class }}` and `{{ namespace }}`. PHP files pass a syntax check before the generator writes them. Replace unfinished method bodies, template exceptions and failing test instructions before using the generated code.
 

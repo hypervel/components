@@ -65,8 +65,18 @@ class StubPublishCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->assertFileExists($this->stubsPath . '/module.composer.stub');
-        $this->assertFileExists($this->stubsPath . '/module.routes.stub');
         $this->assertSame([$this->stubsPath . '/controller.stub'], $this->filesystem->glob($this->stubsPath . '/controller*.stub'));
+    }
+
+    public function testConflictingStubNamesFailBeforeWritingEvenWithForce(): void
+    {
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory(dirname(self::SOURCE));
+
+        $this->artisan('stub:publish', ['--force' => true])
+            ->assertExitCode(1)
+            ->assertOutputContains('stubs/class.stub')
+            ->assertOutputContains('Fixtures/class.stub');
+        $this->assertDirectoryDoesNotExist($this->stubsPath);
     }
 
     public function testExistingDoesNotCreateTheStubsDirectory(): void

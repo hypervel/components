@@ -39,13 +39,13 @@ php artisan make:resource UserResource
 <a name="generating-resource-collections"></a>
 #### Resource Collections
 
-Use `UserResource::collection($users)` to apply the same fields to each item. Generate a dedicated collection when you need [collection metadata](#adding-meta-data). Use a name ending in `Collection` or pass `--collection`.
+Use `UserResource::collection($users)` to apply the same fields to each item. Generate a dedicated collection when you need [collection metadata](#adding-meta-data). Pass the existing item resource with `--collects`. For JSON:API, use the item resource’s `collection()` method.
 
 ```shell
-php artisan make:resource UserCollection
+php artisan make:resource UserCollection --collects=UserResource
 ```
 
-Set [`$collects`](#customizing-the-underlying-resource-class) explicitly to keep a missing item resource from exposing all visible model fields.
+The generated class declares [`$collects`](#customizing-the-underlying-resource-class) explicitly. Select fields in the item’s `toArray()` method. Only JSON:API resources support an `$attributes` list.
 
 <a name="concept-overview"></a>
 ## Concept Overview
@@ -184,7 +184,7 @@ return User::all()->toResourceCollection(CustomUserCollection::class);
 By default, resource collections do not allow any addition of custom meta data that may need to be returned with your collection. If you would like to customize the resource collection response, you may create a dedicated resource to represent the collection:
 
 ```shell
-php artisan make:resource UserCollection
+php artisan make:resource UserCollection --collects=UserResource
 ```
 
 Once the resource collection class has been generated, you may easily define any meta data that should be included with the response:
@@ -197,8 +197,10 @@ namespace App\Http\Resources;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-class UserCollection extends ResourceCollection
+final class UserCollection extends ResourceCollection
 {
+    public ?string $collects = UserResource::class;
+
     /**
      * Transform the resource collection into an array.
      *
@@ -387,8 +389,10 @@ namespace App\Http\Resources;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-class UserCollection extends ResourceCollection
+final class UserCollection extends ResourceCollection
 {
+    public ?string $collects = UserResource::class;
+
     /**
      * Transform the resource collection into an array.
      *
@@ -881,8 +885,10 @@ namespace App\Http\Resources;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-class UserCollection extends ResourceCollection
+final class UserCollection extends ResourceCollection
 {
+    public ?string $collects = UserResource::class;
+
     /**
      * Transform the resource collection into an array.
      *

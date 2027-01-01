@@ -69,9 +69,7 @@ class ProviderMakeCommandTest extends TestCase
         $this->assertFileContains([
             'namespace App\Providers;',
             'use Hypervel\Support\ServiceProvider;',
-            'class FooServiceProvider extends ServiceProvider',
-            'public function register()',
-            'public function boot()',
+            'final class FooServiceProvider extends ServiceProvider',
         ], 'app/Providers/FooServiceProvider.php');
 
         $this->assertEquals([

@@ -14,6 +14,18 @@ declare(strict_types=1);
  *
  * Update this file whenever a command's signature intentionally changes.
  */
+$testOption = [
+    'name' => 'test',
+    'shortcut' => null,
+    'negatable' => false,
+    'valueRequired' => false,
+    'valueOptional' => false,
+    'isArray' => false,
+    'acceptValue' => false,
+    'default' => false,
+    'description' => 'Generate an accompanying PHPUnit test',
+];
+
 return [
     \Hypervel\Auth\Console\ClearResetsCommand::class => [
         'name' => 'auth:clear-resets',
@@ -1638,6 +1650,7 @@ return [
                 'default' => null,
                 'description' => 'The location where the component view should be created',
             ],
+            $testOption,
             [
                 'name' => 'force',
                 'shortcut' => 'f',
@@ -1793,6 +1806,7 @@ return [
                 'default' => null,
                 'description' => 'The terminal command that will be used to invoke the class',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Foundation\Console\DevCommand::class => [
@@ -2376,6 +2390,7 @@ return [
                 'default' => false,
                 'description' => 'Indicates that the job should be batchable',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Foundation\Console\JobMiddlewareMakeCommand::class => [
@@ -2401,6 +2416,7 @@ return [
                 'default' => false,
                 'description' => 'Create the class even if the job middleware already exists',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Encryption\Commands\KeyGenerateCommand::class => [
@@ -2502,6 +2518,7 @@ return [
                 'default' => false,
                 'description' => 'Indicates the event listener should be queued',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Foundation\Console\MailMakeCommand::class => [
@@ -2549,6 +2566,7 @@ return [
                 'default' => false,
                 'description' => 'Create a new Blade template for the mailable',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Foundation\Console\ModelMakeCommand::class => [
@@ -2662,6 +2680,7 @@ return [
                 'default' => false,
                 'description' => 'Create store and update form request classes for the model',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Foundation\Console\ModuleListCommand::class => [
@@ -2754,6 +2773,7 @@ return [
                 'default' => false,
                 'description' => 'Create a new Markdown template for the notification',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Foundation\Console\ObserverMakeCommand::class => [
@@ -2942,6 +2962,7 @@ return [
     ],
     \Hypervel\Foundation\Console\ResourceMakeCommand::class => [
         'name' => 'make:resource',
+        'dispatcherOptionOffset' => 0,
         'arguments' => [
             [
                 'name' => 'name',
@@ -2975,15 +2996,15 @@ return [
                 'description' => 'Create a JSON:API resource',
             ],
             [
-                'name' => 'collection',
-                'shortcut' => 'c',
+                'name' => 'collects',
+                'shortcut' => null,
                 'negatable' => false,
-                'valueRequired' => false,
+                'valueRequired' => true,
                 'valueOptional' => false,
                 'isArray' => false,
-                'acceptValue' => false,
-                'default' => false,
-                'description' => 'Create a resource collection',
+                'acceptValue' => true,
+                'default' => null,
+                'description' => 'Create a collection for the given item resource',
             ],
         ],
     ],
@@ -3436,6 +3457,7 @@ return [
                 'default' => false,
                 'description' => 'Create the view even if the view already exists',
             ],
+            $testOption,
         ],
     ],
     \Hypervel\Notifications\Console\NotificationTableCommand::class => [
@@ -4099,6 +4121,7 @@ return [
             ],
         ],
         'options' => [
+            $testOption,
             [
                 'name' => 'force',
                 'shortcut' => null,
@@ -4123,6 +4146,7 @@ return [
                 'description' => 'The name of the middleware',
             ],
         ],
+        'options' => [$testOption],
     ],
     \Hypervel\Session\Console\SessionGarbageCollectCommand::class => [
         'name' => 'session:garbage-collect',

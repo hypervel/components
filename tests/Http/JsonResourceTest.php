@@ -15,6 +15,7 @@ use Hypervel\Http\Resources\MissingValue;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Support\UndefinedValue;
 use Hypervel\Tests\TestCase;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function json_decode;
@@ -22,6 +23,17 @@ use function json_last_error;
 
 class JsonResourceTest extends TestCase
 {
+    public function testPlainResourceRejectsJsonApiFieldLists(): void
+    {
+        $resource = new class(['name' => 'Ada', 'internal_note' => 'private']) extends JsonResource {
+            public array $attributes = ['name'];
+        };
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('toArray()');
+        $resource->resolve(Request::create('/'));
+    }
+
     public function testJsonResourceNullAttributes(): void
     {
         $model = new class extends Model {

@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console\Fixtures\Commands;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputInterface;
 
 class GeneratorCommandStub extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
-    protected ?string $name = 'make:test-stub';
+    protected ?string $signature = 'make:test-stub {name} {--test : Generate an accompanying PHPUnit test}';
 
     protected string $description = 'Test stub command';
 

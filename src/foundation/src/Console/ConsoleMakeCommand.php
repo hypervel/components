@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Stringable;
 
@@ -12,15 +11,14 @@ use function str_replace;
 
 class ConsoleMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'make:command
                     {name : The name of the command}
                     {--f|force : Create the class even if the console command already exists}
-                    {--command= : The terminal command that will be used to invoke the class}';
+                    {--command= : The terminal command that will be used to invoke the class}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.

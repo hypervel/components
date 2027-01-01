@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\ComponentMakeCommand;
+use Hypervel\Foundation\Console\ViewMakeCommand;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -119,6 +120,14 @@ class ComponentMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('tests/Feature/View/Components/Nested/FooTest.php');
     }
 
+    public function testAnonymousComponentWithTestGeneratesTheViewTest(): void
+    {
+        $this->artisan('make:component', ['name' => 'Foo', '--view' => true, '--test' => true])->assertSuccessful();
+        $this->assertFilenameNotExists('app/View/Components/Foo.php');
+        $this->assertFilenameExists('resources/views/components/foo.blade.php');
+        $this->assertFileContains(['components.foo'], 'tests/Feature/View/Components/FooTest.php');
+    }
+
     public function testViewPublicationFailureDoesNotReportSuccess(): void
     {
         $files = Double::for(new Filesystem)->passthru();
@@ -129,6 +138,7 @@ class ComponentMakeCommandTest extends TestCase
         $command->setHypervel($this->app);
         $application = new ConsoleApplication;
         $application->addCommand($command);
+        $application->addCommand(new ViewMakeCommand($files));
         $tester = new CommandTester($command);
 
         try {

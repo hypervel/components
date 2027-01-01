@@ -6,7 +6,6 @@ namespace Hypervel\Console;
 
 use ArrayObject;
 use Closure;
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\Concerns\FindsAvailableModels;
 use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
@@ -81,10 +80,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     {
         parent::__construct();
 
-        if (isset(class_uses_recursive($this)[CreatesMatchingTest::class])) {
-            $this->addTestOptions(); // @phpstan-ignore method.notFound (provided by CreatesMatchingTest, checked above)
-        }
-
         $this->files = $files;
 
         $this->getDefinition()->addOption(new InputOption(
@@ -141,9 +136,17 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         $path = $this->getPath($name);
         $this->queueFile($path, $this->sortImports($this->buildClass($name)), $this->type);
 
-        if (isset(class_uses_recursive($this)[CreatesMatchingTest::class])) {
-            $this->handleTestCreation($name); // @phpstan-ignore method.notFound (provided by CreatesMatchingTest, checked above)
+        if ($this->hasOption('test') && $this->option('test')) {
+            $this->generateTest($name);
         }
+    }
+
+    protected function generateTest(string $name): void
+    {
+        $this->call('make:test', [
+            'name' => $this->testNamespacePrefix() . 'Feature\\' . Str::after($name, $this->rootNamespace()) . 'Test',
+            '--force' => $this->hasOption('force') && $this->option('force'),
+        ]);
     }
 
     private function selectModule(string $name): void
@@ -224,7 +227,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
     protected function modelNamespace(): string
     {
-        return $this->rootNamespace() . (is_dir($this->sourcePath('Models')) ? 'Models\\' : '');
+        return $this->rootNamespace() . 'Models\\';
     }
 
     protected function qualifyModel(string $model): string
@@ -480,10 +483,11 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     {
         $short = class_basename($type);
         $token = '{{ ' . $placeholder . ' }}';
-        if (strcasecmp($short, class_basename($name)) === 0 || strcasecmp($short, $imported) === 0) {
+        $conflict = strcasecmp($short, class_basename($name)) === 0 || strcasecmp($short, $imported) === 0;
+        if ($conflict || strcasecmp($this->getNamespace($type), $this->getNamespace($name)) === 0) {
             $stub = str_replace("use {$token};\n", '', $stub);
 
-            return '\\' . $type;
+            return $conflict ? '\\' . $type : $short;
         }
 
         $stub = str_replace($token, $type, $stub);

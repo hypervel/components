@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Database\Migrations\MigrationCreator;
@@ -16,14 +15,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 use function array_keys;
 use function array_values;
 use function Hypervel\Prompts\multiselect;
-use function is_dir;
 use function sprintf;
 use function str_replace;
 
 class ModelMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
@@ -37,7 +33,8 @@ class ModelMakeCommand extends GeneratorCommand
                     {--policy : Create a new policy for the model}
                     {--s|seed : Create a new seeder for the model}
                     {--p|pivot : Indicates if the generated model should be a custom intermediate table model}
-                    {--R|requests : Create store and update form request classes for the model}';
+                    {--R|requests : Create store and update form request classes for the model}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.
@@ -169,7 +166,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function getDefaultNamespace(string $rootNamespace): string
     {
-        return is_dir($this->sourcePath('Models')) ? $rootNamespace . '\Models' : $rootNamespace;
+        return $rootNamespace . '\Models';
     }
 
     /**

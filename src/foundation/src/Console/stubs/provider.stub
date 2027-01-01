@@ -8,19 +8,4 @@ use Hypervel\Support\ServiceProvider;
 
 final class {{ class }} extends ServiceProvider
 {
-    /**
-     * Register services.
-     */
-    public function register(): void
-    {
-        //
-    }
-
-    /**
-     * Bootstrap services.
-     */
-    public function boot(): void
-    {
-        //
-    }
 }

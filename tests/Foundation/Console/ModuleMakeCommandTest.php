@@ -52,7 +52,7 @@ class ModuleMakeCommandTest extends TestCase
     #[TestWith(['OrderManagement', 'order-management', 'OrderManagement'])]
     #[TestWith(['order-management', 'order-management', 'OrderManagement'])]
     #[TestWith(['order_management', 'order-management', 'OrderManagement'])]
-    public function testNormalizesNameCreatesFileTreeWithCustomConfigAndCallsSync(
+    public function testNormalizesNameWritesOnlyTheManifestAndCallsSync(
         string $inputName,
         string $expectedSlug,
         string $expectedStudly,
@@ -75,36 +75,18 @@ class ModuleMakeCommandTest extends TestCase
         $root = $this->app->basePath("modules/{$expectedSlug}");
         $composer = json_decode($this->files->get("{$root}/composer.json"), true, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertSame("acme/{$expectedSlug}", $composer['name']);
-        $this->assertSame('hypervel-module', $composer['type']);
-        $this->assertSame('1.0.0', $composer['version']);
+        $this->assertSame(['.', '..', 'composer.json'], scandir($root));
         $this->assertSame([
-            "Acme\\{$expectedStudly}\\" => 'src/',
-            "Acme\\{$expectedStudly}\\Database\\Factories\\" => 'database/factories/',
-            "Acme\\{$expectedStudly}\\Database\\Seeders\\" => 'database/seeders/',
-            "Acme\\{$expectedStudly}\\Tests\\" => 'tests/',
-        ], $composer['autoload']['psr-4']);
-        $this->assertSame(
-            ["Acme\\{$expectedStudly}\\Providers\\{$expectedStudly}ServiceProvider"],
-            $composer['extra']['hypervel']['providers'],
-        );
-
-        $providerPath = "{$root}/src/Providers/{$expectedStudly}ServiceProvider.php";
-        $this->assertFileExists($providerPath);
-        $this->assertStringContainsString("namespace Acme\\{$expectedStudly}\\Providers;", $this->files->get($providerPath));
-        $this->assertStringContainsString("class {$expectedStudly}ServiceProvider extends ServiceProvider", $this->files->get($providerPath));
-
-        $routesPath = "{$root}/routes/web.php";
-        $this->assertFileExists($routesPath);
-        $this->assertStringContainsString("{$expectedStudly} Web Routes", $this->files->get($routesPath));
-
-        $seederPath = "{$root}/database/seeders/DatabaseSeeder.php";
-        $this->assertFileExists($seederPath);
-        $this->assertStringContainsString("namespace Acme\\{$expectedStudly}\\Database\\Seeders;", $this->files->get($seederPath));
-
-        foreach (['src/Models', 'database/factories', 'database/migrations', 'tests/Feature', 'tests/Unit'] as $directory) {
-            $this->assertFileExists("{$root}/{$directory}/.gitkeep");
-        }
+            'name' => "acme/{$expectedSlug}",
+            'type' => 'hypervel-module',
+            'version' => '1.0.0',
+            'autoload' => ['psr-4' => [
+                "Acme\\{$expectedStudly}\\" => 'src/',
+                "Acme\\{$expectedStudly}\\Database\\Factories\\" => 'database/factories/',
+                "Acme\\{$expectedStudly}\\Database\\Seeders\\" => 'database/seeders/',
+                "Acme\\{$expectedStudly}\\Tests\\" => 'tests/',
+            ]],
+        ], $composer);
     }
 
     #[TestWith(['123blog'])]
@@ -124,8 +106,8 @@ class ModuleMakeCommandTest extends TestCase
     {
         $this->files->ensureDirectoryExists($this->app->basePath('stubs'));
         $this->files->put(
-            $this->app->basePath('stubs/module.routes.stub'),
-            "<?php\n// custom routes for {{ name }}\n",
+            $this->app->basePath('stubs/module.composer.stub'),
+            '{"description":"custom {{ name }}"}',
         );
 
         Artisan::command('module:sync', fn (): int => Command::SUCCESS);
@@ -134,8 +116,8 @@ class ModuleMakeCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertSame(
-            "<?php\n// custom routes for billing\n",
-            $this->files->get($this->app->basePath('modules/billing/routes/web.php')),
+            '{"description":"custom billing"}',
+            $this->files->get($this->app->basePath('modules/billing/composer.json')),
         );
     }
 

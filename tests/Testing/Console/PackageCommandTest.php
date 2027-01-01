@@ -91,15 +91,25 @@ class PackageCommandTest extends TestCase
     private function registerResources(): void
     {
         $this->command('make:provider', 'PackageProvider')->mustRun();
-        $this->files->replaceInFile('public function boot(): void
-    {
-        //', <<<'PHP'
-            public function boot(): void
+        $this->files->replace($this->root . '/src/Providers/PackageProvider.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace Example\Providers;
+
+            use Hypervel\Support\ServiceProvider;
+
+            final class PackageProvider extends ServiceProvider
+            {
+                public function boot(): void
                 {
                     $this->publishes([dirname(__DIR__, 2) . '/source.php' => $this->app->configPath('published.php')], 'example');
                     $this->loadViewsFrom(dirname(__DIR__, 2) . '/templates', 'courier.mail');
                     $this->loadMigrationsFrom(dirname(__DIR__, 2) . '/database/migrations');
-            PHP, $this->root . '/src/Providers/PackageProvider.php');
+                }
+            }
+            PHP);
         $this->files->put($this->root . '/source.php', '<?php return ["published" => true];');
     }
 
