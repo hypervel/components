@@ -11,8 +11,6 @@ use DateTimeInterface;
 use Hypervel\Contracts\Database\Query\Builder as BuilderContract;
 use Hypervel\Contracts\Database\Query\ConditionExpression;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
-use Hypervel\Contracts\Pagination\CursorPaginator as CursorPaginatorContract;
-use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Concerns\BuildsQueries;
@@ -27,6 +25,7 @@ use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\RecordsNotFoundException;
 use Hypervel\Pagination\Cursor;
+use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
@@ -4086,14 +4085,14 @@ class Builder implements BuilderContract
      * This is more efficient on larger data-sets, etc.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
-     * @return PaginatorContract<TKey, TValue>
+     * @return Paginator<TKey, TValue, Collection<TKey, TValue>>
      */
     public function simplePaginate(
         int $perPage = 15,
         ExpressionContract|array|string $columns = ['*'],
         string $pageName = 'page',
         ?int $page = null,
-    ): PaginatorContract {
+    ): Paginator {
         $page = $page ?? Paginator::resolveCurrentPage($pageName);
 
         $this->offset(($page - 1) * $perPage)->limit($perPage + 1);
@@ -4110,14 +4109,14 @@ class Builder implements BuilderContract
      * This is more efficient on larger data-sets, etc.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
-     * @return CursorPaginatorContract<int, TValue>
+     * @return CursorPaginator<int, TValue, Collection<int, TValue>>
      */
     public function cursorPaginate(
         int $perPage = 15,
         ExpressionContract|array|string $columns = ['*'],
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
-    ): CursorPaginatorContract {
+    ): CursorPaginator {
         return $this->paginateUsingCursor(
             $perPage,
             $columns instanceof ExpressionContract ? [$columns] : $columns,

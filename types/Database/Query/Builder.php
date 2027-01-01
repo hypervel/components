@@ -51,8 +51,8 @@ function test(Builder $query, EloquentBuilder $userQuery): void
     assertType('Hypervel\Support\LazyCollection<int, stdClass>', $query->lazyById());
     assertType('Hypervel\Support\LazyCollection<int, stdClass>', $query->lazyByIdDesc());
     assertType('Hypervel\Pagination\LengthAwarePaginator<int, stdClass, Hypervel\Support\Collection<int, stdClass>>', $query->paginate());
-    assertType('Hypervel\Contracts\Pagination\Paginator<int, stdClass>', $query->simplePaginate());
-    assertType('Hypervel\Contracts\Pagination\CursorPaginator<int, stdClass>', $query->cursorPaginate());
+    assertType('Hypervel\Pagination\Paginator<int, stdClass, Hypervel\Support\Collection<int, stdClass>>', $query->simplePaginate());
+    assertType('Hypervel\Pagination\CursorPaginator<int, stdClass, Hypervel\Support\Collection<int, stdClass>>', $query->cursorPaginate());
     assertType('Hypervel\Database\Eloquent\Collection<int, User>', $userQuery->get());
     assertType('User|null', $userQuery->first());
     assertType(

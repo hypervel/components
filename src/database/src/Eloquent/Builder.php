@@ -101,7 +101,7 @@ use function substr;
 class Builder implements BuilderContract
 {
     /**
-     * @use BuildsQueries<int, TModel, Collection<int, TModel>>
+     * @use BuildsQueries<int, TModel, Collection<int, TModel>, Collection<int, TModel>>
      * @use QueriesRelationships<TModel>
      */
     use BuildsQueries, ForwardsCalls, QueriesRelationships {

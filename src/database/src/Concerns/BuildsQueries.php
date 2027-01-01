@@ -47,6 +47,7 @@ use function substr;
  * @template TKey of array-key
  * @template TValue
  * @template TCollection of Collection<TKey, TValue> = Collection<TKey, TValue>
+ * @template TCursorCollection of Collection<int, TValue> = Collection<int, TValue>
  *
  * @mixin QueryBuilder<TKey, TValue>
  */
@@ -480,7 +481,7 @@ trait BuildsQueries
      * Paginate the given query using a cursor paginator.
      *
      * @param array<array-key, ExpressionContract|string>|string $columns
-     * @return CursorPaginator<int, TValue, TCollection>
+     * @return CursorPaginator<int, TValue, TCursorCollection>
      */
     protected function paginateUsingCursor(
         int $perPage,
@@ -674,7 +675,7 @@ trait BuildsQueries
      *
      * @param TCollection $items
      * @param array<string, mixed> $options
-     * @return CursorPaginator<int, TValue, TCollection>
+     * @return CursorPaginator<int, TValue, TCursorCollection>
      */
     protected function cursorPaginator(Collection $items, int $perPage, ?Cursor $cursor, array $options): CursorPaginator
     {
