@@ -1922,6 +1922,8 @@ return Blade::render('Hello, {{ $name }}', ['name' => 'Julian Bashir']);
 
 For a trusted template generated at runtime, use `Blade::renderUncached($template, $data)`. Blade compiles the string in memory on every call. It creates no source or compiled file for that string. Named views included by the template keep their normal caching behavior.
 
+Enable [OPcache for the CLI](/docs/{{version}}/deployment#php-configuration) in production. Without it, PHP keeps distinct text literals from runtime templates in worker memory until the worker exits.
+
 > [!WARNING]
 > Both methods execute PHP. Never use untrusted input as template source. Pass it as data and display it with escaped `{{ }}` expressions.
 
