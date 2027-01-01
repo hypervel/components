@@ -381,7 +381,7 @@ trait CreatesApplication
      */
     protected function prepareApplicationEnvironment(ApplicationContract $app): void
     {
-        if (! ($this->loadEnvironmentVariables ?? false)) {
+        if (empty($this->loadEnvironmentVariables)) {
             $app->instance(LoadEnvironmentVariables::class, new LoadEnvironmentVariablesFromArray([]));
             if ($this->isRunningTestCase() && method_exists($this, 'beforeApplicationDestroyed')) {
                 $this->beforeApplicationDestroyed($this->maskInheritedApplicationEnvironment());
