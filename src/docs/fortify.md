@@ -838,6 +838,8 @@ Passwordless passkey login is scoped to the selected guard provider's Eloquent m
 
 The `{passkey}` route binding is scoped to the currently authenticated passkey owner. An authenticated user receives the same not-found response for another user's passkey as for an identifier that does not exist. This owner scope also applies to application routes that use a `{passkey}` parameter; administrative routes that manage another user's passkeys should use a different parameter name and query that passkey explicitly.
 
+Passwordless login looks up the owner by the value stored in `passkeys.user_id`. Use matching key types in both tables. Choose integer keys, `uuid()` or `ulid()`.
+
 The default migration uses Hypervel's configured morph key type. Applications using UUID or ULID owner keys should configure the framework morph key type before running the passkeys migration, and every owner model sharing the `passkeys` table must use that same key type. A custom migration must store at least 1,364 case-sensitive characters in `credential_id` and preserve its unique index.
 
 To customize the passkey record itself, extend the package model and select it during boot:

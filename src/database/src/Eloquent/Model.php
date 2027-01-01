@@ -3511,7 +3511,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Get the current key for a query that takes a model, even when its original key differs.
+     * Get the current key as stored in this model's primary key column, even when its original key differs.
+     * For a foreign key, match the value the relationship writes.
      *
      * @internal
      */

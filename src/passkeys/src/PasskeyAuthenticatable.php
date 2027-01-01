@@ -35,9 +35,9 @@ trait PasskeyAuthenticatable
                 $connection = $passkeyModel::getConnectionResolver()?->getDefaultConnection();
             }
 
-            // Fix the credential store and owner before a surrounding connection scope can end.
+            // Resolve the credential store and owner before a surrounding connection scope can end.
             $type = $model->getMorphClass();
-            $id = $model->getKeyForDatabase();
+            $id = $model->getKey();
             $delete = static fn () => $passkeyModel::on($connection)
                 ->where('user_type', $type)
                 ->where('user_id', $id)
