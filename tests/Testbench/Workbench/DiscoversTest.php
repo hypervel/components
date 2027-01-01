@@ -94,7 +94,7 @@ class DiscoversTest extends TestCase
     #[Test]
     public function itCanResolveCommandsFromDiscovers(): void
     {
-        $this->artisan('workbench:inspire')->assertSuccessful();
+        $this->artisan('workbench:probe')->assertSuccessful()->assertOutputContains('Workbench is ready.');
     }
 
     #[Test]
