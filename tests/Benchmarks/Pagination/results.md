@@ -56,3 +56,20 @@ Compared with `9b7f7eee4` over five alternating process pairs with the default s
 Native string checks in place of `Str::contains()` in the loader's input validation gave overlapping ranges and were left out.
 
 In the same comparison, checking for a missing-key callback before reading the coroutine context took `translate-missing` from 1,430 to 1,260 ns (1,422–1,442 / 1,242–1,320).
+
+## Cursor boundaries fixed at construction
+
+Compared with `c6cf4b703d` over five alternating process pairs with the default samples. A cursor page reads its previous and next cursors when it is built, so converting or editing its items later cannot move them. The `cursor-page-` cases are in the [Eloquent harness](../Eloquent/README.md) and include the query. Times are in microseconds.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | ---: |
+| `cursor-build-15` | 0.82 | 19.41 | 0.81–0.84 / 19.11–20.57 |
+| `cursor-build-read-15` | 22.11 | 19.84 | 21.60–22.21 / 19.62–20.50 |
+| `cursor-page-15` | 109.66 | 129.25 | 105.12–110.35 / 127.37–130.19 |
+| `cursor-page-read-15` | 128.61 | 130.12 | 125.80–130.36 / 127.18–131.69 |
+| `cursor-page-pivot-15` | 249.29 | 276.86 | 248.02–253.74 / 271.23–279.11 |
+| `cursor-page-pivot-read-15` | 270.38 | 278.18 | 266.90–272.54 / 272.57–281.54 |
+
+The `-read-` cases call `nextCursor()` and `previousCursor()`, which `toArray()`, JSON and the link views do. A plain page that reads them is 1.5 µs slower, with overlapping ranges. A many-to-many page that reads them is 7.8 µs slower (2.9%): it hydrates its pivots in an after-query callback on a copy of the query, so they exist when the page is built. A page whose cursors are never read now pays for them: 19.6 µs (17.9%) plain and 27.6 µs (11.1%) through the relation. Peak heap per page rose from 31.5 to 34.6 KB, and from 64.4 to 73.3 KB through the relation.
+
+`cursor-build-through-15` cannot run before the change, because a converted item no longer holds the cursor keys. Against the earlier version that fixed the cursors on the first conversion, it took 29.27 → 25.95 µs (28.02–29.83 / 25.27–26.63).

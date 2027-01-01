@@ -11,7 +11,6 @@ use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use PDOException;
 use RuntimeException;
 use Throwable;
@@ -19,7 +18,6 @@ use Throwable;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function assert;
 use function file_exists;
 use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote_prefix;
@@ -44,12 +42,11 @@ abstract class BaseCommand extends Command
      */
     protected function getMigrationPaths(): array
     {
-        if ($this->input->hasOption('path') && $this->option('path')) {
-            return (new Collection($this->option('path')))->flatMap(function ($path) {
-                if ($path === null) {
-                    throw new InvalidArgumentException('The --path option requires a value.');
-                }
+        // Only omission selects the default paths. A blank path would resolve to the application root.
+        $paths = $this->optionStrings('path');
 
+        if ($paths !== []) {
+            return (new Collection($paths))->flatMap(function (string $path) {
                 if ($this->usingRealPath()) {
                     return [$path];
                 }
@@ -103,19 +100,16 @@ abstract class BaseCommand extends Command
      */
     protected function defaultSchemaPath(?string $database): string
     {
-        $name = Migrator::resolveMigrationConnectionName($database);
-
-        // A booted application always resolves a migration connection name.
-        assert($name !== null);
+        $name = Migrator::resolveMigrationConnectionName($database, $this->hypervel->make('config'));
 
         // Use the name schema:dump writes, even when a migration resolver returns a differently named connection.
         $connection = ConnectionName::parse($name)->base;
 
-        if (file_exists($path = database_path('schema/' . $connection . '-schema.dump'))) {
+        if (file_exists($path = $this->hypervel->databasePath('schema/' . $connection . '-schema.dump'))) {
             return $path;
         }
 
-        return database_path('schema/' . $connection . '-schema.sql');
+        return $this->hypervel->databasePath('schema/' . $connection . '-schema.sql');
     }
 
     /**

@@ -48,6 +48,8 @@ Every command also includes a "help" screen which displays and describes the com
 php artisan help migrate
 ```
 
+A command runs only by its full name or one of its aliases. A shortened name such as `queue:fl` fails and names the command it matched, because what a prefix selects changes when another command is registered.
+
 <a name="tinker"></a>
 ### Tinker (REPL)
 
@@ -688,6 +690,23 @@ $queue = $this->input('queue', 'default');
 ```
 
 If an argument and option have the same name, the argument takes precedence.
+
+When an argument or option selects what a command acts on, read it with `argumentString`, `argumentStrings`, `optionString` or `optionStrings`. Omitting the input returns its declared default, or `null` or an empty list when it has none. A declared default is held to the same rules. A bare option such as `--queue`, a blank value such as `--queue=""`, and a `null` or an empty list passed from code fail the command, so an empty shell variable cannot fall back to a default and widen the operation:
+
+```php
+/**
+ * Execute the console command.
+ */
+public function handle(): int
+{
+    $store = $this->optionString('store');
+    $features = $this->argumentStrings('features');
+
+    // ...
+}
+```
+
+Read a whole-number option with `optionInteger($name, $minimum, $maximum)`. Omitting the option returns its declared default or `null`. A bare option and any value other than decimal digits within the range fail the command, so a typo such as `--max=1o` cannot become zero.
 
 <a name="prompting-for-input"></a>
 ### Prompting for Input

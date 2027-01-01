@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
+use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\LocalFilesystemAdapter;
-use Hypervel\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
@@ -21,11 +22,14 @@ use function is_string;
 use function sprintf;
 use function trim;
 
-class FilesystemDisksAreReachable extends Diagnostic
+#[DiagnosticMetadata(group: 'storage', name: 'Filesystem disks connect')]
+final class FilesystemDisksAreReachable extends Diagnostic
 {
-    public string $name = 'Filesystem disks connect';
-
-    public string $group = 'storage';
+    public function __construct(
+        private readonly Configured $configured,
+        private readonly FilesystemManager $filesystems,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -53,21 +57,21 @@ class FilesystemDisksAreReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $disk = Configured::string('filesystems.default');
+        $disk = $this->configured->string('filesystems.default');
 
         if ($disk === null) {
             return $this->skip('not-configured');
         }
 
         try {
-            $resolved = Storage::getDisks()[$disk] ?? null;
+            $resolved = $this->filesystems->getDisks()[$disk] ?? null;
 
             if ($resolved instanceof LocalFilesystemAdapter) {
                 $this->probeLocalDisk($resolved->getConfig(), $resolved);
             } elseif ($resolved !== null) {
                 $resolved->exists('.hypervel-doctor');
             } else {
-                $configuration = Configured::filesystemDisk($disk) ?? [];
+                $configuration = $this->configured->filesystemDisk($disk) ?? [];
                 $driver = $configuration['driver'] ?? null;
 
                 if (! is_string($driver) || trim($driver) === '') {
@@ -78,7 +82,7 @@ class FilesystemDisksAreReachable extends Diagnostic
                 if ($driver === 'local') {
                     $this->probeLocalDisk($configuration);
                 } else {
-                    Storage::disk($disk)->exists('.hypervel-doctor');
+                    $this->filesystems->disk($disk)->exists('.hypervel-doctor');
                 }
             }
         } catch (Throwable $e) {

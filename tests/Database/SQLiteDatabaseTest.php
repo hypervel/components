@@ -8,8 +8,7 @@ use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
-
-use function basename;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class SQLiteDatabaseTest extends TestCase
 {
@@ -71,14 +70,14 @@ class SQLiteDatabaseTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Remove the [vfs] option from the SQLite URI on connection [tenant]');
 
-        SQLiteDatabase::identity('file:/tenant?mode=memory&cache=shared&vfs=memdb', 'tenant', __DIR__);
+        SQLiteDatabase::identity('file:/tenant?mode=memory&cache=shared&vfs=memdb', 'tenant');
     }
 
     public function testFileUriAndPathResolveToTheSameFile(): void
     {
         $this->assertSame(
-            SQLiteDatabase::identity(basename(__FILE__), 'first', __DIR__),
-            SQLiteDatabase::identity('file://' . __FILE__ . '?mode=ro', 'second', __DIR__),
+            SQLiteDatabase::identity(__FILE__, 'first'),
+            SQLiteDatabase::identity('file://' . __FILE__ . '?mode=ro', 'second'),
         );
     }
 
@@ -86,10 +85,21 @@ class SQLiteDatabaseTest extends TestCase
     {
         foreach (['file:example?mode=memory', 'file:?mode=memory&cache=shared'] as $database) {
             $this->assertNotSame(
-                SQLiteDatabase::identity($database, 'first', __DIR__),
-                SQLiteDatabase::identity($database, 'second', __DIR__),
+                SQLiteDatabase::identity($database, 'first'),
+                SQLiteDatabase::identity($database, 'second'),
             );
         }
+    }
+
+    #[TestWith(['database.sqlite'])]
+    #[TestWith(['./database.sqlite'])]
+    #[TestWith([''])]
+    public function testAnOrdinaryFilenameMustBeAbsolute(string $database): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("SQLite database [{$database}] on connection [tenant] must be an absolute path. In application configuration build it with database_path().");
+
+        SQLiteDatabase::identity($database, 'tenant');
     }
 
     #[DataProvider('configurationProvider')]

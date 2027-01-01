@@ -67,7 +67,8 @@ class DatabaseMigratorIntegrationTest extends TestCase
         $this->migrator = new Migrator(
             $repository = new DatabaseMigrationRepository($databaseManager, 'migrations'),
             $databaseManager,
-            new Filesystem
+            new Filesystem,
+            $this->app->make('config'),
         );
 
         $output = Double::for(OutputStyle::class)->strict();

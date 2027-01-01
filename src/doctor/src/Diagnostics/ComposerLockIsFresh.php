@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
-use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Doctor\Support\Composer;
 use Hypervel\Doctor\Support\Details;
-use Hypervel\Support\Facades\Process;
+use Hypervel\Foundation\Application;
+use Hypervel\Process\Factory as ProcessFactory;
+use Hypervel\Support\Composer;
 use LogicException;
 
 use function array_unique;
@@ -25,15 +26,14 @@ use function str_contains;
 use function str_starts_with;
 use function trim;
 
-class ComposerLockIsFresh extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'composer', name: 'composer.lock is fresh')]
+final class ComposerLockIsFresh extends Diagnostic implements Fixable
 {
-    public string $name = 'composer.lock is fresh';
-
-    public string $group = 'composer';
-
-    public function __construct(private readonly Application $application)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Application $app,
+        private readonly ProcessFactory $processes,
+        private readonly Composer $composer,
+    ) {
     }
 
     /**
@@ -75,16 +75,16 @@ class ComposerLockIsFresh extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file($this->application->projectPath('composer.json'))) {
+        if (! is_file($this->app->projectPath('composer.json'))) {
             return $this->skip('composer-missing');
         }
 
-        if (! is_file($this->application->projectPath('composer.lock'))) {
+        if (! is_file($this->app->projectPath('composer.lock'))) {
             return $this->fail('lock-missing')->fixable(EnvironmentMode::Local);
         }
 
-        $process = Process::path($this->application->projectPath())->run([
-            ...Composer::command(),
+        $process = $this->processes->path($this->app->projectPath())->run([
+            ...$this->composer->findComposer(),
             'validate',
             '--check-lock',
             '--no-check-publish',
@@ -132,8 +132,8 @@ class ComposerLockIsFresh extends Diagnostic implements Fixable
             default => throw new LogicException("Unexpected composer.lock result [{$result->code}]."),
         };
 
-        $process = Process::path($this->application->projectPath())->forever()->run([
-            ...Composer::command(),
+        $process = $this->processes->path($this->app->projectPath())->forever()->run([
+            ...$this->composer->findComposer(),
             ...$arguments,
             '--no-interaction',
         ]);

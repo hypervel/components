@@ -13,6 +13,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -91,6 +93,25 @@ class MigratorTest extends TestCase
         $migrator->getRepository()->log('count', 1);
 
         $this->assertSame([], $migrator->rollback());
+    }
+
+    #[TestWith([['step' => 0], 'The rollback step must be a positive integer.'])]
+    #[TestWith([['step' => '2'], 'The rollback step must be a positive integer.'])]
+    #[TestWith([['batch' => null], 'The rollback batch must be a positive integer.'])]
+    #[TestWith([['step' => 1, 'batch' => 1], 'A rollback takes a step or a batch limit, not both.'])]
+    public function testRollbackRejectsAnInvalidLimitInsteadOfUsingTheLastBatch(array $options, string $message): void
+    {
+        $this->subject->run([__DIR__ . '/Fixtures/Migrator']);
+
+        try {
+            $this->subject->rollback([__DIR__ . '/Fixtures/Migrator'], $options);
+
+            $this->fail('The invalid rollback limit was accepted.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+        }
+
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('people'));
     }
 
     public function testWithSkippedMigrations(): void

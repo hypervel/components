@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Fixtures\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 
+#[DiagnosticMetadata(group: 'testing', name: 'Testing diagnostic fixes shared state')]
 class FixesSharedStateDiagnostic extends Diagnostic implements Fixable
 {
-    public string $name = 'Testing diagnostic fixes shared state';
-
-    public string $group = 'testing';
-
     /**
      * Run the diagnostic.
      */

@@ -57,7 +57,7 @@ class ComposerAuditPassesTest extends TestCase
             ], JSON_THROW_ON_ERROR), exitCode: 1),
         ]);
 
-        $result = (new ComposerAuditPasses($this->app))->check();
+        $result = $this->app->makeTransient(ComposerAuditPasses::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('composer-audit-passes.vulnerable', $result->code);
@@ -73,7 +73,7 @@ class ComposerAuditPassesTest extends TestCase
             exitCode: $exitCode,
         )]);
 
-        $result = (new ComposerAuditPasses($this->app))->check();
+        $result = $this->app->makeTransient(ComposerAuditPasses::class)->check();
 
         $this->assertSame($status, $result->status->value);
         $this->assertSame('composer-audit-passes.' . $code, $result->code);
@@ -106,7 +106,7 @@ class ComposerAuditPassesTest extends TestCase
     {
         Process::fake();
 
-        $this->assertSame('composer-audit-passes.lock-missing', (new ComposerAuditPasses($this->app))->check()->code);
+        $this->assertSame('composer-audit-passes.lock-missing', $this->app->makeTransient(ComposerAuditPasses::class)->check()->code);
         Process::assertNothingRan();
     }
 }

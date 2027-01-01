@@ -8,7 +8,7 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Oidc\AuthCode;
 use Hypervel\Oidc\Bridge\IdTokenResponse;
 use Hypervel\Oidc\Client;
@@ -79,7 +79,7 @@ class ServiceProviderTest extends TestCase
             'queue.connections.logout' => ['driver' => 'redis', 'connection' => 'logout-jobs'],
         ]);
 
-        $this->assertContains('logout-jobs', ActiveDrivers::redisConnections());
+        $this->assertContains('logout-jobs', $this->app->make(RedisConnections::class)->names());
     }
 
     public function testCacheRestoresTheConfiguredPassportModels(): void

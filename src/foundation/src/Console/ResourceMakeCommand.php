@@ -11,12 +11,10 @@ use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Symfony\Component\Console\Input\InputOption;
 
 use function is_a;
-use function is_string;
 use function is_subclass_of;
 use function str_ends_with;
 use function str_replace;
 use function strcasecmp;
-use function trim;
 
 class ResourceMakeCommand extends GeneratorCommand
 {
@@ -38,7 +36,7 @@ class ResourceMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->paths()->stub(__DIR__ . '/stubs/' . match (true) {
-            $this->option('collects') !== null => 'resource-collection.stub',
+            $this->optionString('collects') !== null => 'resource-collection.stub',
             $this->option('json-api') => 'resource-json-api.stub',
             default => 'resource.stub',
         });
@@ -46,7 +44,7 @@ class ResourceMakeCommand extends GeneratorCommand
 
     protected function buildClass(string $name): string
     {
-        $item = $this->option('collects');
+        $item = $this->optionString('collects');
         if ($item === null && ! str_ends_with($name, 'Collection')) {
             return parent::buildClass($name);
         }
@@ -55,7 +53,7 @@ class ResourceMakeCommand extends GeneratorCommand
             $this->fail('For JSON:API collections, call the item resource’s collection() method.');
         }
 
-        if (! is_string($item) || trim($item) === '') {
+        if ($item === null) {
             $this->fail('Specify the item resource with --collects=UserResource.');
         }
 

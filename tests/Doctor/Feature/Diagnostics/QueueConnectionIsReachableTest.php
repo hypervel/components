@@ -49,7 +49,7 @@ class QueueConnectionIsReachableTest extends TestCase
 
         Schema::dropIfExists('doctor_jobs');
 
-        $result = (new QueueConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('doctor_jobs', $result->details);
@@ -60,7 +60,7 @@ class QueueConnectionIsReachableTest extends TestCase
     {
         config(['queue.default' => 'database', 'queue.connections.database' => ['driver' => 'database']]);
 
-        $result = (new QueueConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('database queue table is not configured', $result->details);
@@ -80,7 +80,7 @@ class QueueConnectionIsReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new QueueConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsReachable::class)->check();
 
         $this->assertSame($status, $result->status->value, $result->details ?? $result->summary);
 
@@ -121,7 +121,7 @@ class QueueConnectionIsReachableTest extends TestCase
             'queue.default' => 'redis',
             'queue.connections.redis' => ['driver' => 'redis', 'connection' => $configured],
         ]);
-        $result = RedisPingServer::check(new QueueConnectionIsReachable, $expected, '-ERR max number of clients reached');
+        $result = RedisPingServer::check($this->app->makeTransient(QueueConnectionIsReachable::class), $expected, '-ERR max number of clients reached');
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame("[redis]: Redis connection [{$expected}] rejected PING: ERR max number of clients reached", $result->details);
@@ -131,7 +131,7 @@ class QueueConnectionIsReachableTest extends TestCase
     {
         config(['queue.default' => 'remote', 'queue.connections.remote' => []]);
 
-        $result = (new QueueConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('[remote]: The [remote] queue connection does not have a driver.', $result->details);
@@ -141,7 +141,7 @@ class QueueConnectionIsReachableTest extends TestCase
     {
         config(['queue.default' => 'null', 'queue.connections' => []]);
 
-        $this->assertSame('pass', (new QueueConnectionIsReachable)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(QueueConnectionIsReachable::class)->check()->status->value);
     }
 
     #[DataProvider('remoteQueues')]
@@ -159,7 +159,7 @@ class QueueConnectionIsReachableTest extends TestCase
 
         Queue::shouldReceive('connection')->with('remote')->andReturn($queue);
 
-        $result = (new QueueConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsReachable::class)->check();
 
         $this->assertSame($fails ? 'fail' : 'pass', $result->status->value);
 

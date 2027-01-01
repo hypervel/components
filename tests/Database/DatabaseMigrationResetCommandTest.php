@@ -76,6 +76,21 @@ class DatabaseMigrationResetCommandTest extends TestCase
         $migrator->received('paths')->never();
     }
 
+    public function testABlankPathIsRejectedBeforeTheDatabaseIsOpened(): void
+    {
+        // Without a migrations table the command would otherwise succeed without reading the path.
+        $migrator = Double::for(Migrator::class)->strict();
+        $command = new ResetCommand($migrator);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->useDatabasePath(__DIR__);
+        $command->setHypervel($app);
+
+        $this->assertSame(1, $this->runCommand($command, ['--path' => ['']]));
+
+        $migrator->unused();
+    }
+
     /**
      * Run the reset command.
      */

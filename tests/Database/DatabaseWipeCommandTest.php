@@ -40,6 +40,7 @@ class DatabaseWipeCommandTest extends TestCase
         $app = new Application(__DIR__);
         $app->instance('env', 'development');
         $app->instance('db', $db);
+        $app->instance('config', new Repository);
 
         $command = new WipeCommand;
         $command->setHypervel($app);

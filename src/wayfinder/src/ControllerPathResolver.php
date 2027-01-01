@@ -18,13 +18,19 @@ use function substr;
 
 class ControllerPathResolver
 {
+    private readonly string $base;
+
     private ?string $realBase = null;
 
     /** @var null|array<string, string> */
     private ?array $packagePaths = null;
 
-    public function __construct(private ?string $base = null)
+    /**
+     * @param string $basePath the base path of the application whose controllers are resolved
+     */
+    public function __construct(string $basePath)
     {
+        $this->base = rtrim($basePath, '/');
     }
 
     /**
@@ -32,7 +38,7 @@ class ControllerPathResolver
      */
     public function resolve(string $path): string
     {
-        $base = $this->base ??= rtrim(base_path(), '/');
+        $base = $this->base;
 
         if (str_starts_with($path, $base . '/')) {
             return substr($path, strlen($base) + 1);

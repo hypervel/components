@@ -10,8 +10,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -78,22 +78,76 @@ class VendorPublishCommandTest extends TestCase
         $this->assertFileEquals($source, $dest);
     }
 
-    #[DataProvider('missingSelectorValues')]
-    public function testPublishOptionsRequireAValue(string $option, array $options): void
+    #[DataProvider('blankFilters')]
+    public function testABlankOrConflictingFilterPublishesNothing(array $options, string $message): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("The --{$option} option requires a value.");
+        $source = $this->sourceDir . '/config.php';
+        $dest = $this->destDir . '/config.php';
+        file_put_contents($source, '<?php return [];');
+        $this->registrations->publish(TestPublishProvider::class, [$source => $dest], 'test-config');
 
-        (void) $this->artisan('vendor:publish', $options);
+        $this->artisan('vendor:publish', $options + ['--force' => true])
+            ->assertOutputContains($message)
+            ->assertExitCode(1);
+
+        $this->assertFileDoesNotExist($dest);
     }
 
-    public static function missingSelectorValues(): array
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function blankFilters(): iterable
     {
-        return [
-            ['tag', ['--tag' => [null]]],
-            ['tag', ['--tag' => ['']]],
-            ['provider', ['--provider' => '', '--tag' => ['test-config']]],
-        ];
+        yield 'bare tag' => [['--tag' => [null]], 'The --tag option requires a value.'];
+        yield 'null tag from code' => [['--tag' => null], 'The --tag option requires a value.'];
+        yield 'blank tag' => [['--tag' => ['']], 'The --tag option requires a value.'];
+        yield 'blank final tag' => [['--tag' => ['test-config', ' ']], 'The --tag option requires a value.'];
+        yield 'blank provider with tag' => [['--provider' => '', '--tag' => ['test-config']], 'The --provider option requires a value.'];
+        yield 'blank provider' => [['--provider' => ''], 'The --provider option requires a value.'];
+        yield 'null provider from code' => [['--provider' => null], 'The --provider option requires a value.'];
+        yield 'all with a tag' => [['--all' => true, '--tag' => ['test-config']], 'The --all option cannot be combined with --provider or --tag.'];
+        yield 'all with a provider' => [['--all' => true, '--provider' => TestPublishProvider::class], 'The --all option cannot be combined with --provider or --tag.'];
+    }
+
+    public function testATagNamedZeroIsAFilter(): void
+    {
+        $source = $this->sourceDir . '/config.php';
+        $dest = $this->destDir . '/config.php';
+        file_put_contents($source, '<?php return [];');
+        $otherSource = $this->sourceDir . '/other.php';
+        $otherDest = $this->destDir . '/other.php';
+        file_put_contents($otherSource, '<?php return ["other"];');
+        $this->registrations->publish(TestPublishProvider::class, [$source => $dest], '0');
+        $this->registrations->publish(TestPublishProvider::class, [$otherSource => $otherDest]);
+
+        $this->artisan('vendor:publish', ['--tag' => ['0']])
+            ->assertExitCode(0);
+
+        $this->assertFileExists($dest);
+        $this->assertFileDoesNotExist($otherDest);
+    }
+
+    public function testAPromptedTagKeepsEverythingAfterItsLabel(): void
+    {
+        $source = $this->sourceDir . '/config.php';
+        $dest = $this->destDir . '/config.php';
+        file_put_contents($source, '<?php return [];');
+        $otherSource = $this->sourceDir . '/other.php';
+        $otherDest = $this->destDir . '/other.php';
+        file_put_contents($otherSource, '<?php return ["other"];');
+        $this->registrations->publish(TestPublishProvider::class, [$source => $dest], 'assets: admin');
+        $this->registrations->publish(TestPublishProvider::class, [$otherSource => $otherDest], 'assets');
+
+        $label = "Which provider or tag's files would you like to publish?";
+        $choice = '<fg=gray>Tag:</> assets: admin';
+
+        $this->artisan('vendor:publish', input: (new ConsoleInput)
+            ->answer($label, 'assets: admin')
+            ->choice($label, $choice, [$choice]))
+            ->assertExitCode(0);
+
+        $this->assertFileExists($dest);
+        $this->assertFileDoesNotExist($otherDest);
     }
 
     public function testPublishedAndSkippedPathsRemoveOnlyTheLeadingApplicationDirectory(): void

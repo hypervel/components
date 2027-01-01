@@ -6,14 +6,12 @@ namespace Hypervel\Saloon\Console\Commands;
 
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Saloon\Enums\Method;
-use InvalidArgumentException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_map;
 use function Hypervel\Prompts\select;
-use function is_string;
 use function str_replace;
 use function strtoupper;
 
@@ -91,14 +89,10 @@ class MakeRequest extends MakeCommand
      */
     protected function buildClass(string $name): string
     {
-        $method = $this->option('method') ?? 'GET';
-
-        if (! is_string($method)) {
-            throw new InvalidArgumentException('The method option must be a string.');
-        }
+        $method = $this->optionString('method') ?? 'GET';
 
         $method = Method::tryFrom(strtoupper($method))
-            ?? throw new InvalidArgumentException("The method [{$method}] is not supported.");
+            ?? $this->fail("The method [{$method}] is not supported.");
 
         return str_replace('{{ method }}', $method->name, parent::buildClass($name));
     }

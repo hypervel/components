@@ -6,6 +6,9 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+use PHPUnit\Framework\Attributes\TestWith;
+
+use function trim;
 
 class PolicyMakeCommandTest extends TestCase
 {
@@ -59,15 +62,6 @@ class PolicyMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
     }
 
-    public function testRejectsAnUnknownGuard(): void
-    {
-        $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
-        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => 'unknown'])
-            ->assertFailed()
-            ->assertOutputContains('Auth guard [unknown] is not defined.');
-        $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
-    }
-
     public function testGuardAndTargetCanUseTheSameModel(): void
     {
         config(['auth.providers.users.model' => 'App\Models\Admin']);
@@ -83,6 +77,17 @@ class PolicyMakeCommandTest extends TestCase
         $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'User'])->assertSuccessful();
 
         $this->assertFileContains(['public function view(User $user, \App\Models\User $model)'], 'app/Policies/FooPolicy.php');
+    }
+
+    public function testAnInvalidOrBlankModelIsRejectedBeforeThePolicyIsWritten(): void
+    {
+        foreach (['\Bar;Baz', '123Bar', 'Bar/', 'App//Bar', '   '] as $model) {
+            $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => $model])
+                ->assertOutputContains(trim($model) === '' ? 'The --model option requires a value.' : 'Invalid class name')
+                ->assertExitCode(1);
+
+            $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
+        }
     }
 
     public function testItCanGeneratePolicyFileForZeroNamedGuard(): void
@@ -101,15 +106,16 @@ class PolicyMakeCommandTest extends TestCase
         ], 'app/Policies/FooPolicy.php');
     }
 
-    public function testEmptyGuardOptionUsesDefaultGuard(): void
+    #[TestWith(['', 'The --guard option requires a value.'])]
+    #[TestWith(['missing', 'Auth guard [missing] is not defined.'])]
+    public function testABlankOrUnknownGuardFailsWithoutWritingThePolicy(string $guard, string $message): void
     {
         $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
-        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => ''])
-            ->assertExitCode(0);
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => $guard])
+            ->assertFailed()
+            ->assertOutputContains($message);
 
-        $this->assertFileContains([
-            'use Hypervel\Foundation\Auth\User;',
-        ], 'app/Policies/FooPolicy.php');
+        $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
     }
 
     public function testItCanGeneratePolicyFileForAModule(): void

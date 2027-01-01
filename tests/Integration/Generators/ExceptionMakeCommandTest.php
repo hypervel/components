@@ -38,4 +38,14 @@ class ExceptionMakeCommandTest extends TestCase
         $this->artisan('make:exception', ['name' => 'App\Exceptions\FooException'])->assertFailed();
         $this->assertSame('<?php // custom exception', file_get_contents($path));
     }
+
+    public function testAnExistingFileIsKeptEvenWhenItsClassCannotBeLoaded(): void
+    {
+        $this->app->make('files')->put($this->app->basePath('app/Exceptions/FooException.php'), '<?php // work in progress');
+
+        $this->artisan('make:exception', ['name' => 'FooException'])
+            ->assertOutputContains('already exists.');
+
+        $this->assertFileContains(['<?php // work in progress'], 'app/Exceptions/FooException.php');
+    }
 }

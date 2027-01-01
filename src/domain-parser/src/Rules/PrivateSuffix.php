@@ -7,7 +7,7 @@ namespace Hypervel\DomainParser\Rules;
 use Hypervel\DomainParser\DomainParser;
 use Stringable;
 
-class PrivateSuffix extends DomainRule
+final readonly class PrivateSuffix extends DomainRule
 {
     /**
      * Determine whether the domain passes the rule.

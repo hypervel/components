@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
-use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Facades\File;
 
 use function array_filter;
 use function array_keys;
@@ -18,10 +18,12 @@ use function json_decode;
 use function str_starts_with;
 use function substr;
 
-class ComposerJson
+final readonly class ComposerJson
 {
-    public function __construct(private readonly Application $application)
-    {
+    public function __construct(
+        private Application $app,
+        private Filesystem $files,
+    ) {
     }
 
     /**
@@ -29,7 +31,7 @@ class ComposerJson
      */
     public function exists(): bool
     {
-        return File::isFile($this->path());
+        return $this->files->isFile($this->path());
     }
 
     /**
@@ -83,7 +85,7 @@ class ComposerJson
             return null;
         }
 
-        $decoded = json_decode(File::get($this->path()), true);
+        $decoded = json_decode($this->files->get($this->path()), true);
 
         if (! is_array($decoded)) {
             return null;
@@ -129,6 +131,6 @@ class ComposerJson
      */
     private function path(): string
     {
-        return $this->application->projectPath('composer.json');
+        return $this->app->projectPath('composer.json');
     }
 }

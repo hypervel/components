@@ -9,6 +9,7 @@ use Hypervel\Cache\NullStore;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -21,15 +22,14 @@ use Throwable;
 use function str_replace;
 use function uniqid;
 
+#[DiagnosticMetadata(group: 'cache', name: 'Cache connects')]
 final class CacheStoreIsReachable extends Diagnostic
 {
-    public string $name = 'Cache connects';
-
-    public string $group = 'cache';
-
-    public function __construct(private readonly CacheManager $cache)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Configured $configured,
+        private readonly CacheManager $cache,
+        private readonly EnvironmentMode $mode,
+    ) {
     }
 
     /**
@@ -52,7 +52,7 @@ final class CacheStoreIsReachable extends Diagnostic
     public function check(): DiagnosticResult
     {
         $role = 'default';
-        $store = Configured::string('cache.default');
+        $store = $this->configured->string('cache.default');
 
         try {
             $default = $this->cache->store();
@@ -62,9 +62,9 @@ final class CacheStoreIsReachable extends Diagnostic
             }
 
             $role = 'coordination';
-            $store = Configured::string('cache.coordination_store');
+            $store = $this->configured->string('cache.coordination_store');
             $coordination = $this->cache->coordinationStore();
-            if ($coordination->getStore() instanceof WorkerArrayStore && EnvironmentMode::current()->isProduction()) {
+            if ($coordination->getStore() instanceof WorkerArrayStore && $this->mode->isProduction()) {
                 throw new RuntimeException('The worker-array store only coordinates one process. Select a shared store for production.');
             }
 

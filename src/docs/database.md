@@ -107,6 +107,8 @@ DB_CONNECTION=sqlite
 DB_DATABASE=/absolute/path/to/database.sqlite
 ```
 
+A relative filename such as `database/database.sqlite` is rejected, because which file it names would depend on the directory the process was started in. In a configuration file use `database_path('database.sqlite')`. In a `DB_URL`, write the absolute path after the three slashes: `sqlite:////absolute/path/to/database.sqlite`. `:memory:` and `file:` URIs are used as written.
+
 If Hypervel needs to compare two SQLite database locations, for example to check that tenant data lives in the same database, omit the `vfs` option from file URIs. A custom virtual filesystem can change which names refer to the same database.
 
 By default, foreign key constraints are enabled for SQLite connections. If you would like to disable them, you should set the `DB_FOREIGN_KEYS` environment variable to `false`:
@@ -1297,6 +1299,8 @@ You may specify which database connection should be inspected by providing the d
 php artisan db:show --database=pgsql
 ```
 
+The command reports the connection it actually selected, so a name such as `pgsql::read` shows the read endpoint. Of the connection's settings it shows only the database, host, port and username. URLs, passwords and driver options are never printed, in text or JSON.
+
 If you would like to include table row counts and database view details within the output of the command, you may provide the `--counts` and `--views` options, respectively. On large databases, retrieving row counts and view details can be slow:
 
 ```shell
@@ -1354,7 +1358,7 @@ php artisan db:table users --database=pgsql --json
 <a name="monitoring-your-databases"></a>
 ## Monitoring Your Databases
 
-Using the `db:monitor` Artisan command, you can instruct Hypervel to dispatch a `Hypervel\Database\Events\DatabaseBusy` event if your database is managing more than a specified number of open connections.
+Using the `db:monitor` Artisan command, you can instruct Hypervel to dispatch a `Hypervel\Database\Events\DatabaseBusy` event if your database is managing at least a specified number of open connections.
 
 To get started, you should schedule the `db:monitor` command to [run every minute](/docs/{{version}}/scheduling). The command accepts the names of the database connection configurations that you wish to monitor as well as the maximum number of open connections that should be tolerated before dispatching an event:
 
@@ -1362,7 +1366,7 @@ To get started, you should schedule the `db:monitor` command to [run every minut
 php artisan db:monitor --databases=mysql,pgsql --max=100
 ```
 
-Scheduling this command alone is not enough to trigger a notification alerting you of the number of open connections. When the command encounters a database that has an open connection count that exceeds your threshold, a `DatabaseBusy` event will be dispatched. You should listen for this event within your application's `AppServiceProvider` in order to send a notification to you or your development team:
+Scheduling this command alone is not enough to trigger a notification alerting you of the number of open connections. Without `--databases` the command checks the default connection, and without `--max` it only reports the counts. `--max` must be a whole number, and a blank name in the list fails the command before any database is read. When the command encounters a database whose open connection count is at or above your threshold, a `DatabaseBusy` event will be dispatched. A database whose driver cannot count its connections is shown as `UNAVAILABLE` and never dispatches the event. You should listen for this event within your application's `AppServiceProvider` in order to send a notification to you or your development team:
 
 ```php
 use App\Notifications\DatabaseApproachingMaxConnections;

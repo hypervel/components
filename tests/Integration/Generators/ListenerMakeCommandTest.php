@@ -123,6 +123,25 @@ class ListenerMakeCommandTest extends TestCase
         $this->assertFilenameExists('tests/Feature/Listeners/FooListenerTest.php');
     }
 
+    public function testAnExistingFileIsKeptEvenWhenItsClassCannotBeLoaded(): void
+    {
+        $this->app->make('files')->put($this->app->basePath('app/Listeners/FooListener.php'), '<?php // work in progress');
+
+        $this->artisan('make:listener', ['name' => 'FooListener'])
+            ->assertOutputContains('already exists.');
+
+        $this->assertFileContains(['<?php // work in progress'], 'app/Listeners/FooListener.php');
+    }
+
+    public function testABlankEventFailsWithoutWritingTheListener(): void
+    {
+        $this->artisan('make:listener', ['name' => 'FooListener', '--event' => ''])
+            ->assertFailed()
+            ->assertOutputContains('The --event option requires a value.');
+
+        $this->assertFilenameNotExists('app/Listeners/FooListener.php');
+    }
+
     public function testItCanGenerateListenerFileForAModule(): void
     {
         $module = $this->createTemporaryModule();

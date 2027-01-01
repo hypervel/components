@@ -9,11 +9,12 @@ use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostics\RedisSupportsConfiguredFeatures;
 use Hypervel\Doctor\Results\Link;
-use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Jwt\JwtServiceProvider;
 use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Pennant\PennantServiceProvider;
 use Hypervel\Permission\PermissionServiceProvider;
+use Hypervel\Queue\QueueRoutes;
 use Hypervel\Redis\RedisManager;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
@@ -62,7 +63,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo([]);
 
-        $this->assertSame('skip', (new RedisSupportsConfiguredFeatures)->check()->status->value);
+        $this->assertSame('skip', $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check()->status->value);
     }
 
     public function testReportsOutdatedServersForBothOrdinaryDataAndLocks(): void
@@ -73,7 +74,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo(['data' => ['redis_version' => '7.1.0'], 'locks' => ['valkey_version' => '7.2.0']]);
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('data: cache.stores.ordinary.connection — Hypervel requires Redis >= 7.2.0 (installed: 7.1.0)', $result->details);
@@ -89,10 +90,10 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache', 'lock_connection' => 'session', 'tag_mode' => 'any'],
         ]);
         $this->redisInfo(['session' => ['redis_version' => '7.2.0']]);
-        $this->assertSame('pass', (new RedisSupportsConfiguredFeatures)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check()->status->value);
 
         config(['cache.default' => 'redis']);
-        $this->assertEqualsCanonicalizing(['cache', 'session'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['cache', 'session'], $this->app->make(RedisConnections::class)->names());
 
         config([
             'cache.default' => 'array',
@@ -100,7 +101,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'session.block_store' => 'stack',
             'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['redis', 'database' => ['ttl' => 60]]],
         ]);
-        $this->assertSame([], ActiveDrivers::redisConnections());
+        $this->assertSame([], $this->app->make(RedisConnections::class)->names());
     }
 
     protected function useUnrestrictedCacheClasses(Application $app): void
@@ -124,7 +125,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo(['default' => ['redis_version' => '8.0.0'], 'locks' => ['redis_version' => '7.1.0']]);
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('cache.stores.redis.tag_mode:', $result->details);
@@ -148,7 +149,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo(['data' => ['redis_version' => '7.1.0']]);
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertStringContainsString('queue.connections.jobs: Circular queue connection definition', $result->details);
         $this->assertStringContainsString('cache.stores.schedule: Circular cache store definition', $result->details);
@@ -187,7 +188,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo(array_fill_keys(['limits', 'default', 'batches', 'auth', 'locks', 'tokens', 'clients', 'accounts', 'permissions'], ['redis_version' => '7.2.0']));
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringStartsWith('- auth: cache tags on [users]', $result->details);
@@ -200,13 +201,13 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'passport.replay.store' => 'replay',
             'cache.stores.replay' => ['driver' => 'redis', 'connection' => 'proofs'],
         ]);
-        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions', 'clients', 'proofs', 'accounts'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions', 'clients', 'proofs', 'accounts'], $this->app->make(RedisConnections::class)->names());
 
         config([
             'saloon.oauth_accounts.lock_store' => 'renewal',
             'cache.stores.renewal' => ['driver' => 'redis', 'connection' => 'renewal'],
         ]);
-        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions', 'clients', 'proofs', 'renewal'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions', 'clients', 'proofs', 'renewal'], $this->app->make(RedisConnections::class)->names());
     }
 
     protected function registerPackageDrivers(Application $app): void
@@ -233,7 +234,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'cache.stores.revocations' => ['driver' => 'redis', 'connection' => 'jwt'],
             'cache.stores.embeddings' => ['driver' => 'redis', 'connection' => 'ai'],
         ]);
-        $this->assertSame([], ActiveDrivers::redisConnections());
+        $this->assertSame([], $this->app->make(RedisConnections::class)->names());
 
         config([
             'scout.queue.enabled' => true,
@@ -241,7 +242,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'jwt.blacklist_enabled' => true,
             'ai.caching.embeddings.cache' => true,
         ]);
-        $this->assertEqualsCanonicalizing(['search', 'monitor', 'jwt', 'ai'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['search', 'monitor', 'jwt', 'ai'], $this->app->make(RedisConnections::class)->names());
     }
 
     public function testFollowsActiveSqsStoresThroughFailoverAndSkipsBypassedCredentials(): void
@@ -258,10 +259,10 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'cache.stores.fallback' => ['driver' => 'redis', 'connection' => 'secondary'],
             'cache.stores.overflow' => ['driver' => 'redis', 'connection' => 'payloads'],
         ]);
-        $this->assertEqualsCanonicalizing(['primary', 'secondary', 'payloads'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['primary', 'secondary', 'payloads'], $this->app->make(RedisConnections::class)->names());
 
         config(['queue.connections.sqs.credentials' => ['key' => 'static', 'secret' => 'secret']]);
-        $this->assertSame(['payloads'], ActiveDrivers::redisConnections());
+        $this->assertSame(['payloads'], $this->app->make(RedisConnections::class)->names());
     }
 
     public function testRegisteredJobRoutesAndQueueForwardsSelectTheirOwnConnections(): void
@@ -271,10 +272,11 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'queue.connections.index' => ['driver' => 'failover', 'connections' => ['index-primary', 'database']],
             'queue.connections.index-primary' => ['driver' => 'redis', 'connection' => 'search'],
         ]);
+        $this->app->instance('queue.routes', new QueueRoutes);
         Queue::route(WebhookDeliveryJob::class, connection: 'delivery');
         Queue::forward('indexing', connection: 'index');
 
-        $this->assertEqualsCanonicalizing(['outgoing', 'search'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['outgoing', 'search'], $this->app->make(RedisConnections::class)->names());
     }
 
     #[DefineEnvironment('registerPackageDrivers')]
@@ -290,10 +292,10 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         foreach (['flags', 'shared', 'unused'] as $store) {
             config(["cache.stores.{$store}" => ['driver' => 'redis', 'connection' => $store]]);
         }
-        $this->assertSame([], ActiveDrivers::redisConnections());
+        $this->assertSame([], $this->app->make(RedisConnections::class)->names());
 
         config(['pennant.default' => 'database', 'pennant.stores.database.partitioned' => true]);
-        $this->assertEqualsCanonicalizing(['flags', 'shared'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['flags', 'shared'], $this->app->make(RedisConnections::class)->names());
     }
 
     #[DefineEnvironment('registerPackageDrivers')]
@@ -307,7 +309,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo(['data' => ['redis_version' => '7.1.0']]);
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertStringContainsString('Pennant store [database]', $result->details);
         $this->assertStringContainsString('data: cache.stores.redis.connection', $result->details);
@@ -328,7 +330,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             config(["cache.stores.{$store}" => ['driver' => 'redis', 'connection' => $store]]);
         }
 
-        $this->assertEqualsCanonicalizing(['signals', 'locks', 'blocking', 'resets', 'pruning'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['signals', 'locks', 'blocking', 'resets', 'pruning'], $this->app->make(RedisConnections::class)->names());
     }
 
     #[DataProvider('activeFeatures')]
@@ -344,7 +346,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         ]);
         $this->redisInfo($servers + ['locks' => ['redis_version' => '7.2.0']]);
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertSame($status, $result->status->value, $result->details ?? $result->summary);
 
@@ -379,7 +381,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         config(['session.driver' => 'redis', 'session.connection' => null, 'session.track_user_sessions' => true]);
         $this->redisInfo(['session' => []]);
 
-        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $result = $this->app->makeTransient(RedisSupportsConfiguredFeatures::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('Could not determine Redis/Valkey version', $result->details);

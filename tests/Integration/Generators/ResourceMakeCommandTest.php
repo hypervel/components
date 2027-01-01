@@ -66,7 +66,7 @@ class ResourceMakeCommandTest extends TestCase
         $this->artisan('make:resource', ['name' => 'FooResourceCollection'])
             ->assertExitCode(1)->assertOutputContains('--collects=UserResource');
         $this->artisan('make:resource', ['name' => 'FooResource', '--collects' => ''])
-            ->assertExitCode(1)->assertOutputContains('--collects=UserResource');
+            ->assertExitCode(1)->assertOutputContains('The --collects option requires a value.');
         $this->assertFilenameNotExists('app/Http/Resources/FooResourceCollection.php');
         $this->assertFilenameNotExists('app/Http/Resources/FooResource.php');
     }

@@ -16,6 +16,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -144,6 +145,41 @@ class DatabaseMigrationRefreshCommandTest extends TestCase
                 'Database seeding failed after the database was refreshed.',
             ],
         ];
+    }
+
+    #[TestWith([['--path' => ['']]])]
+    #[TestWith([['--path' => null]])]
+    #[TestWith([['--seeder' => '']])]
+    public function testABlankPathOrSeederIsRejectedBeforeAnyChildCommandRuns(array $input): void
+    {
+        $command = new RefreshCommand;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->useDatabasePath(__DIR__);
+        $command->setHypervel($app);
+        $command->setApplication($console = Double::for(new ConsoleApplication)->passthru());
+
+        $this->assertSame(1, $this->runCommand($command, $input));
+
+        $console->received('find')->never();
+    }
+
+    #[TestWith(['abc'])]
+    #[TestWith(['0'])]
+    #[TestWith([''])]
+    #[TestWith([null])]
+    public function testAnInvalidStepIsRejectedBeforeAnyChildCommandRuns(?string $step): void
+    {
+        $command = new RefreshCommand;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->useDatabasePath(__DIR__);
+        $command->setHypervel($app);
+        $command->setApplication($console = Double::for(new ConsoleApplication)->passthru());
+
+        $this->assertSame(1, $this->runCommand($command, ['--step' => $step]));
+
+        $console->received('find')->never();
     }
 
     public function testRefreshCommandExitsWhenProhibited(): void

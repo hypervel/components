@@ -41,7 +41,7 @@ class ViewMakeCommand extends GeneratorCommand
 
     protected function buildClass(string $name): string
     {
-        return $this->option('extension') === 'blade.php'
+        return $this->optionString('extension') === 'blade.php'
             ? parent::buildClass($name)
             : "View not implemented.\n";
     }
@@ -51,7 +51,7 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function getPath(string $name): string
     {
-        return $this->viewPath($name) . '.' . $this->option('extension');
+        return $this->viewPath($name) . '.' . $this->optionString('extension');
     }
 
     protected function getNameInput(): string

@@ -14,6 +14,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -92,6 +93,18 @@ class DatabaseMigrationMakeCommandTest extends TestCase
         $this->runCommand($creator, ['name' => 'create_foo', '--path' => 'vendor/hypervel-package/migrations', '--create' => 'users']);
     }
 
+    #[TestWith(['--path', ''])]
+    #[TestWith(['--path', null])]
+    #[TestWith(['--table', ''])]
+    #[TestWith(['--create', ''])]
+    #[TestWith(['--module', null])]
+    public function testABlankOptionCreatesNoMigration(string $option, ?string $value): void
+    {
+        $creator = Double::for(MigrationCreator::class)->strict();
+        $creator->expects('create')->never();
+        $this->runCommand($creator, ['name' => 'create_foo', $option => $value], 1);
+    }
+
     public function testMigrationIsCreatedInTheSelectedModule(): void
     {
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
@@ -114,11 +127,11 @@ class DatabaseMigrationMakeCommandTest extends TestCase
         $this->runCommand($creator, ['name' => 'create_foo', '--module' => 'reports']);
     }
 
-    private function runCommand(MigrationCreator $creator, array $input): void
+    private function runCommand(MigrationCreator $creator, array $input, int $expectedStatus = 0): void
     {
         $command = new MigrateMakeCommand($creator);
         $command->setHypervel($this->app);
 
-        $this->assertSame(0, $command->run(new ArrayInput($input), new NullOutput));
+        $this->assertSame($expectedStatus, $command->run(new ArrayInput($input), new NullOutput));
     }
 }

@@ -17,6 +17,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function explode;
@@ -47,7 +48,7 @@ class ServerStartCommand extends SymfonyCommand
     #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        return $this->startServer($input);
+        return $this->startServer($input, $output);
     }
 
     /**
@@ -64,7 +65,7 @@ class ServerStartCommand extends SymfonyCommand
     /**
      * Start the configured Swoole servers.
      */
-    protected function startServer(InputInterface $input): int
+    protected function startServer(InputInterface $input, OutputInterface $output): int
     {
         if ($this->application->runningInConsole()) {
             throw new RuntimeException(
@@ -95,7 +96,10 @@ class ServerStartCommand extends SymfonyCommand
             if ($port !== null && filter_var($port, FILTER_VALIDATE_INT, [
                 'options' => ['min_range' => 1, 'max_range' => 65535],
             ]) === false) {
-                throw new InvalidArgumentException('The serve port must be an integer between 1 and 65535.');
+                ($output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output)
+                    ->writeln('<error>The serve port must be an integer between 1 and 65535.</error>');
+
+                return self::FAILURE;
             }
 
             $servers = $serverConfig['servers'];

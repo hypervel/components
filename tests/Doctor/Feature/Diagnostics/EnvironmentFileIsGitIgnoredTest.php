@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileIsGitIgnored;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\EnvironmentMode;
-use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Process\FakeProcessResult;
 use Hypervel\Process\PendingProcess;
@@ -70,7 +69,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
 
         file_put_contents($basePath . '/.gitignore', ".env*\n");
 
-        $result = (new EnvironmentFileIsGitIgnored)->check();
+        $result = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -81,7 +80,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
 
         file_put_contents($basePath . '/.gitignore', "/vendor\n");
 
-        $diagnostic = new EnvironmentFileIsGitIgnored;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class);
         $result = $diagnostic->check();
 
         $this->assertSame('fail', $result->status->value);
@@ -90,7 +89,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
         $this->assertSame("Add an ignore rule for [{$basePath}/.env] to [{$basePath}/.gitignore]?", $result->confirmation);
         $this->assertEquals([Link::docs('configuration', 'environment-configuration')], $result->links);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome($diagnostic, $result));
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf($diagnostic, $result, EnvironmentMode::Local));
 
         $this->assertSame('pass', $fix->result->status->value);
         $this->assertSame("The environment file [{$basePath}/.env] is now ignored by Git.", $fix->result->summary);
@@ -102,7 +101,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
     {
         $basePath = $this->basePath;
 
-        $diagnostic = new EnvironmentFileIsGitIgnored;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class);
         $result = $diagnostic->check();
 
         $this->assertSame('fail', $result->status->value);
@@ -111,7 +110,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
         $this->assertSame("Create [{$basePath}/.gitignore] to ignore [{$basePath}/.env]?", $result->confirmation);
         $this->assertEquals([Link::docs('configuration', 'environment-configuration')], $result->links);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome($diagnostic, $result));
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf($diagnostic, $result, EnvironmentMode::Local));
 
         $this->assertSame('pass', $fix->result->status->value);
         $this->assertSame("/.env\n", file_get_contents($basePath . '/.gitignore'));
@@ -137,7 +136,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
     {
         Process::path($this->basePath)->timeout(10)->run(['git', 'add', '--', '.env'])->throw();
         file_put_contents($this->basePath . '/.gitignore', ".env\n");
-        $diagnostic = new EnvironmentFileIsGitIgnored;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class);
 
         $result = $diagnostic->check();
 
@@ -150,7 +149,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
     public function testHonorsAncestorIgnoreRulesAndLocalNegation(): void
     {
         file_put_contents($this->repositoryPath . '/.gitignore', ".env\n");
-        $diagnostic = new EnvironmentFileIsGitIgnored;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class);
         $this->assertSame('pass', $diagnostic->check()->status->value);
 
         file_put_contents($this->basePath . '/.gitignore', "!.env\n");
@@ -168,7 +167,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
         Process::path($this->basePath)->timeout(10)->run(['git', 'add', '--', '.env.other'])->throw();
         $this->app->loadEnvironmentFrom($filename);
         touch($this->basePath . '/' . $filename);
-        $diagnostic = new EnvironmentFileIsGitIgnored;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class);
 
         $result = $diagnostic->check();
 
@@ -199,7 +198,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
                 : Process::result(exitCode: 1);
         });
 
-        $result = (new EnvironmentFileIsGitIgnored)->check();
+        $result = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class)->check();
 
         $this->assertSame('error', $result->status->value);
         $this->assertSame('Git inspection failed', $result->details);
@@ -219,7 +218,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
         Process::fake(fn (PendingProcess $process): FakeProcessResult => in_array('rev-parse', $process->command, true)
                 ? Process::result(output: 'true')
                 : Process::result(exitCode: 1));
-        $diagnostic = new EnvironmentFileIsGitIgnored;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class);
 
         $result = $diagnostic->fix($diagnostic->check());
 
@@ -232,7 +231,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: $output, errorOutput: $errorOutput, exitCode: $exitCode)]);
 
-        $result = (new EnvironmentFileIsGitIgnored)->check();
+        $result = $this->app->makeTransient(EnvironmentFileIsGitIgnored::class)->check();
 
         $this->assertSame($status, $result->status->value);
         $this->assertSame('environment-file-is-git-ignored.' . $code, $result->code);

@@ -9,7 +9,6 @@ use Hypervel\Support\Composer;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use Hypervel\Tests\Saloon\TestCase;
-use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
@@ -121,15 +120,14 @@ class GeneratorCommandsTest extends TestCase
 
     public function testUnsupportedRequestMethodIsRejected(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The method [BREW] is not supported.');
-
-        (void) $this->artisan('saloon:request', [
+        $this->artisan('saloon:request', [
             'integration' => 'Coffee',
             'name' => 'BrewCoffee',
             '--method' => 'BREW',
             '--no-interaction' => true,
-        ]);
+        ])
+            ->assertOutputContains('The method [BREW] is not supported.')
+            ->assertExitCode(1);
     }
 
     public function testMissingArgumentsArePromptedWithExistingIntegrations(): void

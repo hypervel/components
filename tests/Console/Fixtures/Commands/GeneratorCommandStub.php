@@ -5,21 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console\Fixtures\Commands;
 
 use Hypervel\Console\GeneratorCommand;
-use Symfony\Component\Console\Input\InputInterface;
 
 class GeneratorCommandStub extends GeneratorCommand
 {
     protected ?string $signature = 'make:test-stub {name} {--test : Generate an accompanying PHPUnit test}';
 
     protected string $description = 'Test stub command';
-
-    /**
-     * Set the input instance for testing.
-     */
-    public function setTestInput(InputInterface $input): void
-    {
-        $this->input = $input;
-    }
 
     /**
      * Expose getPath() for testing.

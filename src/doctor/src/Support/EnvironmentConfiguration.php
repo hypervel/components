@@ -4,22 +4,30 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\EnvironmentDetector;
-use Hypervel\Support\Facades\Process;
+use Hypervel\Process\Factory as ProcessFactory;
 
 use function Hypervel\Support\artisan_binary;
 use function is_file;
 use function json_decode;
 
-class EnvironmentConfiguration
+final readonly class EnvironmentConfiguration
 {
+    public function __construct(
+        private Application $app,
+        private Repository $config,
+        private ProcessFactory $processes,
+    ) {
+    }
+
     /**
      * Refresh a repaired setting from a fresh application and return any failure.
      */
-    public static function refresh(string $key, bool|string $expected): ?string
+    public function refresh(string $key, bool|string $expected): ?string
     {
-        $app = app();
-        $cachePath = $app->getCachedConfigPath();
+        $cachePath = $this->app->getCachedConfigPath();
         $arguments = [PHP_BINARY, artisan_binary()];
 
         $environment = EnvironmentDetector::startupEnvironmentOption();
@@ -27,8 +35,8 @@ class EnvironmentConfiguration
             $arguments[] = '--env=' . $environment;
         }
 
-        $process = Process::path($app->projectPath())
-            ->env(['APP_CONFIG_CACHE' => $cachePath] + EnvironmentDetector::freshCommandEnvironment($app));
+        $process = $this->processes->path($this->app->projectPath())
+            ->env(['APP_CONFIG_CACHE' => $cachePath] + EnvironmentDetector::freshCommandEnvironment($this->app));
 
         if (is_file($cachePath)
             && ! (clone $process)->forever()->run([...$arguments, 'config:cache'])->successful()) {
@@ -42,7 +50,7 @@ class EnvironmentConfiguration
         }
 
         $value = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
-        config([$key => $value]);
+        $this->config->set($key, $value);
 
         return $value === $expected
             ? null

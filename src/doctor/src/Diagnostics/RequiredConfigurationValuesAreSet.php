@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -11,6 +13,7 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
+use Hypervel\Foundation\Application;
 use Monolog\Handler\SyslogUdpHandler;
 use Psr\Log\LoggerInterface;
 use UnitEnum;
@@ -28,11 +31,16 @@ use function is_string;
 use function sprintf;
 use function trim;
 
-class RequiredConfigurationValuesAreSet extends Diagnostic
+#[DiagnosticMetadata(group: 'configuration', name: 'Config values are set')]
+final class RequiredConfigurationValuesAreSet extends Diagnostic
 {
-    public string $name = 'Config values are set';
-
-    public string $group = 'configuration';
+    public function __construct(
+        private readonly Application $app,
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly ActiveDrivers $drivers,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -72,7 +80,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
      */
     private function missingValues(): array
     {
-        $mailer = Configured::string('mail.default');
+        $mailer = $this->configured->string('mail.default');
 
         return [
             ...$this->missingDefaultValues(),
@@ -104,13 +112,13 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
         ];
 
         // @phpstan-ignore hypervel.untypedConfigRead (Null disables the session middleware; other malformed selectors must be reported.)
-        if (config('session.driver') !== null) {
+        if ($this->config->get('session.driver') !== null) {
             $defaults['session.driver'] = 'session driver';
         }
 
         return array_filter(
             $defaults,
-            static fn (string $key): bool => Configured::string($key) === null,
+            fn (string $key): bool => $this->configured->string($key) === null,
             ARRAY_FILTER_USE_KEY,
         );
     }
@@ -122,19 +130,19 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
      */
     private function missingBroadcastingValues(): array
     {
-        $connection = Configured::string('broadcasting.default');
+        $connection = $this->configured->string('broadcasting.default');
 
         if ($connection === null || $connection === 'null') {
             return [];
         }
 
         $prefix = "broadcasting.connections.{$connection}";
-        if (Configured::array($prefix) === null) {
+        if ($this->configured->array($prefix) === null) {
             return [$prefix => 'default broadcaster'];
         }
 
         // The manager selects the driver from the connection record, even when the names match.
-        $driver = Configured::string("{$prefix}.driver");
+        $driver = $this->configured->string("{$prefix}.driver");
         if (blank($driver)) {
             return ["{$prefix}.driver" => 'default broadcaster'];
         }
@@ -163,14 +171,14 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
 
         foreach (['publish', 'subscribe'] as $side) {
             // @phpstan-ignore hypervel.untypedConfigRead (Mercure chooses the effective credential by its truthiness.)
-            $keys[] = config("{$prefix}.{$side}_secret") ? "{$prefix}.{$side}_secret" : "{$prefix}.secret";
+            $keys[] = $this->config->get("{$prefix}.{$side}_secret") ? "{$prefix}.{$side}_secret" : "{$prefix}.secret";
         }
 
         $missing = [];
 
         foreach ($keys as $key) {
             // @phpstan-ignore hypervel.untypedConfigRead (Check missing credentials even when other settings are malformed.)
-            $value = config($key);
+            $value = $this->config->get($key);
 
             if (! $value || blank($value)) {
                 $missing[$key] = 'mercure broadcaster';
@@ -187,9 +195,9 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
      */
     private function missingFilesystemValues(): array
     {
-        $disk = Configured::string('filesystems.default');
+        $disk = $this->configured->string('filesystems.default');
 
-        $configuration = $disk === null ? null : Configured::filesystemDisk($disk);
+        $configuration = $disk === null ? null : $this->configured->filesystemDisk($disk);
         if (($configuration['driver'] ?? null) !== 's3') {
             return [];
         }
@@ -212,9 +220,9 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
     private function missingLoggingValues(): array
     {
         // @phpstan-ignore hypervel.untypedConfigRead (Report malformed selectors and honor LogManager's explicit null channel in tests.)
-        $default = config('logging.default');
+        $default = $this->config->get('logging.default');
 
-        if ($default === null && app()->runningUnitTests()) {
+        if ($default === null && $this->app->runningUnitTests()) {
             $default = 'null';
         }
 
@@ -234,7 +242,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
     private function missingLogChannelValues(string $channel, array $ancestors = []): array
     {
         $prefix = "logging.channels.{$channel}";
-        $configuration = Configured::array($prefix);
+        $configuration = $this->configured->array($prefix);
         if ($configuration === null) {
             return [$prefix => 'log channel'];
         }
@@ -253,9 +261,9 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
             return $this->missingKeys($prefix, ['url'], 'slack log channel');
         }
 
-        if ($driver === 'monolog' && Configured::string("{$prefix}.handler") === SyslogUdpHandler::class) {
-            $with = Configured::array("{$prefix}.with") ?? [];
-            $handlerWith = Configured::array("{$prefix}.handler_with") ?? [];
+        if ($driver === 'monolog' && $this->configured->string("{$prefix}.handler") === SyslogUdpHandler::class) {
+            $with = $this->configured->array("{$prefix}.with") ?? [];
+            $handlerWith = $this->configured->array("{$prefix}.handler_with") ?? [];
             $values = [];
 
             foreach (['host', 'port'] as $key) {
@@ -313,7 +321,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
     private function missingMailerValues(string $mailer, array $ancestors = []): array
     {
         $prefix = "mail.mailers.{$mailer}";
-        $configuration = Configured::array($prefix);
+        $configuration = $this->configured->array($prefix);
         $transport = $configuration['transport'] ?? null;
         if (! is_string($transport) || trim($transport) === '') {
             $key = $configuration === null ? $prefix : "{$prefix}.transport";
@@ -350,7 +358,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
         };
 
         if ($transport === 'mailgun' && ! isset($configuration['secret'])) {
-            $configuration = config()->array('services.mailgun', []);
+            $configuration = $this->config->array('services.mailgun', []);
             $prefix = 'services.mailgun';
         }
 
@@ -363,7 +371,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
             if ($value === null && in_array($transport, ['postmark', 'resend', 'cloudflare'], true)) {
                 $location = "services.{$transport}.{$key}";
                 // @phpstan-ignore hypervel.untypedConfigRead (Check missing credentials even when other settings are malformed.)
-                $value = config($location);
+                $value = $this->config->get($location);
             }
 
             if (blank($value)) {
@@ -381,7 +389,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
      */
     private function missingQueueValues(): array
     {
-        $connection = Configured::string('queue.default');
+        $connection = $this->configured->string('queue.default');
 
         if ($connection === null) {
             return [];
@@ -389,12 +397,12 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
 
         $values = [];
 
-        foreach (ActiveDrivers::queueConnections($connection) as $name) {
-            if ($name === 'null' || Configured::string("queue.connections.{$name}.driver") !== 'sqs'
+        foreach ($this->drivers->queueConnections($connection) as $name) {
+            if ($name === 'null' || $this->configured->string("queue.connections.{$name}.driver") !== 'sqs'
                 // @phpstan-ignore hypervel.untypedConfigRead (Inspect the configured overflow options even when their types are invalid.)
-                || config("queue.connections.{$name}.overflow.enabled") !== true
+                || $this->config->get("queue.connections.{$name}.overflow.enabled") !== true
                 // @phpstan-ignore hypervel.untypedConfigRead (Inspect the configured overflow options even when their types are invalid.)
-                || config("queue.connections.{$name}.overflow.store") === null) {
+                || $this->config->get("queue.connections.{$name}.overflow.store") === null) {
                 continue;
             }
 
@@ -414,7 +422,7 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
     {
         $keys = array_map(static fn (string $key): string => "{$prefix}.{$key}", $keys);
 
-        return array_fill_keys(Configured::missing($keys), $feature);
+        return array_fill_keys($this->configured->missing($keys), $feature);
     }
 
     /**

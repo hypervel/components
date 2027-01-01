@@ -23,11 +23,11 @@ use function strrpos;
 use function strspn;
 use function substr;
 
-class DomainParser
+final readonly class DomainParser
 {
     public function __construct(
-        protected PublicSuffixList $publicSuffixList,
-        protected TopLevelDomainList $topLevelDomainList,
+        private PublicSuffixList $publicSuffixList,
+        private TopLevelDomainList $topLevelDomainList,
     ) {
     }
 
@@ -275,7 +275,7 @@ class DomainParser
     /**
      * Normalize and validate a supported value as a hostname.
      */
-    protected function hostnameDomain(
+    private function hostnameDomain(
         DomainNameProvider|Host|Stringable|string $domain,
     ): PdpDomain {
         $hostname = $this->domain($domain)
@@ -339,7 +339,7 @@ class DomainParser
     /**
      * Normalize a supported value to a PDP domain.
      */
-    protected function domain(
+    private function domain(
         DomainNameProvider|Host|Stringable|string $domain,
     ): PdpDomain {
         return PdpDomain::fromIDNA2008($domain);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Hypervel\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Console\Migrations\FreshCommand;
 use Hypervel\Database\Events\DatabaseRefreshed;
@@ -15,6 +16,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -179,7 +181,9 @@ class DatabaseMigrationFreshCommandTest extends TestCase
         $this->assertSame(0, $this->runCommand($command, ['--database' => 'alternate::write', '--schema-only' => true]));
     }
 
-    public function testSchemaOnlyChangesNoDatabaseWhenTheDumpIsMissing(): void
+    #[TestWith([[], 'other-schema.sql'], 'default dump')]
+    #[TestWith([['--schema-path' => '0'], '[0'], 'a dump path of zero is not the default')]
+    public function testSchemaOnlyChangesNoDatabaseWhenTheDumpIsMissing(array $input, string $expectedDump): void
     {
         $app = $this->makeApplication();
         $app->useDatabasePath(__DIR__ . '/Fixtures');
@@ -196,8 +200,8 @@ class DatabaseMigrationFreshCommandTest extends TestCase
         $command->expects($this->never())->method('call');
         $output = new BufferedOutput;
 
-        $this->assertSame(1, $this->runCommand($command, ['--database' => 'other', '--schema-only' => true], $output));
-        $this->assertMatchesRegularExpression('/other-schema\.sql\] does not exist\./', $output->fetch());
+        $this->assertSame(1, $this->runCommand($command, $input + ['--database' => 'other', '--schema-only' => true], $output));
+        $this->assertStringContainsString($expectedDump . '] does not exist.', $output->fetch());
     }
 
     public function testMissingTargetIsCreatedAndVerifiedButNeverWiped(): void
@@ -521,6 +525,22 @@ class DatabaseMigrationFreshCommandTest extends TestCase
         $this->assertSame(1, $this->runCommand($command, ['--database' => 'sqlite']));
     }
 
+    #[TestWith([['--path' => ['']]])]
+    #[TestWith([['--path' => null]])]
+    #[TestWith([['--schema-path' => '']])]
+    #[TestWith([['--schema-path' => null]])]
+    #[TestWith([['--seeder' => '']])]
+    public function testABlankPathOrSeederIsRejectedBeforeDiscovery(array $input): void
+    {
+        $command = new FreshCommand($migrator = Double::for(Migrator::class)->strict());
+        $command->setHypervel($this->makeApplication());
+        $migrator->expects('getMigrationConnections')->never();
+        $output = new BufferedOutput;
+
+        $this->assertSame(1, $this->runCommand($command, $input + ['--database' => 'sqlite'], $output));
+        $this->assertStringContainsString('option requires a value.', $output->fetch());
+    }
+
     private function expectPreExistingMigrationTargets(
         Migrator $migrator,
         array $connections,
@@ -543,6 +563,7 @@ class DatabaseMigrationFreshCommandTest extends TestCase
     {
         $app = new Application(__DIR__);
         $app->instance('env', $environment);
+        $app->instance('config', new Repository);
         $app->useDatabasePath(__DIR__);
 
         return $app;

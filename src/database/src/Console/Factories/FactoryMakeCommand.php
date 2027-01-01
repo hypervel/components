@@ -47,16 +47,13 @@ class FactoryMakeCommand extends GeneratorCommand
     protected function buildClass(string $name): string
     {
         $factory = substr(class_basename($name), 0, -7);
-        $namespaceModel = $this->option('model')
-            ? $this->qualifyModel($this->option('model'))
-            : $this->guessModelName($name);
-
-        $model = class_basename($namespaceModel);
+        $model = $this->optionString('model');
+        $namespaceModel = $model === null ? $this->guessModelName($name) : $this->qualifyModel($model);
 
         $replace = [
             '{{ factoryNamespace }}' => $this->getNamespace($name),
             '{{ namespacedModel }}' => $namespaceModel,
-            '{{ model }}' => $model,
+            '{{ model }}' => class_basename($namespaceModel),
             '{{ factory }}' => $factory,
         ];
 

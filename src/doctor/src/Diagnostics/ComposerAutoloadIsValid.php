@@ -4,30 +4,30 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Process\ProcessResult;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Doctor\Support\Composer;
 use Hypervel\Doctor\Support\Details;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\PackageManifest;
-use Hypervel\Support\Composer as ComposerSupport;
-use Hypervel\Support\Facades\Process;
+use Hypervel\Process\Factory as ProcessFactory;
+use Hypervel\Support\Composer;
 
 use function is_file;
 
-class ComposerAutoloadIsValid extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'composer', name: 'Composer autoload works')]
+final class ComposerAutoloadIsValid extends Diagnostic implements Fixable
 {
-    public string $name = 'Composer autoload works';
-
-    public string $group = 'composer';
-
-    public function __construct(private readonly Application $application)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Application $app,
+        private readonly ProcessFactory $processes,
+        private readonly Composer $composer,
+        private readonly PackageManifest $manifest,
+    ) {
     }
 
     /**
@@ -58,16 +58,16 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file($this->application->projectPath('composer.json'))) {
+        if (! is_file($this->app->projectPath('composer.json'))) {
             return $this->skip('composer-missing');
         }
 
-        if (! is_file($this->application->make(PackageManifest::class)->vendorPath . '/autoload.php')) {
+        if (! is_file($this->manifest->vendorPath . '/autoload.php')) {
             return $this->skip('dependencies-missing');
         }
 
-        $process = Process::path($this->application->projectPath())->run([
-            ...Composer::command(),
+        $process = $this->processes->path($this->app->projectPath())->run([
+            ...$this->composer->findComposer(),
             'dump-autoload',
             '--dry-run',
             '--no-scripts',
@@ -91,8 +91,8 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     public function fix(DiagnosticResult $result): FixResult
     {
-        $process = Process::path($this->application->projectPath())->forever()->run([
-            ...Composer::command(),
+        $process = $this->processes->path($this->app->projectPath())->forever()->run([
+            ...$this->composer->findComposer(),
             'dump-autoload',
             $this->autoloadOptimizationOption(),
             '--strict-psr',
@@ -130,6 +130,6 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
     private function autoloadOptimizationOption(): string
     {
         // Preserve authoritative class lookup when enabled.
-        return ComposerSupport::getLoader()->isClassMapAuthoritative() ? '--classmap-authoritative' : '--optimize';
+        return Composer::getLoader()->isClassMapAuthoritative() ? '--classmap-authoritative' : '--optimize';
     }
 }

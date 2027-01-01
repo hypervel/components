@@ -7,11 +7,15 @@ namespace Hypervel\Tests\Integration\Generators;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
+use function dirname;
+use function file_put_contents;
+
 class ControllerMakeCommandTest extends TestCase
 {
     use CreatesTemporaryModules;
 
     protected array $files = [
+        'stubs/test.stub',
         'app/Http/Controllers/Controller.php',
         'app/Http/Controllers/ShowPostController.php',
         'tests/Feature/Http/Controllers/ShowPostControllerTest.php',
@@ -43,6 +47,20 @@ class ControllerMakeCommandTest extends TestCase
 
         $this->assertFilenameExists('app/Http/Controllers/ShowPostController.php');
         $this->assertFilenameExists('tests/Feature/Http/Controllers/ShowPostControllerTest.php');
+    }
+
+    public function testInvalidTestStubPreventsBothWrites(): void
+    {
+        $stub = base_path('stubs/test.stub');
+        (new Filesystem)->ensureDirectoryExists(dirname($stub));
+        file_put_contents($stub, '<?php class {');
+
+        $this->artisan('make:controller', ['name' => 'ShowPostController', '--test' => true])
+            ->assertOutputContains('is not valid PHP')
+            ->assertFailed();
+
+        $this->assertFilenameNotExists('app/Http/Controllers/ShowPostController.php');
+        $this->assertFilenameNotExists('tests/Feature/Http/Controllers/ShowPostControllerTest.php');
     }
 
     public function testGeneratesControllerAndTestForAModule(): void

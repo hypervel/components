@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Exception\InvalidOptionException;
-use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Tester\CommandTester;
 
 use function str_replace;
@@ -31,11 +31,7 @@ class GeneratorCommandTest extends TestCase
         $command = new GeneratorCommandStub;
         $command->setHypervel($this->app);
 
-        $input = Double::for(InputInterface::class)->strict();
-        $input->expects('getOption')->times(minimum: 1)
-            ->with('module')
-            ->returns(null);
-        $command->setTestInput($input);
+        $command->setInput(new ArrayInput(['name' => 'Mail'], $command->getDefinition()));
 
         $this->assertSame(
             $this->app->basePath('resources/views/mail'),
@@ -65,9 +61,7 @@ class GeneratorCommandTest extends TestCase
         $command = new GeneratorCommandStub;
         $command->setHypervel($this->app);
 
-        $input = Double::for(InputInterface::class)->strict();
-        $input->expects('getOption')->with('module')->returns(null);
-        $command->setTestInput($input);
+        $command->setInput(new ArrayInput(['name' => $name], $command->getDefinition()));
 
         $this->assertSame($class, $command->exposedQualifyClass($name));
         $this->assertSame(app_path(str_replace('\\', '/', substr($class, 4)) . '.php'), $command->exposedGetPath($class));

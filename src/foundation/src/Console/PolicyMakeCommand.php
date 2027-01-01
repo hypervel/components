@@ -40,10 +40,10 @@ class PolicyMakeCommand extends GeneratorCommand
     protected function buildClass(string $name): string
     {
         $stub = parent::buildClass($name);
-        $model = $this->option('model');
-        $guard = $this->option('guard');
+        $model = $this->optionString('model');
+        $guard = $this->optionString('guard');
 
-        if (! $model) {
+        if ($model === null) {
             if ($guard !== null) {
                 $this->fail('Use --guard with --model to generate a model policy.');
             }
@@ -75,7 +75,7 @@ class PolicyMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->option('model')
+        return $this->optionString('model') !== null
             ? $this->paths()->stub(__DIR__ . '/stubs/policy.stub')
             : $this->paths()->stub(__DIR__ . '/stubs/policy.plain.stub');
     }
@@ -102,7 +102,7 @@ class PolicyMakeCommand extends GeneratorCommand
             $this->findAvailableModels(),
         );
 
-        if ($model) {
+        if ($model !== '') {
             $input->setOption('model', $model);
         }
     }

@@ -401,7 +401,6 @@ class TenantConnectionCompatibilityTest extends TestCase
             $database ?? Double::for(DatabaseManager::class)->strict(),
             $this->app->make(Repository::class),
             $this->app->make(ConnectionFactory::class),
-            $this->app,
         );
     }
 

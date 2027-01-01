@@ -9,6 +9,7 @@ use Faker\Generator as FakerGenerator;
 use Hypervel\Console\GeneratorPaths;
 use Hypervel\Contracts\Database\ConcurrencyErrorDetector as ConcurrencyErrorDetectorContract;
 use Hypervel\Contracts\Database\LostConnectionDetector as LostConnectionDetectorContract;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\EntityResolver;
 use Hypervel\Core\Events\BeforeServerFork;
@@ -76,6 +77,8 @@ class DatabaseServiceProvider extends ServiceProvider
                 $app->make('migration.repository'),
                 $app->make('db'),
                 $app->make('files'),
+                $app->make('config'),
+                static fn (): ?Dispatcher => $app->bound(Dispatcher::class) ? $app->make(Dispatcher::class) : null,
             );
         });
 

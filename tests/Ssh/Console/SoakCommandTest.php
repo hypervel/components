@@ -156,6 +156,8 @@ class SoakCommandTest extends TestCase
     {
         $invalidInputs = [
             ['--scenario' => ['unknown']],
+            ['--scenario' => null],
+            ['--scenario' => []],
             ['--duration' => '0'],
             ['--iterations' => '0'],
             ['--concurrency' => '0'],
@@ -171,13 +173,9 @@ class SoakCommandTest extends TestCase
             $command = $this->newCommand();
             $tester = new CommandTester($command);
 
-            try {
-                $tester->execute($this->validInput($overrides + ['--force' => true]));
-                $this->fail('An invalid SSH soak request was accepted.');
-            } catch (InvalidArgumentException) {
-                $this->assertSame(0, $command->credentialResolutions);
-                $this->assertSame(0, $command->scratchPreparations);
-            }
+            $this->assertSame(Command::FAILURE, $tester->execute($this->validInput($overrides + ['--force' => true])));
+            $this->assertSame(0, $command->credentialResolutions);
+            $this->assertSame(0, $command->scratchPreparations);
         }
     }
 
@@ -717,15 +715,10 @@ class SoakCommandTest extends TestCase
      */
     protected function expectPoolEvictionValidationFailure(CommandTester $tester, array $overrides): void
     {
-        try {
-            $tester->execute($this->validInput($overrides + [
-                '--scenario' => ['pool-eviction'],
-                '--force' => true,
-            ]));
-            $this->fail('An invalid pool-eviction soak was accepted.');
-        } catch (InvalidArgumentException) {
-            $this->addToAssertionCount(1);
-        }
+        $this->assertSame(Command::FAILURE, $tester->execute($this->validInput($overrides + [
+            '--scenario' => ['pool-eviction'],
+            '--force' => true,
+        ])));
     }
 }
 

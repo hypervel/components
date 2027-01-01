@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use FilesystemIterator;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -28,15 +30,14 @@ use function realpath;
 use function rtrim;
 use function sprintf;
 
-class PublicStorageLinkExists extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'storage', name: 'Public storage is linked')]
+final class PublicStorageLinkExists extends Diagnostic implements Fixable
 {
-    public string $name = 'Public storage is linked';
-
-    public string $group = 'storage';
-
-    public function __construct(private readonly Filesystem $files)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly Filesystem $files,
+    ) {
     }
 
     /**
@@ -143,7 +144,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
      */
     private function expectsPublicStorageLink(): bool
     {
-        $disk = Configured::array('filesystems.disks.public');
+        $disk = $this->configured->array('filesystems.disks.public');
 
         return ($disk['driver'] ?? null) === 'local';
     }
@@ -155,10 +156,10 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
      */
     private function expectedLinks(): array
     {
-        $root = $this->normalize(config()->string('filesystems.disks.public.root'));
+        $root = $this->normalize($this->config->string('filesystems.disks.public.root'));
 
         return array_filter(
-            config()->array('filesystems.links'),
+            $this->config->array('filesystems.links'),
             fn (string $target): bool => $this->normalize($target) === $root,
         );
     }
@@ -213,7 +214,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
      */
     private function publicDiskIsUnused(): bool
     {
-        $path = config()->string('filesystems.disks.public.root');
+        $path = $this->config->string('filesystems.disks.public.root');
 
         if (! is_dir($path)) {
             return true;

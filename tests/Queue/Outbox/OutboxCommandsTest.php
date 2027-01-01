@@ -17,13 +17,12 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ConsoleInput;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use RuntimeException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 use function array_replace;
@@ -86,11 +85,30 @@ class OutboxCommandsTest extends TestCase
         $this->assertStringNotContainsString($error, $output);
     }
 
-    public function testListingRejectsAnUnboundedLimit(): void
+    #[TestWith([1001])]
+    #[TestWith([0])]
+    #[TestWith(['10foo'])]
+    public function testListingRejectsALimitOutsideItsBounds(int|string $limit): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->artisan('queue:outbox', ['--limit' => $limit])
+            ->assertOutputContains('The --limit option must be an integer between 1 and 1000.')
+            ->assertExitCode(1);
+    }
 
-        Artisan::call('queue:outbox', ['--limit' => 1001]);
+    #[TestWith(['--max', 'abc'])]
+    #[TestWith(['--max', ''])]
+    #[TestWith(['--age', '-1'])]
+    public function testMonitorRejectsAThresholdThatIsNotAWholeNumberBeforeAlerting(string $option, string $value): void
+    {
+        $this->insert();
+        $seen = [];
+        $this->app->make('events')->listen(OutboxBusy::class, static function (OutboxBusy $event) use (&$seen): void { $seen[] = $event; });
+
+        $this->artisan('queue:outbox-monitor', [$option => $value])
+            ->assertOutputContains("The {$option} option must be an integer of at least 0.")
+            ->assertExitCode(1);
+
+        $this->assertSame([], $seen);
     }
 
     public function testMonitorReportsDistinctStatesAndAlertsOnlyForEligibleAge(): void
@@ -151,10 +169,19 @@ class OutboxCommandsTest extends TestCase
         $repository->expects('find')->with('first', 'same')->returns((object) ['id' => 1]);
         $repository->expects('find')->with('second', 'same')->returns((object) ['id' => 2]);
         $this->app->instance(DatabaseOutboxRepository::class, $repository);
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Select one using --database');
 
-        Artisan::call('queue:outbox-retry', ['uuid' => ['same']]);
+        $this->artisan('queue:outbox-retry', ['uuid' => ['same']])
+            ->assertOutputContains('Outbox message [same] exists on multiple databases. Select one using --database.')
+            ->assertExitCode(1);
+    }
+
+    #[TestWith([[]])]
+    #[TestWith([['all', 'another']])]
+    public function testRetryRejectsAnEmptyOrMixedSelection(array $uuids): void
+    {
+        $this->artisan('queue:outbox-retry', ['uuid' => $uuids])
+            ->assertOutputContains('Specify one or more job UUIDs, or "all" by itself.')
+            ->assertExitCode(1);
     }
 
     public function testForgetRequiresConfirmationAndRefusesLiveLeases(): void

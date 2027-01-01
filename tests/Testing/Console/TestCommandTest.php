@@ -32,6 +32,8 @@ use ReflectionMethod;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Throwable;
@@ -185,12 +187,12 @@ class TestCommandTest extends TestCase
         $basePath = $this->createProfileProject();
         $_SERVER['argv'] = ['artisan', 'test', '--profile'];
 
-        $command = new TestCommandHarness(['profile' => true, 'without-tty' => true], $basePath);
+        $command = new TestCommandHarness(basePath: $basePath);
         $command->setHypervel($this->app);
         $tester = new CommandTester($command);
 
         try {
-            $exitCode = $tester->execute([]);
+            $exitCode = $tester->execute(['--profile' => true, '--without-tty' => true]);
             $display = $tester->getDisplay();
 
             $this->assertSame(0, $exitCode, $display);
@@ -213,12 +215,12 @@ class TestCommandTest extends TestCase
         $basePath = $this->createProfileProject();
         $_SERVER['argv'] = ['artisan', 'test'];
 
-        $command = new TestCommandHarness(['without-tty' => true], $basePath);
+        $command = new TestCommandHarness(basePath: $basePath);
         $command->setHypervel($this->app);
         $tester = new CommandTester($command);
 
         try {
-            $exitCode = $tester->execute([]);
+            $exitCode = $tester->execute(['--without-tty' => true]);
             $display = $tester->getDisplay();
 
             $this->assertSame(0, $exitCode, $display);
@@ -686,12 +688,12 @@ XML);
         $this->writePhpunitConfiguration();
         $_SERVER['argv'] = ['artisan', 'test', '--profile'];
 
-        $command = new TestCommandFailureHarness(['profile' => true, 'without-tty' => true]);
+        $command = new TestCommandFailureHarness;
         $command->phpunitArgumentsException = new RuntimeException('arguments failed');
         $command->setHypervel($this->app);
 
         try {
-            (new CommandTester($command))->execute([]);
+            (new CommandTester($command))->execute(['--profile' => true, '--without-tty' => true]);
             $this->fail('The argument construction exception was not thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('arguments failed', $exception->getMessage());
@@ -707,12 +709,12 @@ XML);
         $this->writePhpunitConfiguration();
         $_SERVER['argv'] = ['artisan', 'test', '--profile'];
 
-        $command = new TestCommandFailureHarness(['profile' => true, 'without-tty' => true]);
+        $command = new TestCommandFailureHarness;
         $command->processCode = 'posix_kill(getmypid(), SIGTERM);';
         $command->setHypervel($this->app);
 
         try {
-            (new CommandTester($command))->execute([]);
+            (new CommandTester($command))->execute(['--profile' => true, '--without-tty' => true]);
             $this->fail('The process signal exception was not thrown.');
         } catch (Throwable $throwable) {
             $this->assertSame('The process has been signaled with signal "15".', $throwable->getMessage());
@@ -728,12 +730,12 @@ XML);
         $this->writePhpunitConfiguration();
         $_SERVER['argv'] = ['artisan', 'test', '--profile'];
 
-        $command = new TestCommandFailureHarness(['profile' => true, 'without-tty' => true]);
+        $command = new TestCommandFailureHarness;
         $command->profileReportException = new RuntimeException('report failed');
         $command->setHypervel($this->app);
 
         try {
-            (new CommandTester($command))->execute([]);
+            (new CommandTester($command))->execute(['--profile' => true, '--without-tty' => true]);
             $this->fail('The profile report exception was not thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('report failed', $exception->getMessage());
@@ -749,7 +751,7 @@ XML);
         $this->writePhpunitConfiguration();
         $_SERVER['argv'] = ['artisan', 'test', '--profile'];
 
-        $command = new TestCommandFailureHarness(['profile' => true, 'without-tty' => true]);
+        $command = new TestCommandFailureHarness;
         $command->allocateCoverageInBinary = true;
         $command->profileReportException = new RuntimeException('operation failed');
         $command->temporaryConfigurationCleanupException = new RuntimeException('temporary cleanup failed');
@@ -758,7 +760,7 @@ XML);
         $command->setHypervel($this->app);
 
         try {
-            (new CommandTester($command))->execute([]);
+            (new CommandTester($command))->execute(['--profile' => true, '--without-tty' => true]);
             $this->fail('The operation exception was not thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('operation failed', $exception->getMessage());
@@ -777,7 +779,7 @@ XML);
         $this->writePhpunitConfiguration();
         $_SERVER['argv'] = ['artisan', 'test', '--profile'];
 
-        $command = new TestCommandFailureHarness(['profile' => true, 'without-tty' => true]);
+        $command = new TestCommandFailureHarness;
         $command->allocateCoverageInBinary = true;
         $command->temporaryConfigurationCleanupException = new RuntimeException('temporary cleanup failed');
         $command->coverageCleanupException = new RuntimeException('coverage cleanup failed');
@@ -785,7 +787,7 @@ XML);
         $command->setHypervel($this->app);
 
         try {
-            (new CommandTester($command))->execute([]);
+            (new CommandTester($command))->execute(['--profile' => true, '--without-tty' => true]);
             $this->fail('The cleanup exception was not thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('temporary cleanup failed', $exception->getMessage());
@@ -1158,30 +1160,19 @@ class TestCommandHarness extends TestCommand
      * @param array<string, mixed> $options
      */
     public function __construct(
-        private readonly array $options = [],
+        array $options = [],
         private readonly ?string $basePath = null,
         private readonly ?array $commonArguments = null,
     ) {
         parent::__construct();
-    }
 
-    /**
-     * Get a command option.
-     */
-    #[Override]
-    public function option(?string $key = null): array|bool|float|int|string|null
-    {
-        if ($key === null) {
-            return $this->options;
+        $definition = $this->getDefinition();
+        $definition->addOptions((new ConsoleApplication)->getDefinition()->getOptions());
+        $definition->addOption(new InputOption('env', null, InputOption::VALUE_OPTIONAL));
+        $this->input = new ArrayInput([], $definition);
+        foreach ($options as $name => $value) {
+            $this->input->setOption($name, $value);
         }
-
-        if (array_key_exists($key, $this->options)) {
-            return $this->options[$key];
-        }
-
-        return $this->getDefinition()->hasOption($key)
-            ? $this->getDefinition()->getOption($key)->getDefault()
-            : false;
     }
 
     /**

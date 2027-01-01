@@ -57,6 +57,9 @@ jobs:
       - name: Check skeleton configuration
         run: composer check:skeleton-config
 
+      - name: Check documentation links
+        run: php bin/check-docs-links.php
+
   framework_tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20

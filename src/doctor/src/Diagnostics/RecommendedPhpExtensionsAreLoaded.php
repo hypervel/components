@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
@@ -15,18 +16,16 @@ use function array_map;
 use function array_values;
 use function implode;
 
-class RecommendedPhpExtensionsAreLoaded extends Diagnostic
+#[DiagnosticMetadata(group: 'environment', name: 'Recommended PHP extensions loaded')]
+final class RecommendedPhpExtensionsAreLoaded extends Diagnostic
 {
-    public string $name = 'Recommended PHP extensions loaded';
-
-    public string $group = 'environment';
-
     /**
      * Create a new diagnostic instance.
      */
-    public function __construct(protected ComposerJson $composer)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly ComposerJson $composer,
+        private readonly InstalledPackages $packages,
+    ) {
     }
 
     /**
@@ -75,7 +74,7 @@ class RecommendedPhpExtensionsAreLoaded extends Diagnostic
      */
     private function missingExtensions(array $extensions): array
     {
-        $loaded = app(InstalledPackages::class)->loadedExtensions();
+        $loaded = $this->packages->loadedExtensions();
 
         return array_values(array_filter(
             $extensions,

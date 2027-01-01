@@ -91,7 +91,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createMigration(): void
     {
-        $table = Str::snake(Str::pluralStudly(class_basename($this->argument('name'))));
+        $table = Str::snake(Str::pluralStudly(class_basename($this->getNameInput())));
 
         if ($this->option('pivot')) {
             $table = Str::singular($table);
@@ -109,7 +109,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createSeeder(): void
     {
-        $seeder = Str::studly(class_basename($this->argument('name')));
+        $seeder = Str::studly(class_basename($this->getNameInput()));
 
         $this->call('make:seeder', [
             'name' => "{$seeder}Seeder",
@@ -121,7 +121,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createFormRequests(): void
     {
-        $request = Str::studly(class_basename($this->argument('name')));
+        $request = Str::studly(class_basename($this->getNameInput()));
 
         $this->call('make:request', [
             'name' => "Store{$request}Request",
@@ -137,7 +137,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createPolicy(): void
     {
-        $policy = Str::studly(class_basename($this->argument('name')));
+        $policy = Str::studly(class_basename($this->getNameInput()));
 
         $this->call('make:policy', [
             'name' => "{$policy}Policy",

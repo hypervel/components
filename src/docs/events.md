@@ -115,6 +115,12 @@ The `event:list` command may be used to list all of the listeners registered wit
 php artisan event:list
 ```
 
+With `--json`, each entry holds the `event` name, whether it `should_broadcast`, and its `listeners`. Each listener has a `listener` label and a `should_queue` flag:
+
+```json
+[{"event":"App\\Events\\OrderShipped","should_broadcast":false,"listeners":[{"listener":"App\\Listeners\\SendShipmentNotification@handle","should_queue":true}]}]
+```
+
 <a name="event-discovery-in-production"></a>
 #### Event Discovery in Production
 

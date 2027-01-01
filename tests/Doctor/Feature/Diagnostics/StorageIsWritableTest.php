@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Diagnostics\StorageIsWritable;
 use Hypervel\Doctor\Doctor;
-use Hypervel\Doctor\Results\DiagnosticOutcome;
+use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Support\Env;
 use Hypervel\Support\Facades\File;
@@ -60,7 +61,7 @@ class StorageIsWritableTest extends TestCase
 
         $outcome = $report->diagnostics()[0];
 
-        $this->assertSame(StorageIsWritable::class, $outcome->diagnostic::class);
+        $this->assertSame(StorageIsWritable::class, $outcome->diagnostic->class);
         $this->assertSame('pass', $outcome->result->status->value);
         $this->assertSame('The application storage directories are writable.', $outcome->result->summary);
     }
@@ -92,7 +93,7 @@ class StorageIsWritableTest extends TestCase
             'cache.stores.main' => ['driver' => 'stack', 'stores' => ['main', 'array']],
         ]);
 
-        $result = $this->app->make(Doctor::class)->check($this->app->make(StorageIsWritable::class))->result;
+        $result = $this->app->make(Doctor::class)->check(DiagnosticDefinition::for(StorageIsWritable::class))->result;
 
         $this->assertSame('error', $result->status->value);
         $this->assertSame('Circular cache store definition detected: main -> main.', $result->summary);
@@ -100,9 +101,10 @@ class StorageIsWritableTest extends TestCase
 
     public function testCreatesMissingWritableStorageDirectoriesWhenFixed(): void
     {
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
-            $this->app->make(StorageIsWritable::class),
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf(
+            $this->app->makeTransient(StorageIsWritable::class),
             DiagnosticResult::fail('The application cannot write to every required storage directory.')->fixable(),
+            EnvironmentMode::Production,
         ));
 
         $this->assertSame('pass', $fix->result->status->value);
@@ -137,7 +139,7 @@ class StorageIsWritableTest extends TestCase
         $environment->set('APP_CONFIG_CACHE', $this->basePath . '/artifacts/config.php');
 
         try {
-            $diagnostic = $this->app->make(StorageIsWritable::class);
+            $diagnostic = $this->app->makeTransient(StorageIsWritable::class);
             $result = $diagnostic->check();
             $this->assertSame('fail', $result->status->value);
             $this->assertSame('pass', $diagnostic->fix($result)->status->value);
@@ -171,7 +173,7 @@ class StorageIsWritableTest extends TestCase
         config(['view.compiled' => $private]);
 
         try {
-            $diagnostic = $this->app->make(StorageIsWritable::class);
+            $diagnostic = $this->app->makeTransient(StorageIsWritable::class);
             $result = $diagnostic->check();
             $this->assertSame('fail', $result->status->value);
             $this->assertSame('pass', $diagnostic->fix($result)->status->value);

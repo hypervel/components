@@ -17,6 +17,9 @@ class JmesPathServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(dirname(__DIR__) . '/config/jmespath.php', 'jmespath');
+
+        // Registered so a nullable JmesPath parameter receives the service when this package is installed.
+        $this->app->singleton(JmesPath::class);
     }
 
     /**

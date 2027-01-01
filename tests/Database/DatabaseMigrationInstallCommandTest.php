@@ -24,6 +24,7 @@ class DatabaseMigrationInstallCommandTest extends TestCase
     {
         $app = new Application(__DIR__);
         $app->instance('env', 'development');
+        $app->instance('config', new Repository);
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $command = new InstallCommand($repository);
         $command->setHypervel($app);
@@ -38,6 +39,7 @@ class DatabaseMigrationInstallCommandTest extends TestCase
     {
         $app = new Application(__DIR__);
         $app->instance('env', 'development');
+        $app->instance('config', new Repository);
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $command = new InstallCommand($repository);
         $command->setHypervel($app);

@@ -103,6 +103,14 @@ class ConsoleKernelSpy implements Kernel
     }
 
     /**
+     * Run an Artisan console command from an already-tokenized input.
+     */
+    public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int
+    {
+        throw new LogicException('Tokenized console commands cannot be run.');
+    }
+
+    /**
      * Queue the given console command.
      */
     public function queue(string $command, array $parameters = []): PendingDispatch

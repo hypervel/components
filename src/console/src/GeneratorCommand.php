@@ -104,9 +104,9 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             if ($this->generatesClass()) {
                 $this->selectModule($this->getNameInput());
             }
-            if ($this->paths()->package && $this->option('module') === null) {
-                $module = $this->hypervel->make(ModuleRegistry::class)->forPath($this->paths()->root);
-                $this->input->setOption('module', $module?->name);
+            if ($this->paths()->package && $this->optionString('module') === null
+                && ($module = $this->hypervel->make(ModuleRegistry::class)->forPath($this->paths()->root)) !== null) {
+                $this->input->setOption('module', $module->name);
             }
             $this->localModule();
             $this->generate();
@@ -157,7 +157,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         }
 
         $module = $this->hypervel->make(ModuleRegistry::class)->forClass($class);
-        $selected = $this->option('module');
+        $selected = $this->optionString('module');
         if ($module !== null) {
             if ($selected !== null && $selected !== $module->name) {
                 $this->fail("Class [{$class}] belongs to module [{$module->name}]. Remove the conflicting --module option.");
@@ -237,11 +237,13 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
     protected function qualifyReference(string $name, string $namespace, string $generator): string
     {
-        $class = str_replace('/', '\\', ltrim($name, '\/'));
-        if ($class === '' || preg_match('/[^A-Za-z0-9_\\\]/', $class)) {
+        $segment = '[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*';
+
+        if (preg_match("/^[\\/\\\\]?{$segment}(?:[\\/\\\\]{$segment})*$/D", $name) !== 1) {
             $this->fail("Invalid class name [{$name}].");
         }
 
+        $class = str_replace('/', '\\', ltrim($name, '\/'));
         $module = $this->hypervel->make(ModuleRegistry::class)->forClass($class);
         $mapped = $module !== null || $this->paths()->owns($class);
         if ($mapped || ! str_starts_with($name, '\\')) {
@@ -499,7 +501,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     {
         $config = $this->hypervel->make('config');
 
-        if ($guard === null || $guard === '') {
+        if ($guard === null) {
             $guard = $config->nullableString('auth.defaults.guard', null);
         }
 

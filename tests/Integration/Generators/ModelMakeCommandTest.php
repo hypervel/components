@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Generators;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function glob;
 
@@ -175,9 +176,11 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('database/seeders/Foo/BarSeeder.php');
     }
 
-    public function testItGeneratesModelWithHasFactoryTraitWhenUsingAllOption(): void
+    #[TestWith(['Foo'])]
+    #[TestWith(['Foo.php'])]
+    public function testAllGeneratesTheModelAndItsCompanions(string $name): void
     {
-        $this->artisan('make:model', ['name' => 'Foo', '--all' => true])
+        $this->artisan('make:model', ['name' => $name, '--all' => true])
             ->assertExitCode(0);
 
         $this->assertFileContains([

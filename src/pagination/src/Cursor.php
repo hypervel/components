@@ -46,6 +46,15 @@ class Cursor implements Arrayable
     }
 
     /**
+     * Determine whether the cursor holds a value for the given parameter.
+     */
+    public function hasParameter(string $parameterName): bool
+    {
+        // A null value cannot bound a page: comparing a column with null matches no row.
+        return isset($this->parameters[$parameterName]);
+    }
+
+    /**
      * Get the given parameter from the cursor.
      *
      * @throws UnexpectedValueException
@@ -119,7 +128,13 @@ class Cursor implements Arrayable
             return null;
         }
 
-        $parameters = json_decode(base64_decode(str_replace(['-', '_'], ['+', '/'], $encodedString)), true);
+        $json = base64_decode(str_replace(['-', '_'], ['+', '/'], $encodedString), strict: true);
+
+        if ($json === false) {
+            return null;
+        }
+
+        $parameters = json_decode($json, true);
 
         if (json_last_error() !== JSON_ERROR_NONE) {
             return null;

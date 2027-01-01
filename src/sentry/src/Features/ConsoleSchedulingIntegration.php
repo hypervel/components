@@ -405,7 +405,7 @@ class ConsoleSchedulingIntegration extends Feature
 
         foreach ($fields as $position => $field) {
             foreach (explode(',', $field) as $item) {
-                // Only items cron-expression and Sentry read the same way; a step from a number such as "5/15" isn't one
+                // Only items cron-expression and Sentry read the same way; a last weekday by name such as "FRIL" isn't one
                 $isSupported = preg_match('/^(?:(?:\*|\d+-\d+)(?:\/\d+)?|\d+|[a-z]{3}(?:-[a-z]{3})?)$/i', $item)
                     || ($position === 2 && $item === 'L')
                     || ($position === 4 && preg_match('/^(?:\d(?:L|#[1-5])|[a-z]{3}#[1-5])$/i', $item));

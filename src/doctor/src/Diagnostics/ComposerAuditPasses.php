@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
-use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Doctor\Support\Composer;
 use Hypervel\Doctor\Support\Details;
-use Hypervel\Support\Facades\Process;
+use Hypervel\Foundation\Application;
+use Hypervel\Process\Factory as ProcessFactory;
+use Hypervel\Support\Composer;
 use Hypervel\Support\Str;
 
 use function count;
@@ -19,15 +20,14 @@ use function is_file;
 use function json_decode;
 use function sprintf;
 
-class ComposerAuditPasses extends Diagnostic
+#[DiagnosticMetadata(group: 'security', name: 'Composer audit passes')]
+final class ComposerAuditPasses extends Diagnostic
 {
-    public string $name = 'Composer audit passes';
-
-    public string $group = 'security';
-
-    public function __construct(private readonly Application $application)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Application $app,
+        private readonly ProcessFactory $processes,
+        private readonly Composer $composer,
+    ) {
     }
 
     /**
@@ -60,12 +60,12 @@ class ComposerAuditPasses extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file($this->application->projectPath('composer.lock'))) {
+        if (! is_file($this->app->projectPath('composer.lock'))) {
             return $this->skip('lock-missing');
         }
 
-        $process = Process::path($this->application->projectPath())->timeout(10)->run([
-            ...Composer::command(),
+        $process = $this->processes->path($this->app->projectPath())->timeout(10)->run([
+            ...$this->composer->findComposer(),
             'audit',
             '--format=json',
             '--no-interaction',

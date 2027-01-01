@@ -869,7 +869,8 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        $config = config();
+        $configured = $this->app->make(Configured::class);
+        $config = $this->app->make(ConfigRepository::class);
         $usage->cacheStore($config->string('tenancy.cache.store'));
 
         // Purge clears every tenant store, even if the app never selects it directly.
@@ -887,8 +888,8 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
             $usage->connectionSetting("tenancy.redis.purge_connections.{$index}");
         }
 
-        $usage->cacheLockStore(Configured::string('tenancy.data_operations.lock_store'));
-        $usage->queueConnection(Configured::string('tenancy.data_operations.connection'));
+        $usage->cacheLockStore($configured->string('tenancy.data_operations.lock_store'));
+        $usage->queueConnection($configured->string('tenancy.data_operations.connection'));
     }
 
     /**

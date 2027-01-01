@@ -12,18 +12,16 @@ use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use ReflectionFunction;
+use Symfony\Component\Console\Output\OutputInterface;
 
-use function class_exists;
-use function class_implements;
+use function array_map;
 use function count;
 use function implode;
-use function in_array;
 use function is_a;
 use function is_array;
 use function is_object;
 use function is_string;
 use function str_contains;
-use function strip_tags;
 
 class EventListCommand extends Command
 {
@@ -61,121 +59,111 @@ class EventListCommand extends Command
     /**
      * Display events and their listeners in JSON.
      *
-     * @param Collection<covariant string, list<string>> $events
+     * @param Collection<covariant string, list<array{listener: string, should_queue: bool}>> $events
      */
     protected function displayJson(Collection $events): void
     {
-        $data = $events->map(function ($listeners, $event) {
-            return [
-                'event' => strip_tags($this->appendEventInterfaces($event)),
-                'listeners' => (new Collection($listeners))->map(fn ($listener) => strip_tags($listener))->values()->all(),
-            ];
-        })->values();
+        $data = $events->map(fn (array $listeners, string $event): array => [
+            'event' => $event,
+            'should_broadcast' => $this->shouldBroadcast($event),
+            'listeners' => $listeners,
+        ])->values();
 
-        $this->output->writeln($data->toJson());
+        $this->output->writeln($data->toJson(), OutputInterface::OUTPUT_RAW);
     }
 
     /**
      * Display the events and their listeners for the CLI.
      *
-     * @param Collection<covariant string, list<string>> $events
+     * @param Collection<covariant string, list<array{listener: string, should_queue: bool}>> $events
      */
     protected function displayForCli(Collection $events): void
     {
         $this->newLine();
 
-        $events->each(function ($listeners, $event) {
-            $this->components->twoColumnDetail($this->appendEventInterfaces($event));
-            $this->components->bulletList($listeners);
+        $events->each(function (array $listeners, string $event): void {
+            $this->components->twoColumnDetail(
+                $event . ($this->shouldBroadcast($event) ? ' <fg=bright-blue>(ShouldBroadcast)</>' : '')
+            );
+            $this->components->bulletList(array_map(
+                static fn (array $listener): string => $listener['listener']
+                    . ($listener['should_queue'] ? ' <fg=bright-blue>(ShouldQueue)</>' : ''),
+                $listeners,
+            ));
         });
 
         $this->newLine();
     }
 
     /**
+     * Determine whether the event class is declared as a broadcast.
+     */
+    private function shouldBroadcast(string $event): bool
+    {
+        return is_a($event, ShouldBroadcast::class, true);
+    }
+
+    /**
      * Get all of the events and listeners configured for the application.
      *
-     * @return Collection<covariant string, list<string>>
+     * @return Collection<covariant string, list<array{listener: string, should_queue: bool}>>
      */
     protected function getEvents(): Collection
     {
         $events = new Collection($this->getListenersOnDispatcher());
+        $eventName = $this->optionString('event');
 
-        if ($this->filteringByEvent()) {
-            $events = $this->filterEvents($events);
-        }
-
-        return $events;
+        return $eventName === null
+            ? $events
+            : $events->filter(fn (array $listeners, string $event): bool => str_contains($event, $eventName));
     }
 
     /**
      * Get the event / listeners from the dispatcher object.
      *
-     * @return array<string, list<string>>
+     * @return array<string, list<array{listener: string, should_queue: bool}>>
      */
     protected function getListenersOnDispatcher(): array
     {
         $events = [];
-        $listenerFilter = $this->option('listener');
+        $listenerFilter = $this->optionString('listener');
         $root = $this->hypervel->projectPath() . '/';
 
         foreach ($this->hypervel->make(Dispatcher::class)->getRawListeners() as $event => $rawListeners) {
             foreach ($rawListeners as $rawListener) {
+                // The dispatcher can queue only a listener registered by class name.
+                $class = null;
+
                 if (is_string($rawListener)) {
-                    $formatted = $this->appendListenerInterfaces($rawListener);
+                    $listener = $rawListener;
+                    [$class] = Str::parseCallback($rawListener);
                 } elseif ($rawListener instanceof Closure) {
-                    $formatted = $this->stringifyClosure($rawListener, $root);
+                    $listener = $this->stringifyClosure($rawListener, $root);
                 } elseif (is_object($rawListener)) {
-                    $formatted = $rawListener::class . '@__invoke';
+                    $listener = $rawListener::class . '@__invoke';
                 } elseif (is_array($rawListener) && count($rawListener) === 2) {
-                    $formatted = is_object($rawListener[0])
-                        ? $rawListener[0]::class . '@' . $rawListener[1]
-                        : $this->appendListenerInterfaces(implode('@', $rawListener));
+                    if (is_object($rawListener[0])) {
+                        $listener = $rawListener[0]::class . '@' . $rawListener[1];
+                    } else {
+                        $listener = implode('@', $rawListener);
+                        $class = $rawListener[0];
+                    }
                 } else {
                     continue;
                 }
 
-                if ($listenerFilter && ! str_contains(strip_tags($formatted), $listenerFilter)) {
+                if ($listenerFilter !== null && ! str_contains($listener, $listenerFilter)) {
                     continue;
                 }
 
-                $events[$event][] = $formatted;
+                $events[$event][] = [
+                    'listener' => $listener,
+                    'should_queue' => $class !== null && is_a($class, ShouldQueue::class, true),
+                ];
             }
         }
 
         return $events;
-    }
-
-    /**
-     * Add the event implemented interfaces to the output.
-     */
-    protected function appendEventInterfaces(string $event): string
-    {
-        if (! class_exists($event)) {
-            return $event;
-        }
-
-        $interfaces = class_implements($event);
-
-        if (in_array(ShouldBroadcast::class, $interfaces)) {
-            $event .= ' <fg=bright-blue>(ShouldBroadcast)</>';
-        }
-
-        return $event;
-    }
-
-    /**
-     * Add the listener implemented interfaces to the output.
-     */
-    protected function appendListenerInterfaces(string $listener): string
-    {
-        [$class] = Str::parseCallback($listener);
-
-        if (is_a($class, ShouldQueue::class, true)) {
-            $listener .= ' <fg=bright-blue>(ShouldQueue)</>';
-        }
-
-        return $listener;
     }
 
     /**
@@ -189,30 +177,5 @@ class EventListCommand extends Command
         $path = Str::replaceStart($root, '', $reflection->getFileName() ?: '');
 
         return 'Closure at: ' . $path . ':' . $reflection->getStartLine();
-    }
-
-    /**
-     * Filter the given events using the provided event name filter.
-     *
-     * @param Collection<covariant string, list<string>> $events
-     * @return Collection<covariant string, list<string>>
-     */
-    protected function filterEvents(Collection $events): Collection
-    {
-        if (! $eventName = $this->option('event')) {
-            return $events;
-        }
-
-        return $events->filter(
-            fn ($listeners, $event) => str_contains($event, $eventName)
-        );
-    }
-
-    /**
-     * Determine whether the user is filtering by an event name.
-     */
-    protected function filteringByEvent(): bool
-    {
-        return ! empty($this->option('event'));
     }
 }

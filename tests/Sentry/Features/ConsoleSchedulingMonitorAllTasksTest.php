@@ -261,11 +261,11 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
         yield 'nearest weekday' => [static fn (Event $task): Event => $task->cron('0 0 15W * *'), null];
         yield 'day step and weekday' => [static fn (Event $task): Event => $task->cron('0 0 */2 * 1'), null];
         yield 'day and weekday' => [static fn (Event $task): Event => $task->cron('0 0 1 * 1'), null];
-        yield 'step from a number' => [static fn (Event $task): Event => $task->cron('5/15 * * * *'), null];
+        yield 'last weekday by name' => [static fn (Event $task): Event => $task->cron('0 0 * * FRIL'), null];
         yield 'step over a range' => [static fn (Event $task): Event => $task->cron('0 9-17/2 * * *'), '0 9-17/2 * * *'];
         yield 'range of one value' => [static fn (Event $task): Event => $task->cron('05-5/2 * * * *'), null];
         yield 'step as large as the field' => [static fn (Event $task): Event => $task->cron('*/59 * * * *'), null];
-        yield 'stepped weekday range ending at 7' => [static fn (Event $task): Event => $task->cron('0 0 * * 0-07/2'), null];
+        yield 'stepped weekday range ending at 7' => [static fn (Event $task): Event => $task->cron('0 0 * * 1-07/2'), null];
         yield 'start of a clock change' => [static fn (Event $task): Event => $task->dailyAt('2:00')->timezone('Europe/Vienna'), '0 2 * * *'];
         yield 'weekdays at a time a Sunday clock change skips' => [static fn (Event $task): Event => $task->weekdays()->at('2:30')->timezone('Europe/Vienna'), '30 2 * * 1-5'];
         yield 'Sundays at a time a Sunday clock change skips' => [static fn (Event $task): Event => $task->sundays()->at('2:30')->timezone('Europe/Vienna'), null];

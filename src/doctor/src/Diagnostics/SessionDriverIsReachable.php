@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -13,7 +16,6 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Session\SessionManager;
-use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
@@ -21,11 +23,17 @@ use function is_dir;
 use function is_writable;
 use function sprintf;
 
-class SessionDriverIsReachable extends Diagnostic
+#[DiagnosticMetadata(group: 'session', name: 'Session connects')]
+final class SessionDriverIsReachable extends Diagnostic
 {
-    public string $name = 'Session connects';
-
-    public string $group = 'session';
+    public function __construct(
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly RedisConnections $redisConnections,
+        private readonly DatabaseManager $database,
+        private readonly SessionManager $sessions,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -49,7 +57,7 @@ class SessionDriverIsReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $driver = Configured::string('session.driver');
+        $driver = $this->configured->string('session.driver');
 
         if ($driver === null) {
             return $this->skip('not-configured');
@@ -78,7 +86,7 @@ class SessionDriverIsReachable extends Diagnostic
             'array', 'cookie' => null,
             'file', 'native' => $this->probeFileSessions(),
             'database' => $this->probeDatabaseSessions(),
-            'redis' => RedisConnections::ensureReachable(RedisConnections::name('session.connection')),
+            'redis' => $this->redisConnections->ensureReachable($this->redisConnections->name('session.connection')),
             default => $this->probeSessionManager(),
         };
     }
@@ -88,7 +96,7 @@ class SessionDriverIsReachable extends Diagnostic
      */
     private function probeFileSessions(): void
     {
-        $path = Configured::string('session.files');
+        $path = $this->configured->string('session.files');
 
         if ($path === null) {
             throw new RuntimeException('The session file path is not configured.');
@@ -104,7 +112,7 @@ class SessionDriverIsReachable extends Diagnostic
      */
     private function probeDatabaseSessions(): void
     {
-        $table = Configured::string('session.table');
+        $table = $this->configured->string('session.table');
 
         if ($table === null) {
             throw new RuntimeException('The database session table is not configured.');
@@ -120,7 +128,7 @@ class SessionDriverIsReachable extends Diagnostic
      */
     private function schema(): Builder
     {
-        return Schema::connection(config()->nullableString('session.connection'));
+        return $this->database->connection($this->config->nullableString('session.connection'))->getSchemaBuilder();
     }
 
     /**
@@ -128,6 +136,6 @@ class SessionDriverIsReachable extends Diagnostic
      */
     private function probeSessionManager(): void
     {
-        app(SessionManager::class)->driver();
+        $this->sessions->driver();
     }
 }

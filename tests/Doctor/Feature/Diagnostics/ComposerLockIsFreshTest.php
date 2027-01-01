@@ -51,7 +51,7 @@ class ComposerLockIsFreshTest extends TestCase
         $basePath = $this->basePath;
         file_put_contents($basePath . '/composer.json', '{}');
 
-        $result = (new ComposerLockIsFresh($this->app))->check();
+        $result = $this->app->makeTransient(ComposerLockIsFresh::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('composer-lock-is-fresh.lock-missing', $result->code);
@@ -70,7 +70,7 @@ class ComposerLockIsFreshTest extends TestCase
             '*' => Process::result(errorOutput: 'The lock file is not up to date.', exitCode: 1),
         ]);
 
-        $result = (new ComposerLockIsFresh($this->app))->check();
+        $result = $this->app->makeTransient(ComposerLockIsFresh::class)->check();
 
         Process::assertRan(fn (PendingProcess $process): bool => $process->command === [
             'composer',
@@ -108,7 +108,7 @@ class ComposerLockIsFreshTest extends TestCase
             ]), exitCode: 2),
         ]);
 
-        $result = (new ComposerLockIsFresh($this->app))->check();
+        $result = $this->app->makeTransient(ComposerLockIsFresh::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('composer-lock-is-fresh.constraint-mismatch', $result->code);
@@ -134,7 +134,7 @@ class ComposerLockIsFreshTest extends TestCase
             '*' => Process::result(errorOutput: 'composer.json is invalid JSON.', exitCode: 2),
         ]);
 
-        $result = (new ComposerLockIsFresh($this->app))->check();
+        $result = $this->app->makeTransient(ComposerLockIsFresh::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('composer-lock-is-fresh.inspection-failed', $result->code);
@@ -153,7 +153,7 @@ class ComposerLockIsFreshTest extends TestCase
             '*' => Process::result(output: 'Writing lock file'),
         ]);
 
-        $fix = (new ComposerLockIsFresh($this->app))->fix($result());
+        $fix = $this->app->makeTransient(ComposerLockIsFresh::class)->fix($result());
 
         Process::assertRan(fn (PendingProcess $process): bool => $process->command === $command
             && $process->path === $basePath
@@ -192,7 +192,7 @@ class ComposerLockIsFreshTest extends TestCase
             '*' => Process::result(errorOutput: 'Dependency resolution failed.', exitCode: 2),
         ]);
 
-        $fix = (new ComposerLockIsFresh($this->app))->fix(
+        $fix = $this->app->makeTransient(ComposerLockIsFresh::class)->fix(
             DiagnosticResult::fail('stale', 'composer-lock-is-fresh.stale'),
         );
 

@@ -10,6 +10,7 @@ use Hypervel\Support\Str;
 
 use function array_column;
 use function array_filter;
+use function array_keys;
 use function array_values;
 use function strtolower;
 
@@ -28,7 +29,8 @@ class DatabaseCommandTest extends TestCase
             $this->assertSame('clickhouse', $data['platform']['connection']);
             $this->assertSame($connection->getServerVersion(), $data['platform']['version']);
             $this->assertGreaterThanOrEqual(1, $data['platform']['open_connections']);
-            $this->assertArrayNotHasKey('password', $data['platform']['config']);
+            $this->assertSame(['database', 'host', 'port', 'username'], array_keys($data['platform']['config']));
+            $this->assertSame($connection->getDatabaseName(), $data['platform']['config']['database']);
             $tables = array_values(array_filter($data['tables'], static fn (array $record): bool => $record['table'] === $table));
             $this->assertCount(1, $tables);
             $this->assertSame($connection->getDatabaseName(), $tables[0]['schema']);

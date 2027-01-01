@@ -21,7 +21,7 @@ class ConfigurationCanBeCachedTest extends TestCase
             'doctor.unserializable' => fn (): bool => true,
         ]);
 
-        $result = (new ConfigurationCanBeCached)->check();
+        $result = $this->app->makeTransient(ConfigurationCanBeCached::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('doctor.unserializable', $result->details);
@@ -37,7 +37,7 @@ class ConfigurationCanBeCachedTest extends TestCase
             'nested' => ['value' => true],
         ]]);
 
-        $result = (new ConfigurationCanBeCached)->check();
+        $result = $this->app->makeTransient(ConfigurationCanBeCached::class)->check();
 
         $this->assertSame('pass', $result->status->value, $result->details ?? '');
     }
@@ -46,7 +46,7 @@ class ConfigurationCanBeCachedTest extends TestCase
     {
         config(['doctor.values' => new DoctorThrowingConfig]);
 
-        $result = (new ConfigurationCanBeCached)->check();
+        $result = $this->app->makeTransient(ConfigurationCanBeCached::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('Cannot restore this configuration value.', $result->details);
@@ -60,7 +60,7 @@ class ConfigurationCanBeCachedTest extends TestCase
         $this->expectException(CanceledException::class);
         $this->expectExceptionMessage('Configuration restoration canceled.');
 
-        (new ConfigurationCanBeCached)->check();
+        $this->app->makeTransient(ConfigurationCanBeCached::class)->check();
     }
 }
 

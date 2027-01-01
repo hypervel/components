@@ -41,9 +41,9 @@ class ObserverMakeCommand extends GeneratorCommand
     {
         $stub = parent::buildClass($name);
 
-        $model = $this->option('model');
+        $model = $this->optionString('model');
 
-        return $model ? $this->replaceModel($stub, $model) : $stub;
+        return $model === null ? $stub : $this->replaceModel($stub, $model);
     }
 
     /**
@@ -71,7 +71,7 @@ class ObserverMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->option('model')
+        return $this->optionString('model') !== null
             ? $this->paths()->stub(__DIR__ . '/stubs/observer.stub')
             : $this->paths()->stub(__DIR__ . '/stubs/observer.plain.stub');
     }
@@ -98,7 +98,7 @@ class ObserverMakeCommand extends GeneratorCommand
             $this->findAvailableModels(),
         );
 
-        if ($model) {
+        if ($model !== '') {
             $input->setOption('model', $model);
         }
     }

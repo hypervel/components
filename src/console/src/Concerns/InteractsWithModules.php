@@ -17,7 +17,7 @@ trait InteractsWithModules
      */
     protected function module(): ?Module
     {
-        $name = $this->option('module');
+        $name = $this->optionString('module');
 
         return $name === null
             ? null

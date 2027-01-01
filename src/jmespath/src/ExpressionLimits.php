@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\JmesPath;
 
+use InvalidArgumentException;
+
 final readonly class ExpressionLimits
 {
     public const int DEFAULT_BYTES = 16_384;
@@ -20,5 +22,8 @@ final readonly class ExpressionLimits
         public int $nodes = self::DEFAULT_NODES,
         public int $depth = self::DEFAULT_DEPTH,
     ) {
+        if ($bytes < 1 || $nodes < 1 || $depth < 1) {
+            throw new InvalidArgumentException('Each expression limit must be at least 1.');
+        }
     }
 }

@@ -6,9 +6,12 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
 use Hypervel\Doctor\Diagnostics\SqliteDatabaseExists;
 use Hypervel\Doctor\Results\Link;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_put_contents;
@@ -16,6 +19,8 @@ use function touch;
 
 class SqliteDatabaseExistsTest extends TestCase
 {
+    use VerifiesDoubles;
+
     private string $basePath;
 
     /**
@@ -50,13 +55,27 @@ class SqliteDatabaseExistsTest extends TestCase
 
         config([
             'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => 'database/database.sqlite',
+            'database.connections.sqlite.database' => $basePath . '/database/database.sqlite',
         ]);
 
-        $result = (new SqliteDatabaseExists)->check();
+        $result = $this->app->makeTransient(SqliteDatabaseExists::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame($basePath . '/database/database.sqlite', $result->context['database']);
+    }
+
+    public function testARelativeFilenameIsInvalidSettingsAndNoFileIsOffered(): void
+    {
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => 'database.sqlite',
+        ]);
+
+        $result = $this->app->makeTransient(SqliteDatabaseExists::class)->check();
+
+        $this->assertSame('skip', $result->status->value);
+        $this->assertSame('sqlite-database-exists.invalid', $result->code);
+        $this->assertFalse($result->fixable);
     }
 
     public function testInvalidSplitDoesNotOfferToCreateADatabaseFile(): void
@@ -70,7 +89,7 @@ class SqliteDatabaseExistsTest extends TestCase
             ],
         ]);
 
-        $this->assertSame('skip', (new SqliteDatabaseExists)->check()->status->value);
+        $this->assertSame('skip', $this->app->makeTransient(SqliteDatabaseExists::class)->check()->status->value);
     }
 
     #[DataProvider('splitDatabaseRoles')]
@@ -84,7 +103,7 @@ class SqliteDatabaseExistsTest extends TestCase
                 'read' => ['database' => $this->basePath . '/reader.sqlite'],
             ],
         ]);
-        $diagnostic = new SqliteDatabaseExists;
+        $diagnostic = $this->app->makeTransient(SqliteDatabaseExists::class);
         $result = $diagnostic->check();
 
         $this->assertSame('sqlite-database-exists.missing', $result->code);
@@ -112,13 +131,13 @@ class SqliteDatabaseExistsTest extends TestCase
                 'read' => [],
                 'write' => [
                     ['database' => ':memory:'],
-                    ['database' => 'first.sqlite'],
-                    ['database' => 'second.sqlite'],
+                    ['database' => $this->basePath . '/first.sqlite'],
+                    ['database' => $this->basePath . '/second.sqlite'],
                 ],
             ],
         ]);
 
-        $diagnostic = new SqliteDatabaseExists;
+        $diagnostic = $this->app->makeTransient(SqliteDatabaseExists::class);
         foreach (['first.sqlite', 'second.sqlite'] as $file) {
             $result = $diagnostic->check();
             $this->assertSame($this->basePath . '/' . $file, $result->context['database']);
@@ -134,13 +153,13 @@ class SqliteDatabaseExistsTest extends TestCase
 
         config([
             'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => 'database/database.sqlite',
+            'database.connections.sqlite.database' => $basePath . '/database/database.sqlite',
         ]);
 
-        $diagnostic = new SqliteDatabaseExists;
+        $diagnostic = $this->app->makeTransient(SqliteDatabaseExists::class);
         $result = $diagnostic->check();
 
-        config(['database.connections.sqlite.database' => 'database/changed.sqlite']);
+        config(['database.connections.sqlite.database' => $basePath . '/database/changed.sqlite']);
 
         $fix = $diagnostic->fix($result);
 
@@ -161,7 +180,7 @@ class SqliteDatabaseExistsTest extends TestCase
             'database.connections.analytics' => ['driver' => 'sqlite', 'database' => $database],
         ]);
 
-        $result = (new SqliteDatabaseExists)->check();
+        $result = $this->app->makeTransient(SqliteDatabaseExists::class)->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('sqlite-database-exists.' . $code, $result->code);
@@ -192,7 +211,7 @@ class SqliteDatabaseExistsTest extends TestCase
             'database.connections.analytics' => ['driver' => 'mysql', 'url' => 'sqlite:///' . $database],
         ]);
 
-        $result = (new SqliteDatabaseExists)->check();
+        $result = $this->app->makeTransient(SqliteDatabaseExists::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame($database, $result->context['database']);
@@ -205,14 +224,13 @@ class SqliteDatabaseExistsTest extends TestCase
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => $database,
         ]);
-        $diagnostic = new SqliteDatabaseExists;
+        $files = Double::for(new Filesystem)->passthru();
+        $files->expects('ensureDirectoryExists')->with($this->basePath)->resolves(static function () use ($database): void {
+            file_put_contents($database, 'database created by another process');
+        });
+        $this->app->instance('files', $files);
+        $diagnostic = $this->app->makeTransient(SqliteDatabaseExists::class);
         $result = $diagnostic->check();
-
-        File::partialMock()->shouldReceive('ensureDirectoryExists')
-            ->once()->with($this->basePath)
-            ->andReturnUsing(function () use ($database): void {
-                file_put_contents($database, 'database created by another process');
-            });
 
         $fix = $diagnostic->fix($result);
 

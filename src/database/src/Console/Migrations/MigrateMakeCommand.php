@@ -54,8 +54,8 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
     public function handle(): void
     {
         $name = Str::snake(trim($this->argument('name')));
-        $table = $this->option('table');
-        $createTable = $this->option('create');
+        $table = $this->optionString('table');
+        $createTable = $this->optionString('create');
 
         if ($createTable !== null && $table !== null) {
             $this->fail('Use --create for a new table or --table for an existing one.');
@@ -92,12 +92,12 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
     protected function getMigrationPath(): string
     {
         $paths = $this->hypervel->make(GeneratorPaths::class);
-        $target = $this->option('path');
+        $target = $this->optionString('path');
         if ($target === null) {
             return $paths->migrationDirectory($this->localModule());
         }
 
-        if ($this->option('module') !== null) {
+        if ($this->optionString('module') !== null) {
             $this->fail('Choose either --module or --path for the migration directory.');
         }
 

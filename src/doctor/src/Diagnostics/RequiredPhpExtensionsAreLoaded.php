@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Composer\Semver\Constraint\ConstraintInterface;
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
@@ -21,18 +22,16 @@ use function preg_match;
 use function sprintf;
 use function str_starts_with;
 
-class RequiredPhpExtensionsAreLoaded extends Diagnostic
+#[DiagnosticMetadata(group: 'environment', name: 'Required PHP extensions loaded')]
+final class RequiredPhpExtensionsAreLoaded extends Diagnostic
 {
-    public string $name = 'Required PHP extensions loaded';
-
-    public string $group = 'environment';
-
     /**
      * Create a new diagnostic instance.
      */
-    public function __construct(protected ComposerJson $composer)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly ComposerJson $composer,
+        private readonly InstalledPackages $packages,
+    ) {
     }
 
     /**
@@ -57,14 +56,13 @@ class RequiredPhpExtensionsAreLoaded extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $packages = app(InstalledPackages::class);
-        $platform = $packages->platformRequirements($this->composer);
+        $platform = $this->packages->platformRequirements();
 
         if ($platform === [] && $this->composer->contents() === null) {
             return $this->skip('composer-unreadable');
         }
 
-        $loaded = $packages->loadedExtensions();
+        $loaded = $this->packages->loadedExtensions();
         $parser = new VersionParser;
         $missing = [];
 

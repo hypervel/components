@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -14,18 +17,24 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
-use Hypervel\Support\Facades\Artisan;
+use Hypervel\Foundation\Application;
 
 use function is_file;
 use function is_writable;
 use function sprintf;
 use function trim;
 
-class ApplicationKeyIsSet extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'environment', name: 'App key is set')]
+final class ApplicationKeyIsSet extends Diagnostic implements Fixable
 {
-    public string $name = 'App key is set';
-
-    public string $group = 'environment';
+    public function __construct(
+        private readonly Application $app,
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly EnvironmentConfiguration $environmentConfiguration,
+        private readonly ConsoleKernel $artisan,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -68,27 +77,27 @@ class ApplicationKeyIsSet extends Diagnostic implements Fixable
         }
 
         // @phpstan-ignore hypervel.untypedConfigRead (Restore the original application key even when its value is malformed.)
-        $previousKey = config('app.key');
-        $path = app()->environmentFilePath();
+        $previousKey = $this->config->get('app.key');
+        $path = $this->app->environmentFilePath();
 
         if (! is_file($path) || ! is_writable($path)) {
             return $this->fixFailed('generation-failed')
                 ->withDetails(sprintf('The application environment file [%s] could not be updated.', $path));
         }
 
-        if (Artisan::call('key:generate', ['--force' => true]) !== 0 || ! $this->keyIsConfigured()) {
+        if ($this->artisan->call('key:generate', ['--force' => true]) !== 0 || ! $this->keyIsConfigured()) {
             return $this->fixFailed('generation-failed')
                 ->withDetails(Details::processOutput(
-                    Artisan::output(),
+                    $this->artisan->output(),
                     '',
                     'The key:generate command did not set an application key.',
                 ));
         }
 
-        $generatedKey = config()->string('app.key');
-        config(['app.key' => $previousKey]);
+        $generatedKey = $this->config->string('app.key');
+        $this->config->set('app.key', $previousKey);
 
-        if (($failure = EnvironmentConfiguration::refresh('app.key', $generatedKey)) !== null) {
+        if (($failure = $this->environmentConfiguration->refresh('app.key', $generatedKey)) !== null) {
             return $this->fixFailed('generation-failed')->withDetails($failure);
         }
 
@@ -102,7 +111,7 @@ class ApplicationKeyIsSet extends Diagnostic implements Fixable
      */
     private function keyIsConfigured(): bool
     {
-        $key = Configured::string('app.key');
+        $key = $this->configured->string('app.key');
 
         return $key !== null && trim($key) !== '';
     }

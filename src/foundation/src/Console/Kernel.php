@@ -457,6 +457,23 @@ class Kernel implements KernelContract
     }
 
     /**
+     * Run an Artisan console command from an already-tokenized input.
+     *
+     * @throws CommandNotFoundException
+     * @throws Throwable when application bootstrap or command execution fails
+     */
+    public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int
+    {
+        if (in_array($input->getFirstArgument(), ['env:encrypt', 'env:decrypt'], true)) {
+            $this->bootstrapWithoutBootingProviders();
+        }
+
+        $this->bootstrap();
+
+        return $this->getArtisan()->callInput($input, $outputBuffer);
+    }
+
+    /**
      * Queue the given console command.
      */
     public function queue(string $command, array $parameters = []): PendingDispatch

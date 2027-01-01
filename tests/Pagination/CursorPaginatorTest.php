@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Pagination;
 
 use ArrayObject;
+use Closure;
+use DateTimeImmutable;
 use Exception;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -146,6 +148,61 @@ class CursorPaginatorTest extends TestCase
 
         $this->assertInstanceOf(CursorPaginator::class, $p);
         $this->assertSame([['id' => 6], ['id' => 7]], $p->items());
+        $this->assertSame([5], $p->nextCursor()?->parameters(['id']));
+    }
+
+    /**
+     * @param Closure(CursorPaginator<int, array{id: int}>): mixed $change
+     */
+    #[DataProvider('itemChangeProvider')]
+    public function testCursorsFollowTheOriginalRowsAfterTheItemsChange(Closure $change): void
+    {
+        $forward = new CursorPaginator([['id' => 4], ['id' => 5], ['id' => 6]], 2, new Cursor(['id' => 3]), ['parameters' => ['id']]);
+        $backward = new CursorPaginator([['id' => 5], ['id' => 4], ['id' => 3]], 2, new Cursor(['id' => 6], false), ['parameters' => ['id']]);
+
+        $change($forward);
+        $change($backward);
+
+        $this->assertSame([4], $forward->previousCursor()?->parameters(['id']));
+        $this->assertSame([5], $forward->nextCursor()?->parameters(['id']));
+        $this->assertSame([4], $backward->previousCursor()?->parameters(['id']));
+        $this->assertSame([5], $backward->nextCursor()?->parameters(['id']));
+    }
+
+    /**
+     * Return each way a caller can replace a page's items with ones that lack the cursor key.
+     *
+     * @return iterable<string, array{Closure(CursorPaginator<int, array{id: int}>): mixed}>
+     */
+    public static function itemChangeProvider(): iterable
+    {
+        $withoutKey = static fn (array $item): array => ['label' => "Item {$item['id']}"];
+
+        yield 'through' => [static fn (CursorPaginator $paginator) => $paginator->through($withoutKey)];
+        yield 'replaced collection' => [static fn (CursorPaginator $paginator) => $paginator->setCollection(new Collection([['label' => 'a'], ['label' => 'b']]))];
+        yield 'forwarded in-place change' => [static fn (CursorPaginator $paginator) => $paginator->transform($withoutKey)];
+        yield 'collection changed in place' => [static fn (CursorPaginator $paginator) => $paginator->getCollection()->transform($withoutKey)];
+        yield 'replaced item' => [static fn (CursorPaginator $paginator) => $paginator[1] = ['id' => 99]];
+        yield 'removed item' => [static function (CursorPaginator $paginator): void {
+            unset($paginator[1]);
+        }];
+    }
+
+    public function testCursorsFollowTheOriginalRowsAfterAnItemIsEditedWithoutThePaginator(): void
+    {
+        $paginator = new CursorPaginator(
+            [(object) ['id' => 4], (object) ['id' => 5], (object) ['id' => 6]],
+            2,
+            new Cursor(['id' => 3]),
+            ['parameters' => ['id']],
+        );
+
+        foreach ($paginator as $item) {
+            unset($item->id);
+        }
+
+        $this->assertSame([4], $paginator->previousCursor()?->parameters(['id']));
+        $this->assertSame([5], $paginator->nextCursor()?->parameters(['id']));
     }
 
     public function testCursorPaginatorOnFirstAndLastPage(): void
@@ -207,6 +264,21 @@ class CursorPaginatorTest extends TestCase
             'prev_cursor' => null,
             'prev_page_url' => null,
         ], $p->toArray());
+    }
+
+    public function testAPageReachedByGoingBackReportsMorePagesOnlyWhenItHadRows(): void
+    {
+        $options = ['parameters' => ['id']];
+        $back = new Cursor(['id' => 5], false);
+
+        $empty = new CursorPaginator([], 2, $back, $options);
+        $emptied = new CursorPaginator([['id' => 4], ['id' => 3]], 2, $back, $options);
+        $emptied->setCollection(new Collection);
+
+        $this->assertFalse($empty->hasMorePages());
+        $this->assertNull($empty->nextCursor());
+        $this->assertTrue($emptied->hasMorePages());
+        $this->assertSame(4, $emptied->nextCursor()?->parameter('id'));
     }
 
     public function testCursorPaginatorToJson(): void
@@ -295,17 +367,15 @@ class CursorPaginatorTest extends TestCase
         $this->assertTrue($cursor->pointsToPreviousItems());
     }
 
-    public function testArrayCursorParametersAreRejectedWhenGeneratingCursor(): void
+    public function testArrayCursorParametersAreRejectedWhenThePageIsBuilt(): void
     {
-        $paginator = new CursorPaginator([
-            ['id' => [5, 9]],
-            ['id' => [7, 11]],
-        ], 1, null, ['parameters' => ['id']]);
-
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Cursor parameter [id] must not be an array.');
 
-        $paginator->nextCursor();
+        new CursorPaginator([
+            ['id' => [5, 9]],
+            ['id' => [7, 11]],
+        ], 1, null, ['parameters' => ['id']]);
     }
 
     public function testGetParametersForItem(): void
@@ -393,6 +463,37 @@ class CursorPaginatorTest extends TestCase
                 $paginator->getParametersForItem($model),
             );
         }
+    }
+
+    public function testDateCursorParametersKeepTheStoredPrecision(): void
+    {
+        $model = (new CursorPaginatorModel)->mergeCasts(['published_at' => 'datetime'])->setDateFormat('Y-m-d H:i:s.u');
+        $model->setRawAttributes(['published_at' => '2026-03-04 05:06:07.123456'], true);
+        $pivot = (new Pivot)->mergeCasts(['joined_at' => 'datetime'])->setDateFormat('Y-m-d H:i:s.u');
+        $pivot->setTable('role_user');
+        $pivot->setRawAttributes(['joined_at' => '2026-03-04 05:06:07.654321'], true);
+        $model->setRelation('membership', $pivot);
+        $paginator = new CursorPaginator([$model], 1, null, [
+            'parameters' => ['posts.published_at', 'role_user.joined_at'],
+        ]);
+
+        $this->assertSame([
+            'posts.published_at' => '2026-03-04 05:06:07.123456',
+            'role_user.joined_at' => '2026-03-04 05:06:07.654321',
+        ], $paginator->getParametersForItem($model));
+    }
+
+    public function testADateObjectWithoutAStoredValueIsRejected(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIsOrContains('[published_at] is a date object with no stored column value');
+
+        new CursorPaginator([
+            ['published_at' => new DateTimeImmutable('2026-03-04 05:06:07.123456')],
+            ['published_at' => new DateTimeImmutable('2026-03-04 05:06:07.654321')],
+        ], 1, null, [
+            'parameters' => ['published_at'],
+        ]);
     }
 
     public function testNullPivotCursorParametersThrow(): void

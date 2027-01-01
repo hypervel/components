@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Generator;
 use Hypervel\Database\BinaryParameter;
+use Hypervel\Database\Console\TableCommand;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
@@ -13,6 +14,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Console\Tester\CommandTester;
 
 use function array_column;
 use function array_diff;
@@ -690,6 +692,19 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->artisan('db:table', ['table' => 'index_facts', '--json' => true])
             ->assertOutputContains('"columns":[],"key_columns":["account_id",null]')
             ->assertExitCode(0);
+    }
+
+    public function testTableCommandReportsAMissingTableOnTheErrorStream(): void
+    {
+        $command = $this->app->make(TableCommand::class);
+        $command->setHypervel($this->app);
+        $tester = new CommandTester($command);
+
+        $exitCode = $tester->execute(['table' => 'missing_facts', '--json' => true], ['capture_stderr_separately' => true]);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame('', $tester->getDisplay());
+        $this->assertStringContainsString("Table [missing_facts] doesn't exist.", $tester->getErrorOutput());
     }
 
     public function testGetIndexesWithCompositeKeys(): void

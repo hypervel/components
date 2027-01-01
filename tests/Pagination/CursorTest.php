@@ -43,6 +43,11 @@ class CursorTest extends TestCase
         $this->assertNull(Cursor::fromEncoded('not-valid-json!@#'));
     }
 
+    public function testFromEncodedReturnsNullWhenOtherCharactersFollowAValidCursor(): void
+    {
+        $this->assertNull(Cursor::fromEncoded((new Cursor(['id' => 422]))->encode() . '!!'));
+    }
+
     public function testFromEncodedReturnsNullWhenDecodedPayloadIsNotAnArray(): void
     {
         $this->assertNull(Cursor::fromEncoded(base64_encode(json_encode('scalar', JSON_THROW_ON_ERROR))));

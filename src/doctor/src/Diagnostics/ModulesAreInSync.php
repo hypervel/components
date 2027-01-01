@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
-use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -14,22 +16,22 @@ use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Details;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\PackageManifest;
-use Hypervel\Support\Facades\Artisan;
 use Throwable;
 
 use function array_keys;
 use function trim;
 
-class ModulesAreInSync extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'modules', name: 'Modules are in sync')]
+final class ModulesAreInSync extends Diagnostic implements Fixable
 {
-    public string $name = 'Modules are in sync';
-
-    public string $group = 'modules';
-
-    public function __construct(private readonly Application $application)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Application $app,
+        private readonly Repository $config,
+        private readonly PackageManifest $manifest,
+        private readonly ConsoleKernel $artisan,
+    ) {
     }
 
     /**
@@ -57,16 +59,15 @@ class ModulesAreInSync extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $manifest = $this->application->make(PackageManifest::class);
-        $modulesPath = $this->application->projectPath(trim($this->application->make('config')->string('modules.path'), '/'));
-        $installed = $manifest->modules();
-        $uninstalled = $manifest->uninstalledModules($modulesPath);
+        $modulesPath = $this->app->projectPath(trim($this->config->string('modules.path'), '/'));
+        $installed = $this->manifest->modules();
+        $uninstalled = $this->manifest->uninstalledModules($modulesPath);
 
         if ($installed === [] && $uninstalled === []) {
             return $this->skip('no-modules');
         }
 
-        $outdated = $manifest->outdatedModules();
+        $outdated = $this->manifest->outdatedModules();
 
         if ($uninstalled === [] && $outdated === []) {
             return $this->pass('in-sync');
@@ -93,10 +94,10 @@ class ModulesAreInSync extends Diagnostic implements Fixable
     public function fix(DiagnosticResult $result): FixResult
     {
         try {
-            if (Artisan::call('module:sync') !== 0) {
+            if ($this->artisan->call('module:sync') !== 0) {
                 return $this->fixFailed('sync-failed')
                     ->withDetails(Details::processOutput(
-                        Artisan::output(),
+                        $this->artisan->output(),
                         '',
                         'The module:sync command exited without output.',
                     ));

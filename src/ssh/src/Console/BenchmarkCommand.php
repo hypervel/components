@@ -19,8 +19,6 @@ use Hypervel\Ssh\PendingConnection;
 use Hypervel\Ssh\Session;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\SshManager;
-use Hypervel\Ssh\Support\EndpointParser;
-use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
@@ -35,7 +33,6 @@ use function constant;
 use function count;
 use function defined;
 use function filesize;
-use function filter_var;
 use function hash;
 use function hrtime;
 use function Hypervel\Coroutine\parallel;
@@ -243,24 +240,20 @@ COMMAND;
         $this->prepareSshTargets();
 
         $this->scenarios = $this->selectedScenarios();
-        $this->warmups = $this->positiveIntegerOption('warmups', allowZero: true);
-        $this->rounds = $this->positiveIntegerOption('rounds');
-        $this->concurrency = $this->positiveIntegerOption('concurrency');
-        $this->payloadBytes = $this->positiveIntegerOption('payload-bytes');
+        $this->warmups = $this->requiredIntegerOption('warmups');
+        $this->rounds = $this->requiredIntegerOption('rounds', minimum: 1);
+        $this->concurrency = $this->requiredIntegerOption('concurrency', minimum: 1);
+        $this->payloadBytes = $this->requiredIntegerOption('payload-bytes', minimum: 1);
         $this->captureMode = (string) $this->option('capture');
 
         if (! in_array($this->captureMode, ['off', 'on', 'both'], true)) {
-            throw new InvalidArgumentException('The --capture option must be off, on, or both.');
+            $this->fail('The --capture option must be off, on, or both.');
         }
 
         if (in_array('tunnel', $this->scenarios, true)) {
-            $echo = (string) $this->option('echo');
-
-            if ($echo === '') {
-                throw new InvalidArgumentException('The tunnel benchmark requires --echo=host:port.');
-            }
-
-            $this->echoEndpoint = EndpointParser::parse($echo);
+            $this->echoEndpoint = $this->parseSshEndpoint(
+                $this->optionString('echo') ?? $this->fail('The tunnel benchmark requires --echo=host:port.'),
+            );
         } else {
             $this->echoEndpoint = null;
         }
@@ -907,12 +900,12 @@ COMMAND;
      */
     protected function selectedScenarios(): array
     {
-        $scenarios = array_values(array_unique(array_map('strval', (array) $this->option('scenario'))));
+        $scenarios = array_values(array_unique($this->optionStrings('scenario')));
         $scenarios = $scenarios === [] ? self::DEFAULT_SCENARIOS : $scenarios;
 
         foreach ($scenarios as $scenario) {
             if (! in_array($scenario, self::SCENARIOS, true)) {
-                throw new InvalidArgumentException("Unknown SSH benchmark scenario [{$scenario}].");
+                $this->fail("Unknown SSH benchmark scenario [{$scenario}].");
             }
         }
 
@@ -951,25 +944,9 @@ COMMAND;
 
         foreach ($this->scenarios as $scenario) {
             if ($samples[$scenario] > self::MAX_SAMPLES) {
-                throw new InvalidArgumentException("The SSH benchmark [{$scenario}] scenario would record more than " . self::MAX_SAMPLES . ' samples.');
+                $this->fail("The SSH benchmark [{$scenario}] scenario would record more than " . self::MAX_SAMPLES . ' samples.');
             }
         }
-    }
-
-    /**
-     * Get a positive integer option.
-     */
-    protected function positiveIntegerOption(string $name, bool $allowZero = false): int
-    {
-        $value = filter_var($this->option($name), FILTER_VALIDATE_INT);
-
-        if ($value === false || ($allowZero ? $value < 0 : $value <= 0)) {
-            $description = $allowZero ? 'non-negative integer' : 'positive integer';
-
-            throw new InvalidArgumentException("The --{$name} option must be a {$description}.");
-        }
-
-        return $value;
     }
 
     /**

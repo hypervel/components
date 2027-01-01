@@ -10,12 +10,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelDiscovery;
 use Hypervel\Database\Events\ModelPruningFinished;
 use Hypervel\Database\Events\ModelPruningStarting;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
-use InvalidArgumentException;
 use ReflectionClass;
 
-use function in_array;
+use function array_filter;
+use function array_map;
+use function array_values;
 use function is_a;
 use function property_exists;
 use function sprintf;
@@ -105,42 +105,36 @@ class PruneCommand extends Command
      * Determine the models that should be pruned.
      *
      * @return Collection<int, class-string<Model>>
-     *
-     * @throws InvalidArgumentException
      */
     protected function models(): Collection
     {
-        $models = $this->option('model');
-        $except = Arr::wrap($this->option('except'));
+        // Read the whole selection before discovery. A blank entry would prune every model or scan the project root.
+        $models = $this->optionStrings('model');
+        $except = $this->optionStrings('except');
+        $paths = $this->optionStrings('path');
 
-        if ($models && $except) {
-            throw new InvalidArgumentException('The --model and --except options cannot be combined.');
+        if ($models !== [] && $except !== []) {
+            $this->fail('The --model and --except options cannot be combined.');
         }
 
-        if (in_array(null, $except, true)) {
-            throw new InvalidArgumentException('The --except option requires a value.');
+        if ($models !== []) {
+            return new Collection(array_values(array_filter($models, static fn (string $model): bool => is_a($model, Model::class, true))));
         }
 
-        if ($models) {
-            $prunable = [];
+        $excluded = [];
 
-            foreach (Arr::wrap($models) as $model) {
-                if ($model === null) {
-                    throw new InvalidArgumentException('The --model option requires a value.');
-                }
-
-                if (is_a($model, Model::class, true)) {
-                    $prunable[] = $model;
-                }
+        foreach ($except as $model) {
+            if (! is_a($model, Model::class, true)) {
+                $this->fail("The --except option requires model classes, [{$model}] given.");
             }
 
-            return new Collection($prunable);
+            // The declared name, so a leading backslash or different case still excludes the model.
+            $excluded[(new ReflectionClass($model))->getName()] = true;
         }
 
         return $this->hypervel->make(ModelDiscovery::class)
-            ->classesIn($this->getPath())
-            ->when(! empty($except), fn ($models) => $models->reject(fn ($model) => in_array($model, $except)))
-            ->filter(fn ($model) => $this->isPrunable($model))
+            ->classesIn($this->getPath($paths))
+            ->filter(fn (string $model): bool => ! isset($excluded[$model]) && $this->isPrunable($model))
             ->values();
     }
 
@@ -150,14 +144,13 @@ class PruneCommand extends Command
      * Without the path option, these are the application's Models directory and
      * the Models directory of every enabled module.
      *
-     * @return string|string[]
+     * @param list<string> $paths the paths given to the path option
+     * @return list<string>|string
      */
-    protected function getPath(): array|string
+    protected function getPath(array $paths): array|string
     {
-        if (! empty($path = $this->option('path'))) {
-            return (new Collection($path))
-                ->map(fn ($path) => $this->hypervel->projectPath($path ?? throw new InvalidArgumentException('The --path option requires a value.')))
-                ->all();
+        if ($paths !== []) {
+            return array_map($this->hypervel->projectPath(...), $paths);
         }
 
         $paths = $this->hypervel->make(ModelDiscovery::class)->directories();

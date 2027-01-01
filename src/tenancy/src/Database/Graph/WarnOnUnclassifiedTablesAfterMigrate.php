@@ -95,9 +95,10 @@ class WarnOnUnclassifiedTablesAfterMigrate
         $tenant = new $tenantClass;
 
         $rawTenantConnection = $tenant->getConnectionName() ?? $this->config->string('database.default');
-        $tenantConnection = Migrator::resolveMigrationConnectionName($rawTenantConnection);
+        $tenantConnection = Migrator::resolveMigrationConnectionName($rawTenantConnection, $this->config);
         $batchConnection = Migrator::resolveMigrationConnectionName(
             $this->migrator->getConnection(),
+            $this->config,
         );
         $normalizedBatch = ConnectionName::withoutWriteType($batchConnection);
 

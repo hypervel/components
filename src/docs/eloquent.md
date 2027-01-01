@@ -1480,6 +1480,8 @@ Schedule::command('model:prune', [
 ])->daily();
 ```
 
+Every excluded name must be a model class. A blank `--model`, `--except` or `--path` value fails the command before any model is pruned.
+
 You may test your `prunable` query by executing the `model:prune` command with the `--pretend` option. When pretending, the `model:prune` command will simply report how many records would be pruned if the command were to actually run:
 
 ```shell

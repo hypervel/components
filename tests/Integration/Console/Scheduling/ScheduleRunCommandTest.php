@@ -20,6 +20,7 @@ use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use ReflectionProperty;
 
@@ -317,6 +318,20 @@ class ScheduleRunCommandTest extends TestCase
         $startedAtAfter = (new ReflectionProperty($command, 'startedAt'))->getValue($command);
         $this->assertEquals($originalTimestamp, $startedAtAfter->getTimestamp());
         $this->assertEquals($originalMicro, $startedAtAfter->micro);
+    }
+
+    #[TestWith(['abc'])]
+    #[TestWith(['0'])]
+    public function testAnUnreadableConcurrencyFailsInsteadOfRunningOneTaskAtATime(string $concurrency): void
+    {
+        $ran = false;
+        $this->testSchedule()->call(function () use (&$ran): void {
+            $ran = true;
+        })->everyMinute();
+
+        $this->artisan('schedule:run', ['--once' => true, '--concurrency' => $concurrency])->assertFailed();
+
+        $this->assertFalse($ran);
     }
 
     /**

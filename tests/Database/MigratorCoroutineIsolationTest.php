@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Hypervel\Config\Repository;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
@@ -169,12 +170,12 @@ class MigratorCoroutineIsolationTest extends TestCase
             $repository = new DatabaseMigrationRepository($resolver, 'migrations');
             $files = new Filesystem;
             $output = new BufferedOutput;
-            $migrator = new Migrator($repository, $resolver, $files);
+            $migrator = new Migrator($repository, $resolver, $files, new Repository);
             $migrator->setConnection('previous');
             $migrator->setOutput(new OutputStyle(new ArrayInput([]), $output));
             unset($migrator);
 
-            $replacement = new Migrator($repository, $resolver, $files);
+            $replacement = new Migrator($repository, $resolver, $files, new Repository);
 
             $this->assertNull($replacement->getConnection());
             $replacement->runPending([]);
@@ -217,6 +218,6 @@ class MigratorCoroutineIsolationTest extends TestCase
 
         $repository = new DatabaseMigrationRepository($resolver, 'migrations');
 
-        return [new Migrator($repository, $resolver, new Filesystem), $repository];
+        return [new Migrator($repository, $resolver, new Filesystem, new Repository), $repository];
     }
 }

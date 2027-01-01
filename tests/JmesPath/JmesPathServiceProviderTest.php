@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\JmesPath;
 
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\JmesPath\Console\SearchCommand;
 use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\ExpressionLimits;
+use Hypervel\JmesPath\JmesPath;
 use Hypervel\JmesPath\JmesPathServiceProvider;
 use Hypervel\Support\ProviderRegistrations;
 
@@ -15,6 +17,14 @@ use function dirname;
 
 class JmesPathServiceProviderTest extends TestCase
 {
+    public function testANullableParameterReceivesTheServiceOnlyWhenTheProviderIsRegistered(): void
+    {
+        $optional = static fn (?JmesPath $jmespath = null): ?JmesPath => $jmespath;
+
+        $this->assertSame($this->app->make(JmesPath::class), $this->app->call($optional));
+        $this->assertNull((new Container)->call($optional));
+    }
+
     public function testMergesTheShippedPackageDefaults(): void
     {
         $this->assertSame(ExpressionLimits::DEFAULT_BYTES, config('jmespath.limits.bytes'));

@@ -245,9 +245,10 @@ class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsa
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
+        $configured = $this->app->make(Configured::class);
         // Remote client keys and replay protection are independent of token caching.
-        $usage->cacheStore(Configured::string('passport.cache.store'));
-        $usage->cacheStore(Configured::string('passport.replay.store'));
+        $usage->cacheStore($configured->string('passport.cache.store'));
+        $usage->cacheStore($configured->string('passport.replay.store'));
     }
 
     /**

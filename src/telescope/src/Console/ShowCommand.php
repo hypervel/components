@@ -18,8 +18,11 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_filter;
+use function array_map;
+use function assert;
 use function basename;
 use function count;
+use function explode;
 use function implode;
 use function is_string;
 use function round;
@@ -51,19 +54,19 @@ class ShowCommand extends Command
     public function handle(EntriesRepository $storage): int
     {
         return Telescope::withoutRecording(function () use ($storage): int {
-            $entry = $this->findEntry($storage, $this->argument('id'));
+            $id = $this->argumentString('id');
+            assert($id !== null);
 
-            if (! $entry) {
-                return 1;
-            }
+            $typeOption = $this->optionString('type');
+
+            // An empty entry such as "request,,job" fails as an invalid type instead of being dropped.
+            $types = new Collection($typeOption === null ? [] : array_map(trim(...), explode(',', $typeOption)));
+
+            $this->ensureValidEntryTypes(...$types);
+
+            $entry = $this->findEntry($storage, $id);
 
             $batchId = $entry->content['updated_batch_id'] ?? $entry->batchId;
-
-            $types = Str::of($this->option('type'))->explode(',')->map(fn (string $type): string => trim($type))->filter();
-
-            if (! $this->ensureValidEntryTypes(...$types)) {
-                return 1;
-            }
 
             $batchEntries = $batchId
                 ? collect($storage->get(null, EntryQueryOptions::forBatchId($batchId)->limit(-1)))->reverse()->values()
@@ -89,30 +92,23 @@ class ShowCommand extends Command
     /**
      * Find the entry with the given ID, supporting the "latest" and "latest:{type}" shortcuts.
      */
-    protected function findEntry(EntriesRepository $storage, string $id): ?EntryResult
+    protected function findEntry(EntriesRepository $storage, string $id): EntryResult
     {
         if ($id === 'latest' || str_starts_with($id, 'latest:')) {
             $type = $id === 'latest' ? null : Str::after($id, 'latest:');
 
-            if ($type && ! $this->ensureValidEntryTypes($type)) {
-                return null;
+            if ($type !== null) {
+                $this->ensureValidEntryTypes($type);
             }
 
-            $entry = collect($storage->get($type, (new EntryQueryOptions)->limit(1)))->first();
-
-            if (! $entry) {
-                $this->error('No ' . ($type ? "{$type} " : '') . 'entries found.');
-            }
-
-            return $entry;
+            return collect($storage->get($type, (new EntryQueryOptions)->limit(1)))->first()
+                ?? $this->fail('No ' . ($type !== null ? "{$type} " : '') . 'entries found.');
         }
 
         try {
             return $storage->find($id);
         } catch (ModelNotFoundException) {
-            $this->error("Entry not found: {$id}");
-
-            return null;
+            $this->fail("Entry not found: {$id}");
         }
     }
 

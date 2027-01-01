@@ -16,7 +16,7 @@ use Hypervel\Telescope\Telescope;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 use function array_keys;
-use function ctype_digit;
+use function assert;
 use function implode;
 
 class ListCommand extends Command
@@ -27,7 +27,7 @@ class ListCommand extends Command
      * The name and signature of the console command.
      */
     protected ?string $signature = 'telescope:list
-        {type? : Entry type (omit or pass an invalid type to list the valid ones)}
+        {type? : Entry type (an invalid type lists the valid ones)}
         {--tag= : Filter by tag}
         {--batch= : Filter by batch ID}
         {--family= : Filter by family hash}
@@ -46,27 +46,30 @@ class ListCommand extends Command
     public function handle(EntriesRepository $storage): int
     {
         return Telescope::withoutRecording(function () use ($storage): int {
-            $type = $this->argument('type');
+            $type = $this->argumentString('type');
 
-            if ($type && ! $this->ensureValidEntryTypes($type)) {
-                return 1;
+            if ($type !== null) {
+                $this->ensureValidEntryTypes($type);
             }
 
-            if (! ctype_digit((string) $this->option('limit')) || ($limit = (int) $this->option('limit')) < 1) {
-                $this->error('The --limit option must be a positive integer.');
+            $limit = $this->optionInteger('limit', minimum: 1);
+            assert($limit !== null);
 
-                return 1;
+            $batchId = $this->optionString('batch');
+
+            // The batch ID is a UUID column, which PostgreSQL refuses to compare with anything else.
+            if ($batchId !== null && ! Str::isUuid($batchId)) {
+                $this->fail('The --batch option must be a UUID.');
             }
 
-            $before = $this->option('before');
+            $options = (new EntryQueryOptions)
+                ->tag($this->optionString('tag'))
+                ->batchId($batchId)
+                ->familyHash($this->optionString('family'))
+                ->beforeSequence($this->optionInteger('before', minimum: 1))
+                ->limit($limit);
 
-            if ($before !== null && (! ctype_digit((string) $before) || (int) $before < 1)) {
-                $this->error('The --before option must be a positive integer.');
-
-                return 1;
-            }
-
-            $entries = collect($storage->get($type, $this->queryOptions($limit)));
+            $entries = collect($storage->get($type, $options));
 
             if ($this->option('json')) {
                 $this->writeJson($entries->all());
@@ -92,19 +95,6 @@ class ListCommand extends Command
 
             return 0;
         });
-    }
-
-    /**
-     * Build the entry query options from the command's options.
-     */
-    protected function queryOptions(int $limit): EntryQueryOptions
-    {
-        return (new EntryQueryOptions)
-            ->tag($this->option('tag'))
-            ->batchId($this->option('batch'))
-            ->familyHash($this->option('family'))
-            ->beforeSequence($this->option('before'))
-            ->limit($limit);
     }
 
     /**

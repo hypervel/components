@@ -756,3 +756,5 @@ Use `--provider` alone to include untagged files from that provider. To inspect 
 ```shell
 php artisan vendor:publish --provider="Your\Package\ServiceProvider"
 ```
+
+A blank `--tag` or `--provider` value fails the command instead of publishing every file, and neither option can be combined with `--all`.

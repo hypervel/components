@@ -295,7 +295,7 @@ php artisan queue:outbox --limit=100
 php artisan queue:outbox billing --json
 ```
 
-The listing includes each job's UUID, destination, attempt count, next delivery time, and last delivery error. Table output displays UTC dates and abbreviated errors. The `--json` option returns Unix timestamps and complete stored errors instead. Neither format displays job payloads or lock-owner tokens.
+The `--limit` option takes a whole number from 1 to 1000. The listing includes each job's UUID, destination, attempt count, next delivery time, and last delivery error. Table output displays UTC dates and abbreviated errors. The `--json` option returns Unix timestamps and complete stored errors instead. Neither format displays job payloads or lock-owner tokens.
 
 <a name="monitoring-the-outbox"></a>
 ### Monitoring the Outbox
@@ -306,7 +306,7 @@ To monitor the number of pending messages and how long they have been waiting fo
 php artisan queue:outbox-monitor --max=10000 --age=60
 ```
 
-The command reports messages ready for delivery, delayed messages, messages reserved by a relay, and messages waiting to retry. The optional `--max` and `--age` options set alert thresholds for the total pending count and oldest ready message's age in seconds. When either threshold is reached, Hypervel dispatches a `Hypervel\Queue\Events\OutboxBusy` event to registered listeners. Time spent waiting for an intentional delay is not included in the ready message's age. You may use `--json` to read these statistics from an external monitoring tool.
+The command reports messages ready for delivery, delayed messages, messages reserved by a relay, and messages waiting to retry. The optional `--max` and `--age` options set alert thresholds for the total pending count and oldest ready message's age in seconds. Each must be a whole number of zero or more. Any other value fails the command before the outbox is read. When either threshold is reached, Hypervel dispatches a `Hypervel\Queue\Events\OutboxBusy` event to registered listeners. Time spent waiting for an intentional delay is not included in the ready message's age. You may use `--json` to read these statistics from an external monitoring tool.
 
 Horizon displays Redis jobs after they reach Redis, not while they are waiting in the outbox. The [OpenTelemetry integration](/docs/{{version}}/opentelemetry#queues) provides delivery counts, batch durations, and waiting times without polling the outbox or creating another producer span.
 

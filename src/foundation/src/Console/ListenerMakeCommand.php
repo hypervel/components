@@ -38,21 +38,18 @@ class ListenerMakeCommand extends GeneratorCommand
      */
     protected function buildClass(string $name): string
     {
-        $event = $this->option('event') ?? '';
-        if ($event !== '') {
-            $event = $this->qualifyReference($event, $this->rootNamespace() . 'Events\\', 'make:event');
+        $stub = parent::buildClass($name);
+        $event = $this->optionString('event');
+        if ($event === null) {
+            return $stub;
         }
 
-        $stub = str_replace(
-            '{{ event }}',
-            class_basename($event),
-            parent::buildClass($name)
-        );
+        $event = $this->qualifyReference($event, $this->rootNamespace() . 'Events\\', 'make:event');
 
         return str_replace(
-            '{{ eventNamespace }}',
-            $event,
-            $stub
+            ['{{ event }}', '{{ eventNamespace }}'],
+            [class_basename($event), $event],
+            $stub,
         );
     }
 
@@ -61,13 +58,14 @@ class ListenerMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
+        $hasEvent = $this->optionString('event') !== null;
         if ($this->option('queued')) {
-            return $this->option('event')
+            return $hasEvent
                 ? $this->paths()->stub(__DIR__ . '/stubs/listener.typed.queued.stub')
                 : $this->paths()->stub(__DIR__ . '/stubs/listener.queued.stub');
         }
 
-        return $this->option('event')
+        return $hasEvent
             ? $this->paths()->stub(__DIR__ . '/stubs/listener.typed.stub')
             : $this->paths()->stub(__DIR__ . '/stubs/listener.stub');
     }
@@ -94,7 +92,7 @@ class ListenerMakeCommand extends GeneratorCommand
             $this->possibleEvents(),
         );
 
-        if ($event) {
+        if ($event !== '') {
             $input->setOption('event', $event);
         }
     }

@@ -181,7 +181,7 @@ class PackageCommandTest extends TestCase
         $this->files->put($this->root . '/generated/Policies/ExistingPolicy.php', '<?php');
         $collision = $this->command('make:model', 'Existing', '--all', '--no-interaction');
         $this->assertSame(1, $collision->run());
-        $this->assertStringContainsString('generated/Policies/ExistingPolicy.php', $collision->getOutput());
+        $this->assertStringContainsString('generated/Policies/ExistingPolicy.php', $collision->getErrorOutput());
         $this->assertFileDoesNotExist($this->root . '/src/Models/Existing.php');
 
         symlink($this->root . '/.cache/hypervel/cli/database', $this->root . '/database');
@@ -197,7 +197,7 @@ class PackageCommandTest extends TestCase
         $this->files->put($this->root . '/generated/Http/Integrations/Stripe/StripeConnector.php', '<?php');
         $connector = $this->command('saloon:connector', 'Stripe', 'StripeConnector', '--no-interaction');
         $this->assertSame(1, $connector->run());
-        $this->assertStringContainsString('already exists', $connector->getOutput());
+        $this->assertStringContainsString('already exists', $connector->getErrorOutput());
 
         $manifest = $this->files->json($this->root . '/composer.json');
         $manifest['autoload']['psr-4']['Another\\'] = 'another/';
@@ -208,7 +208,7 @@ class PackageCommandTest extends TestCase
         $this->assertFileExists($this->root . '/tests/Feature/Fixtures/InvoiceTest.php');
         $migration = $this->command('make:model', 'Example/Models/Order', '--migration');
         $this->assertSame(1, $migration->run());
-        $this->assertStringContainsString('make:migration --path', $migration->getOutput());
+        $this->assertStringContainsString('make:migration --path', $migration->getErrorOutput());
         $this->assertFileDoesNotExist($this->root . '/src/Models/Order.php');
         $this->command('make:class', 'Fixtures\ExampleData')->mustRun();
         $this->assertFileExists($this->root . '/tests/Fixtures/ExampleData.php');

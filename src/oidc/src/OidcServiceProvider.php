@@ -58,7 +58,8 @@ class OidcServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        $usage->queueConnection(Configured::string('oidc.logout_connection'));
+        $configured = $this->app->make(Configured::class);
+        $usage->queueConnection($configured->string('oidc.logout_connection'));
     }
 
     /**

@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Auth;
+namespace Hypervel\Tests\Integration\Auth\Database\MySql;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\QueryException;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Support\Str;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresPhpExtension('pdo_mysql')]
+#[RequiresDatabase('mysql')]
 class ApiAuthenticationWithEloquentTest extends TestCase
 {
     /**
@@ -21,7 +21,6 @@ class ApiAuthenticationWithEloquentTest extends TestCase
     {
         $config = $app->make('config');
 
-        // Auth configuration
         $config->set('auth.defaults.guard', 'api');
 
         $config->set('auth.guards.api', [
@@ -29,39 +28,29 @@ class ApiAuthenticationWithEloquentTest extends TestCase
             'provider' => 'users',
             'hash' => false,
         ]);
-
-        // Database configuration
-        $config->set('database.default', 'testbench');
-
-        $config->set('database.connections.testbench', [
-            'driver' => 'mysql',
-            'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => (int) env('DB_PORT', 3306),
-            'username' => 'root',
-            'password' => 'invalid-credentials',
-            'database' => 'forge',
-            'prefix' => '',
-        ]);
     }
 
     public function testAuthenticationViaApiWithEloquentUsingWrongDatabaseCredentialsShouldNotCauseInfiniteLoop(): void
     {
+        $database = $this->app->make(DatabaseManager::class);
+
+        // The configured server with a password it rejects. The resolved settings
+        // carry the connection's own name, which a second connection must not reuse.
+        $settings = $database->connection()->getConfig();
+        unset($settings['name']);
+        $settings['password'] = 'invalid-credentials';
+        $this->app->make('config')->set('database.connections.rejected_login', $settings);
+
         Route::get('/auth', function () {
             return 'success';
         })->middleware('auth:api');
 
         $this->expectException(QueryException::class);
 
-        $this->expectExceptionMessage("Access denied for user 'root'@");
+        $this->expectExceptionMessage("Access denied for user '{$settings['username']}'@");
 
-        try {
+        $database->usingConnection('rejected_login', function (): void {
             $this->withoutExceptionHandling()->get('/auth', ['Authorization' => 'Bearer whatever']);
-        } catch (QueryException $e) {
-            if (Str::startsWith($e->getMessage(), 'SQLSTATE[HY000] [2002]')) {
-                $this->markTestSkipped('MySQL instance required.');
-            }
-
-            throw $e;
-        }
+        });
     }
 }

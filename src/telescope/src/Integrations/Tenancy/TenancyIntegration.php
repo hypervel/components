@@ -61,7 +61,7 @@ class TenancyIntegration
             $this->config->string('database.default'),
         )->base;
         $tenantMigrationBase = ConnectionName::parse(
-            Migrator::resolveMigrationConnectionName($tenantConnection),
+            Migrator::resolveMigrationConnectionName($tenantConnection, $this->config),
         )->base;
         $targetConnection = $this->config->nullableString('telescope.storage.database.connection', null);
         $effectiveTarget = ($targetConnection === null || $targetConnection === '')

@@ -48,6 +48,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\Console\Tester\CommandTester;
 
 use function explode;
 use function mb_strwidth;
@@ -311,6 +312,48 @@ class CommandTest extends TestCase
         $command->fail($exception);
     }
 
+    public function testManualFailureIsReportedOnTheErrorStreamWhenThereIsOne(): void
+    {
+        $command = new class extends Command {
+            protected ?string $signature = 'test:manual-failure';
+
+            public function handle(): never
+            {
+                $this->fail('The limit is wrong.');
+            }
+        };
+        $command->setHypervel($this->app);
+
+        $split = new CommandTester($command);
+        $this->assertSame(Command::FAILURE, $split->execute([], ['capture_stderr_separately' => true]));
+        $this->assertSame('', $split->getDisplay());
+        $this->assertStringContainsString('The limit is wrong.', $split->getErrorOutput());
+
+        $single = new CommandTester($command);
+        $this->assertSame(Command::FAILURE, $single->execute([]));
+        $this->assertStringContainsString('The limit is wrong.', $single->getDisplay());
+    }
+
+    public function testAFailedRunDoesNotDecideTheExitCodeOfTheNextRun(): void
+    {
+        $command = new class extends Command {
+            protected ?string $signature = 'test:fails-once {--broken}';
+
+            public function handle(): void
+            {
+                if ($this->option('broken')) {
+                    $this->fail('Broken.');
+                }
+            }
+        };
+        $command->setHypervel($this->app);
+
+        $tester = new CommandTester($command);
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['--broken' => true]));
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+    }
+
     public function testFailWithManuallyFailedExceptionRethrowsIt(): void
     {
         $command = new CommandTestStubCommand;
@@ -414,6 +457,35 @@ class CommandTest extends TestCase
         $this->assertSame('test-first-option', $command->option('option-one'));
         $this->assertSame('test-second-option', $command->option('option-two'));
         $this->assertSame('third-option-default', $command->option('option-three'));
+    }
+
+    public function testNonblankReadersReturnDeclaredDefaultsAndHoldThemToTheSameRules(): void
+    {
+        $command = new class extends Command {
+            protected ?string $signature = 'readers {target=all} {--store=main} {--tags=*alpha,beta} {--queues=*high,,low} {--check-queues}';
+
+            public array $read = [];
+
+            public function handle(): int
+            {
+                $this->read = [$this->argumentString('target'), $this->optionString('store'), $this->optionStrings('tags')];
+
+                if ($this->option('check-queues')) {
+                    $this->optionStrings('queues');
+                }
+
+                return self::SUCCESS;
+            }
+        };
+        $command->setHypervel($this->app);
+
+        $this->assertSame(Command::SUCCESS, $command->run(new ArrayInput([]), new NullOutput));
+        $this->assertSame(['all', 'main', ['alpha', 'beta']], $command->read);
+
+        $output = new BufferedOutput;
+
+        $this->assertSame(Command::FAILURE, $command->run(new ArrayInput(['--check-queues' => true]), $output));
+        $this->assertStringContainsString('The --queues option requires a value.', $output->fetch());
     }
 
     public function testGettingCommandInputAsFluentData(): void

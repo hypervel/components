@@ -16,6 +16,7 @@ class FactoryMakeCommandTest extends TestCase
         'database/factories/PlantFactory.php',
         'database/factories/Carbon/CarbonFactory.php',
         'app/Models/Factory.php',
+        'app/Models/Café.php',
         'app/Billing/ReceiptFactory.php',
     ];
 
@@ -66,6 +67,26 @@ class FactoryMakeCommandTest extends TestCase
             'use App\Models\Factory;',
         ], 'database/factories/PlantFactory.php');
         $this->assertPhpFileCompiles('database/factories/PlantFactory.php');
+    }
+
+    public function testItAcceptsAModelNameOutsideAscii(): void
+    {
+        $this->artisan('make:model', ['name' => 'Café'])->assertSuccessful();
+        $this->artisan('make:factory', ['name' => 'FooFactory', '--model' => 'App\Models\Café'])
+            ->assertExitCode(0);
+
+        $this->assertFileContains([
+            '@extends Factory<\App\Models\Café>',
+        ], 'database/factories/FooFactory.php');
+    }
+
+    public function testABlankModelIsRejectedInsteadOfGuessingOne(): void
+    {
+        $this->artisan('make:factory', ['name' => 'FooFactory', '--model' => ''])
+            ->assertOutputContains('The --model option requires a value.')
+            ->assertExitCode(1);
+
+        $this->assertFilenameNotExists('database/factories/FooFactory.php');
     }
 
     public function testItCanGenerateFactoryFileForAModule(): void

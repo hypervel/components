@@ -31,8 +31,10 @@ class TelescopeServiceProvider extends ServiceProvider implements ReportsRedisUs
 {
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if (config()->boolean('telescope.enabled')) {
-            $usage->queueConnection(Configured::string('telescope.queue.connection'));
+        $config = $this->app->make(ConfigRepository::class);
+        $configured = $this->app->make(Configured::class);
+        if ($config->boolean('telescope.enabled')) {
+            $usage->queueConnection($configured->string('telescope.queue.connection'));
         }
     }
 

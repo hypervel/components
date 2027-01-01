@@ -41,7 +41,7 @@ class InstallCommand extends Command
     public function handle(): void
     {
         $this->repository->setSource(
-            Migrator::resolveMigrationConnectionName($this->input->getOption('database'))
+            Migrator::resolveMigrationConnectionName($this->input->getOption('database'), $this->hypervel->make('config'))
         );
 
         if (! $this->repository->repositoryExists()) {

@@ -11,7 +11,6 @@ use Symfony\Component\Console\Input\InputOption;
 
 use function array_pop;
 use function explode;
-use function is_string;
 use function str_contains;
 use function str_replace;
 use function trim;
@@ -75,13 +74,8 @@ class ComponentMakeCommand extends GeneratorCommand
         $segments = explode('.', str_replace(['\\', '/'], '.', Str::after($input, '::')));
         $name = array_pop($segments);
 
-        $path = is_string($this->option('path'))
-            ? explode('/', trim($this->option('path'), '/'))
-            : [
-                'components',
-                ...$segments,
-            ];
-
+        $path = $this->optionString('path');
+        $path = $path === null ? ['components', ...$segments] : explode('/', trim($path, '/'));
         $path[] = $name;
 
         return $prefix . (new Collection($path))

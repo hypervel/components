@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Cache\CacheManager;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -13,6 +14,7 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
+use Hypervel\Foundation\Application;
 use RuntimeException;
 
 use function array_keys;
@@ -27,15 +29,15 @@ use function sprintf;
 use function str_replace;
 use function uniqid;
 
-class StorageIsWritable extends Diagnostic implements Fixable
+#[DiagnosticMetadata(group: 'storage', name: 'Storage is writable')]
+final class StorageIsWritable extends Diagnostic implements Fixable
 {
-    public string $name = 'Storage is writable';
-
-    public string $group = 'storage';
-
-    public function __construct(private readonly CacheManager $cache)
-    {
-        parent::__construct();
+    public function __construct(
+        private readonly Application $app,
+        private readonly Configured $configured,
+        private readonly ActiveDrivers $drivers,
+        private readonly CacheManager $cache,
+    ) {
     }
 
     /**
@@ -115,37 +117,36 @@ class StorageIsWritable extends Diagnostic implements Fixable
      */
     private function paths(): array
     {
-        $application = app();
         $paths = [
-            storage_path(),
-            storage_path('app'),
-            storage_path('framework'),
-            storage_path('framework/cache'),
-            storage_path('framework/sessions'),
-            storage_path('framework/views'),
-            storage_path('logs'),
-            dirname($application->getCachedConfigPath()),
-            dirname($application->getCachedRoutesPath()),
-            dirname($application->getCachedEventsPath()),
-            dirname($application->getCachedPackagesPath()),
+            $this->app->storagePath(),
+            $this->app->storagePath('app'),
+            $this->app->storagePath('framework'),
+            $this->app->storagePath('framework/cache'),
+            $this->app->storagePath('framework/sessions'),
+            $this->app->storagePath('framework/views'),
+            $this->app->storagePath('logs'),
+            dirname($this->app->getCachedConfigPath()),
+            dirname($this->app->getCachedRoutesPath()),
+            dirname($this->app->getCachedEventsPath()),
+            dirname($this->app->getCachedPackagesPath()),
         ];
 
-        if (($path = Configured::string('view.compiled')) !== null) {
+        if (($path = $this->configured->string('view.compiled')) !== null) {
             $paths[] = $path;
         }
 
-        if (in_array(Configured::string('session.driver'), ['file', 'native'], true)
-            && ($path = Configured::string('session.files')) !== null) {
+        if (in_array($this->configured->string('session.driver'), ['file', 'native'], true)
+            && ($path = $this->configured->string('session.files')) !== null) {
             $paths[] = $path;
         }
 
-        $roots = [Configured::string('cache.default'), Configured::string('cache.coordination_store')];
+        $roots = [$this->configured->string('cache.default'), $this->configured->string('cache.coordination_store')];
         foreach (array_unique($roots) as $root) {
             if ($root === null || $this->cache->hasCustomCreator('file')) {
                 continue;
             }
 
-            foreach (ActiveDrivers::cacheStores($this->cache, $root) as $store) {
+            foreach ($this->drivers->cacheStores($root) as $store) {
                 $configuration = $this->cache->getStoreConfig($store);
                 if (($configuration['driver'] ?? null) !== 'file') {
                     continue;

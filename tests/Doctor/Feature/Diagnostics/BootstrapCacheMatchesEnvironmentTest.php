@@ -50,7 +50,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
     {
         $this->app->detectEnvironment(fn (): string => 'local');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('The application bootstrap files are not cached.', $result->summary);
@@ -60,7 +60,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
     {
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('warn', $result->status->value);
         $this->assertSame('The application bootstrap files are not cached.', $result->summary);
@@ -76,7 +76,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
         file_put_contents($this->app->getCachedRoutesPath(), '<?php return [];');
         file_put_contents($this->basePath . '/storage/framework/views/example.php', '<?php echo "cached";');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('notice', $result->status->value);
         $this->assertSame('Cached bootstrap files detected: config, events and routes.', $result->summary);
@@ -91,7 +91,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
 
         file_put_contents($this->app->getCachedConfigPath(), '<?php return [];');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('notice', $result->status->value);
         $this->assertSame('Cached bootstrap file detected: config.', $result->summary);
@@ -107,7 +107,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
         file_put_contents($this->app->getCachedEventsPath(), '<?php return [];');
         file_put_contents($this->app->getCachedRoutesPath(), '<?php return [];');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('The application bootstrap files are cached.', $result->summary);
@@ -118,7 +118,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
         file_put_contents($this->app->getCachedConfigPath(), '<?php return [];');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('notice', $result->status->value);
         $this->assertSame('Cached bootstrap files: config. Uncached bootstrap files: events and routes.', $result->summary);
@@ -130,7 +130,7 @@ class BootstrapCacheMatchesEnvironmentTest extends TestCase
         config(['view.compiled' => $this->basePath . '/storage/framework/views']);
         file_put_contents($this->basePath . '/storage/framework/views/example.php', '<?php echo "cached";');
 
-        $result = (new BootstrapCacheMatchesEnvironment)->check();
+        $result = $this->app->makeTransient(BootstrapCacheMatchesEnvironment::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('The application bootstrap files are not cached.', $result->summary);

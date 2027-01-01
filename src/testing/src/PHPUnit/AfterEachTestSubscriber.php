@@ -390,7 +390,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushTelescopeState();
         $this->flushTenancyState();
         $this->flushTestbenchState();
-        $this->flushWayfinderState();
     }
 
     /**
@@ -655,14 +654,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Testbench\Foundation\Config::class);
         $this->callIfLoaded(\Hypervel\Testbench\Foundation\Console\TerminatingConsole::class, 'flush');
         $this->callIfLoaded(\Hypervel\Testbench\Workbench\Workbench::class, 'flush');
-    }
-
-    /**
-     * Flush Wayfinder state.
-     */
-    protected function flushWayfinderState(): void
-    {
-        $this->callIfLoaded(\Hypervel\Wayfinder\BindingResolver::class);
     }
 
     /**

@@ -98,13 +98,28 @@ class LoadConfiguration extends BaseLoadConfiguration
      */
     protected function configureDefaultDatabaseConnection(RepositoryContract $repository): void
     {
-        // @phpstan-ignore hypervel.untypedConfigRead (Only a local SQLite filename should trigger the fallback to the testing connection.)
-        $sqliteDatabase = $repository->get('database.connections.sqlite.database');
-        $usesLocalFile = is_string($sqliteDatabase)
-            && ! SQLiteDatabase::isInMemory($sqliteDatabase)
-            && ! SQLiteDatabase::isUri($sqliteDatabase);
+        if ($repository->nullableString('database.default', null) !== 'sqlite') {
+            return;
+        }
 
-        if ($repository->nullableString('database.default', null) === 'sqlite' && $usesLocalFile && ! is_file($sqliteDatabase)) {
+        $sqlite = $repository->nullableArray('database.connections.sqlite', null) ?? [];
+
+        // A URL or a read or write record names its own destination, which the connection resolves.
+        if (($sqlite['url'] ?? '') !== '' || isset($sqlite['read']) || isset($sqlite['write'])) {
+            return;
+        }
+
+        $sqliteDatabase = $sqlite['database'] ?? null;
+
+        if (! is_string($sqliteDatabase) || SQLiteDatabase::isInMemory($sqliteDatabase) || SQLiteDatabase::isUri($sqliteDatabase)) {
+            return;
+        }
+
+        // A relative name would be looked up in the working directory, and a miss there would
+        // quietly switch the tests to another connection.
+        SQLiteDatabase::ensureAbsoluteFilename($sqliteDatabase, 'sqlite');
+
+        if (! is_file($sqliteDatabase)) {
             $repository->set('database.default', 'testing');
             $this->rewriteQueueDatabaseConnection($repository, 'queue.batching.database');
             $this->rewriteQueueDatabaseConnection($repository, 'queue.failed.database');

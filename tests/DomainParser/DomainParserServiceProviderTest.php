@@ -6,6 +6,7 @@ namespace Hypervel\Tests\DomainParser;
 
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\DomainParser\Console\UpdateCommand;
@@ -37,6 +38,14 @@ class DomainParserServiceProviderTest extends TestCase
         return [
             DomainParserServiceProvider::class,
         ];
+    }
+
+    public function testANullableParameterReceivesTheParserOnlyWhenTheProviderIsRegistered(): void
+    {
+        $optional = static fn (?DomainParser $parser = null): ?DomainParser => $parser;
+
+        $this->assertSame($this->app->make(DomainParser::class), $this->app->call($optional));
+        $this->assertNull((new Container)->call($optional));
     }
 
     #[TestWith(['icannDomain', 'getICANNDomain', 'www.example.com.', 'com'])]
@@ -97,23 +106,9 @@ class DomainParserServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert canonical service aliases resolve one parser.
+     * Assert the parser and the PDP interfaces resolve the same stable live delegators.
      */
-    public function testCanonicalServiceAndConcreteResolveSameParser(): void
-    {
-        $parser = $this->app->make('domain-parser');
-
-        $this->assertInstanceOf(DomainParser::class, $parser);
-        $this->assertSame(
-            $parser,
-            $this->app->make(DomainParser::class),
-        );
-    }
-
-    /**
-     * Assert PDP interfaces resolve stable live delegators.
-     */
-    public function testPdpInterfacesResolveLiveDelegators(): void
+    public function testParserAndPdpInterfacesResolveLiveDelegators(): void
     {
         $publicSuffixList = $this->app->make(PublicSuffixList::class);
         $topLevelDomainList = $this->app->make(TopLevelDomainList::class);
@@ -134,6 +129,12 @@ class DomainParserServiceProviderTest extends TestCase
             $topLevelDomainList,
             $this->app->make(TopLevelDomainList::class),
         );
+
+        $parser = $this->app->make(DomainParser::class);
+
+        $this->assertSame($publicSuffixList, $parser->publicSuffixList());
+        $this->assertSame($topLevelDomainList, $parser->topLevelDomainList());
+        $this->assertSame('example.com', $parser->registrableDomain('www.example.com'));
     }
 
     /**

@@ -13,6 +13,7 @@ use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\PostgresConnection;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -212,6 +213,14 @@ class ConnectionFactory
     public static function validateEndpoint(#[SensitiveParameter] array $config, ?string $name, ?Container $container = null): void
     {
         $driver = $config['driver'] ?? null;
+
+        // Schema tools and missing-file creation read this name without opening the connection.
+        if ($driver === 'sqlite' && is_string($config['database'] ?? null)) {
+            SQLiteDatabase::ensureAbsoluteFilename($config['database'], $name);
+
+            return;
+        }
+
         if (! in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
             return;
         }

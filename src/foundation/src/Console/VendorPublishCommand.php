@@ -10,7 +10,6 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -36,7 +35,6 @@ use function strip_tags;
 use function strlen;
 use function strtolower;
 use function substr;
-use function trim;
 
 final class VendorPublishCommand extends Command
 {
@@ -121,26 +119,15 @@ final class VendorPublishCommand extends Command
     /** @return array{?string, list<string>} */
     private function determineWhatShouldBePublished(): array
     {
+        $provider = $this->optionString('provider');
+        $tags = $this->optionStrings('tag');
+
         if ($this->option('all')) {
-            return [null, []];
-        }
-
-        $provider = $this->option('provider');
-        if ($this->input->hasParameterOption('--provider', true) && trim($provider ?? '') === '') {
-            throw new InvalidArgumentException('The --provider option requires a value.');
-        }
-
-        $tags = [];
-        foreach ((array) $this->option('tag') as $tag) {
-            if ($tag === null || trim($tag) === '') {
-                throw new InvalidArgumentException('The --tag option requires a value.');
+            if ($provider !== null || $tags !== []) {
+                $this->fail('The --all option cannot be combined with --provider or --tag.');
             }
 
-            $tags[] = $tag;
-        }
-
-        if ($tags === [] && $this->input->hasParameterOption('--tag', true)) {
-            throw new InvalidArgumentException('The --tag option requires a value.');
+            return [null, []];
         }
 
         return $provider === null && $tags === [] ? $this->promptForProviderOrTag() : [$provider, $tags];

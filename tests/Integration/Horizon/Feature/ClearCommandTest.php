@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_filter;
 use function array_replace;
 
 class ClearCommandTest extends IntegrationTestCase
@@ -53,9 +54,9 @@ class ClearCommandTest extends IntegrationTestCase
     }
 
     #[DataProvider('queueIdentifierProvider')]
-    public function testCommandPreservesZeroAndDefaultsEmptyIdentifiers(
-        string $connection,
-        string $queue,
+    public function testCommandPreservesZeroAndDefaultsOmittedIdentifiers(
+        ?string $connection,
+        ?string $queue,
         array $defaults,
         string $expectedConnection,
         string $expectedQueue,
@@ -79,11 +80,12 @@ class ClearCommandTest extends IntegrationTestCase
         $command->setHypervel($this->app);
 
         $this->assertSame(0, $command->run(
-            new ArrayInput([
+            // Only an omitted input selects a default. A blank one is rejected.
+            new ArrayInput(array_filter([
                 'connection' => $connection,
                 '--queue' => $queue,
                 '--force' => true,
-            ]),
+            ], static fn (mixed $value): bool => $value !== null)),
             new BufferedOutput,
         ));
     }
@@ -94,12 +96,12 @@ class ClearCommandTest extends IntegrationTestCase
     public static function queueIdentifierProvider(): array
     {
         return [
-            'zero connection' => ['0', '', [], '0', 'zero-default'],
+            'zero connection' => ['0', null, [], '0', 'zero-default'],
             'zero queue' => ['redis', '0', [], 'redis', '0'],
-            'configured default' => ['', '', [
+            'configured default' => [null, null, [
                 'supervisor-1' => ['connection' => 'secondary'],
             ], 'secondary', 'secondary-default'],
-            'omitted defaults' => ['', '', [], 'redis', 'default'],
+            'omitted defaults' => [null, null, [], 'redis', 'default'],
         ];
     }
 

@@ -150,6 +150,9 @@ trait InteractsWithSqliteDatabaseFile
                     "SQLite database [{$database}] is not a local filesystem path."
                 );
             }
+
+            // A relative name would move whatever file has that name in the working directory.
+            SQLiteDatabase::ensureAbsoluteFilename($database);
         }
 
         $originals = [];

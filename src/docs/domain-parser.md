@@ -1,362 +1,184 @@
 # Domain Parser
 
-- [Introduction](#introduction)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Parsing Domains](#parsing-domains)
-    - [Resolving Domains](#resolving-domains)
-    - [Strict Resolution](#strict-resolution)
-    - [Resolving Hostnames](#resolving-hostnames)
-    - [Retrieving Domain Parts](#retrieving-domain-parts)
-- [International Domain Names](#international-domain-names)
-- [Checking Domains and Suffixes](#checking-domains-and-suffixes)
-- [Accessing the Domain Lists](#accessing-the-domain-lists)
-- [Validation](#validation)
-- [Updating Domain Data](#updating-domain-data)
-- [Testing](#testing)
+Use `Hypervel\DomainParser\DomainParser` to find the registrable part of a hostname, read its suffix, convert international names and validate domain input against the [Public Suffix List](https://publicsuffix.org/) and the [IANA top-level-domain list](https://data.iana.org/TLD/tlds-alpha-by-domain.txt).
 
-<a name="introduction"></a>
-## Introduction
+## Key rules
 
-The Hypervel domain parser package provides a simple API for working with
-domain names, the [Public Suffix List](https://publicsuffix.org/), and the
-[IANA top-level-domain list](https://data.iana.org/TLD/tlds-alpha-by-domain.txt).
-You may use it to find the registrable part of a hostname, inspect its suffix,
-convert international domain names, or validate domain input.
+- Inject `Hypervel\DomainParser\DomainParser`. One instance serves the whole worker and always reads the current list data.
+- Parsing never makes a DNS or HTTP request. It does not prove a hostname exists, and a private suffix in the list is a boundary, not a statement that the domain is trusted.
+- Methods that return a part of a domain throw `Pdp\CannotProcessHost` for input that cannot meet the rule. The `is*` and `has*` checks return `false` instead, and `resolve()` returns an unknown result.
+- Failing to load list data is not an input error. A call that needs a list lets that failure through, including `resolve()` and the suffix checks that tolerate invalid names.
+- All methods apply IDNA 2008 handling to international names.
+- Validation rules take the parser as their first argument.
+- **Performance.** The lists load on first use and stay in memory. A worker checks the files for changes at most once every `reload_check_seconds`, 300 by default. Zero checks on every lookup.
 
-The Public Suffix List describes registration and cookie boundaries. Parsing a
-hostname does not perform a DNS lookup or prove that the hostname exists.
-Likewise, a private suffix in the list is a boundary maintained by the list,
-not a statement that a domain is safe or trusted.
+Install the package with `composer require hypervel/domain-parser`. It needs the `intl` extension and registers its provider automatically. Bundled list data works immediately. Publish `config/domain-parser.php` with `php artisan vendor:publish --tag=domain-parser-config`.
 
-<a name="installation"></a>
-## Installation
+## Choose a call
 
-You may install the package via Composer:
+| Need | Call | Invalid or unsuitable input |
+| --- | --- | --- |
+| A part as a string | `registrableDomain()`, `secondLevelDomain()`, `subdomain()`, `suffix()` | Throws `CannotProcessHost` |
+| A canonical hostname string | `hostname()` | Throws |
+| A validated hostname with its parts | `resolveHostname()` | Throws |
+| A domain that must have a particular kind of suffix | `cookieDomain()`, `icannDomain()`, `privateDomain()`, `ianaDomain()` | Throws |
+| A lenient lookup to inspect yourself | `resolve()` | Returns an unknown result |
+| A yes or no answer | `isDomainName()`, `isHostname()`, `isTopLevelDomain()`, `hasKnownSuffix()`, `hasIcannSuffix()`, `hasIanaSuffix()`, `hasPrivateSuffix()` | Returns `false` |
+| Checked request input | The rules in `Hypervel\DomainParser\Rules` | Adds a validation error |
 
-```shell
-composer require hypervel/domain-parser
-```
+The resolving methods return `Pdp\ResolvedDomainName`.
 
-The package requires PHP 8.5 or later and the PHP `intl`
-extension. Its service provider is discovered automatically.
-
-<a name="configuration"></a>
-## Configuration
-
-The package works without publishing its configuration. If you would like to
-change how often workers check for refreshed files or when the daily update
-runs, you may publish the configuration file:
-
-```shell
-php artisan vendor:publish --tag=domain-parser-config
-```
-
-The `reload_check_seconds` option controls how often a worker checks local
-domain-data files for changes. The default is 300 seconds. Set
-`DOMAIN_PARSER_RELOAD_CHECK_SECONDS` to change this interval.
-
-<a name="parsing-domains"></a>
-## Parsing Domains
-
-You may type-hint `Hypervel\DomainParser\DomainParser` on a
-controller method or class constructor. The service is resolved automatically
-by Hypervel's service container:
+## Read the parts of a domain
 
 ```php
-<?php
-
-namespace App\Http\Controllers;
-
 use Hypervel\DomainParser\DomainParser;
 
-class DomainController
+final readonly class ShowDomainController
 {
-    /**
-     * Show details about a domain.
-     */
-    public function show(DomainParser $parser, string $hostname): array
+    public function __construct(private DomainParser $parser)
     {
+    }
+
+    /**
+     * @return array{registrable_domain: string, suffix: string}
+     */
+    public function __invoke(string $hostname): array
+    {
+        $domain = $this->parser->resolveHostname($hostname);
+
         return [
-            'registrable_domain' => $parser->registrableDomain($hostname),
-            'suffix' => $parser->suffix($hostname),
+            'registrable_domain' => $domain->registrableDomain()->toString(),
+            'suffix' => $domain->suffix()->toString(),
         ];
     }
 }
 ```
 
-You may also use the facade:
+Resolve once and read each part from the result when you need more than one. The string methods below each run their own lookup.
 
 ```php
-use Hypervel\DomainParser\Facades\DomainParser;
+$hostname = 'api.store.example.com.au';
 
-$domain = DomainParser::registrableDomain('www.example.com');
+$this->parser->registrableDomain($hostname);    // example.com.au
+$this->parser->secondLevelDomain($hostname);    // example
+$this->parser->subdomain($hostname);            // api.store
+$this->parser->suffix($hostname);               // com.au
+
+$this->parser->subdomain('example.com.au');     // null
 ```
 
-<a name="resolving-domains"></a>
-### Resolving Domains
+These four require a registrable domain, so a bare suffix such as `com.au` or an invalid value throws.
 
-The `resolve` method performs lenient Public Suffix List resolution and returns
-a `Pdp\ResolvedDomainName` instance:
+## Validate and canonicalize a hostname
 
 ```php
-$domain = $parser->resolve('www.shop.example.co.uk');
+$this->parser->hostname('Mail.Münster.DE.'); // mail.xn--mnster-3ya.de
+$this->parser->hostname('db.internal');      // db.internal
 
-$domain->registrableDomain()->toString(); // example.co.uk
-$domain->suffix()->toString();            // co.uk
-$domain->suffix()->isKnown();             // true
+$domain = $this->parser->resolveHostname('Mail.Münster.DE.');
+$domain->registrableDomain()->toString();    // xn--mnster-3ya.de
 ```
 
-Invalid input and hostnames with unknown suffixes do not cause `resolve` to
-throw. You may inspect the returned value and suffix to decide how to handle
-them.
+Both lowercase the name, convert it to IDNA ASCII and drop a trailing root dot. They reject wildcards, underscores, IP addresses including numeric forms such as `127.1`, invalid labels and complete URLs. A hostname with an alphabetic unknown suffix is accepted. `hostname()` accepts a single label such as `localhost`. `resolveHostname()` also requires a registrable domain.
 
-<a name="strict-resolution"></a>
-### Strict Resolution
-
-The strict methods require a particular kind of resolvable domain:
+## Require a kind of suffix
 
 ```php
-$parser->cookieDomain('www.example.com');
-$parser->icannDomain('www.example.com');
-$parser->privateDomain('shop.blogspot.com');
-$parser->ianaDomain('www.example.com');
+$this->parser->cookieDomain('team.github.io');  // a registrable domain, suffix github.io
+$this->parser->privateDomain('team.github.io'); // a private section suffix, github.io
+$this->parser->icannDomain('team.github.io');   // an ICANN section suffix, io
+$this->parser->ianaDomain('team.github.io');    // a delegated IANA top-level domain, io
 ```
 
-The `cookieDomain` method requires a registrable domain. The `icannDomain` and
-`privateDomain` methods require the matching Public Suffix List section, while
-`ianaDomain` requires a currently delegated IANA top-level domain. With PHP
-Domain Parser 6.4.1, omit the trailing dot when calling `icannDomain` or
-`privateDomain` with an absolute hostname.
+The two lists answer different questions. `github.io` is a private suffix in the Public Suffix List, and the IANA top-level domain of the same name is `io`.
 
-These methods return `Pdp\ResolvedDomainName` instances and throw a
-`Pdp\CannotProcessHost` exception when the input cannot meet the requested
-rule.
+With PHP Domain Parser 6.4.1, omit the trailing dot when calling `icannDomain()` or `privateDomain()` with an absolute hostname.
 
-<a name="resolving-hostnames"></a>
-### Resolving Hostnames
-
-The `resolveHostname` method validates a hostname and resolves it against the
-Public Suffix List:
+## Inspect input that may not parse
 
 ```php
-$domain = $parser->resolveHostname('WWW.bücher.de.');
+$domain = $this->parser->resolve('db.internal');
 
-$domain->toString();                      // www.xn--bcher-kva.de
-$domain->registrableDomain()->toString(); // xn--bcher-kva.de
+$domain->suffix()->isKnown();             // false
+$domain->registrableDomain()->toString(); // db.internal
 ```
 
-The hostname is converted to lowercase IDNA ASCII and any trailing root dot is
-removed. Wildcards, underscores, IP addresses, invalid labels, and complete
-URLs are rejected. This includes non-standard numeric forms, such as `127.1`,
-that browsers or system resolvers would treat as an IP address. Hostnames with
-alphabetic unknown suffixes are accepted. Single-label hostnames are valid, but
-`resolveHostname` requires a registrable domain.
+`resolve()` does not throw for a name it cannot parse. Invalid input gives an empty result, and an unknown suffix still yields parts. Check `suffix()->isKnown()` before trusting them.
 
-If you only need the canonical hostname string, you may use the `hostname`
-method:
+| Check | True for |
+| --- | --- |
+| `isDomainName()` | DNS name syntax. Accepts single labels, wildcards and underscore labels such as `_sip._tcp.example.com`. |
+| `isHostname()` | Hostname syntax. Accepts single labels and alphabetic unknown suffixes. Rejects wildcards, underscores, IP addresses, a numeric final label and names that are too long. |
+| `hasKnownSuffix()` | A suffix in the Public Suffix List, private section included. |
+| `hasIcannSuffix()`, `hasPrivateSuffix()` | A suffix in that section of the Public Suffix List. |
+| `hasIanaSuffix()` | A complete domain whose last label is a delegated IANA top-level domain. Returns `false` for the bare value `io`. |
+| `isTopLevelDomain()` | One exact IANA top-level label, such as `io`. |
+
+## Convert international names
 
 ```php
-$parser->hostname('WWW.bücher.de.');
-// www.xn--bcher-kva.de
+$this->parser->toAscii('münchen.example.de');          // xn--mnchen-3ya.example.de
+$this->parser->toUnicode('xn--mnchen-3ya.example.de'); // münchen.example.de
 ```
 
-Both methods throw a `Pdp\CannotProcessHost` exception for invalid input.
+## Validate request input
 
-<a name="retrieving-domain-parts"></a>
-### Retrieving Domain Parts
-
-For common string values, the package provides direct helpers:
+Pass the injected parser to each rule.
 
 ```php
-$hostname = 'www.shop.example.co.uk';
-
-$parser->registrableDomain($hostname); // example.co.uk
-$parser->secondLevelDomain($hostname); // example
-$parser->subdomain($hostname);         // www.shop
-$parser->suffix($hostname);            // co.uk
-```
-
-The `subdomain` method returns `null` when the hostname has no subdomain:
-
-```php
-$parser->subdomain('example.com'); // null
-```
-
-These helpers use strict cookie-domain resolution, so invalid or
-non-registrable values throw a `Pdp\CannotProcessHost` exception.
-
-<a name="international-domain-names"></a>
-## International Domain Names
-
-The `toAscii` and `toUnicode` methods convert international domain names using
-IDNA 2008:
-
-```php
-$parser->toAscii('www.bücher.de');
-// www.xn--bcher-kva.de
-
-$parser->toUnicode('www.xn--bcher-kva.de');
-// www.bücher.de
-```
-
-All parsing methods apply the same IDNA handling automatically.
-
-<a name="checking-domains-and-suffixes"></a>
-## Checking Domains and Suffixes
-
-The parser includes boolean methods for common checks:
-
-```php
-$parser->isDomainName('example.com');
-$parser->isHostname('example.com');
-$parser->hasKnownSuffix('example.com');
-$parser->hasIcannSuffix('example.com');
-$parser->hasIanaSuffix('example.com');
-$parser->hasPrivateSuffix('shop.blogspot.com');
-$parser->isTopLevelDomain('com');
-```
-
-The `isDomainName` method checks the broader syntax used for DNS names. It
-accepts single-label names, wildcards, and underscore labels, which are useful
-for records such as `_sip._tcp.example.com`.
-
-The `isHostname` method checks the stricter syntax used for hostnames. It
-accepts single-label names such as `localhost` and names with alphabetic
-unknown suffixes, but rejects wildcards, underscores, IP addresses, invalid
-labels, numeric final labels, and values that are too long. Numeric labels
-elsewhere in the hostname are valid. Neither method performs a DNS lookup.
-
-The `hasKnownSuffix` method asks the Public Suffix List for the registration or
-cookie boundary. This includes private suffixes. The `hasIanaSuffix` method
-instead asks whether the last label is a currently delegated IANA top-level
-domain.
-
-For example, `blog.blogspot.com` has the private Public Suffix List suffix
-`blogspot.com`, while its IANA top-level domain is `com`:
-
-```php
-$parser->suffix('blog.blogspot.com');           // blogspot.com
-$parser->hasPrivateSuffix('blog.blogspot.com'); // true
-$parser->hasIanaSuffix('blog.blogspot.com');    // true
-```
-
-The `hasIanaSuffix` method expects a complete domain, so it returns `false` for
-the bare value `com`. Use `isTopLevelDomain('com')` when the value itself is
-expected to be one top-level label.
-
-<a name="accessing-the-domain-lists"></a>
-## Accessing the Domain Lists
-
-If you need functionality offered directly by PHP Domain Parser, you may
-access the live list objects:
-
-```php
-use Pdp\PublicSuffixList;
-use Pdp\TopLevelDomainList;
-
-$publicSuffixList = $parser->publicSuffixList();
-$topLevelDomainList = $parser->topLevelDomainList();
-```
-
-You may also inject either interface through the service container:
-
-```php
-public function __construct(
-    protected PublicSuffixList $publicSuffixList,
-    protected TopLevelDomainList $topLevelDomainList,
-) {
-}
-```
-
-These objects continue using refreshed domain data for the lifetime of the
-worker.
-
-<a name="validation"></a>
-## Validation
-
-The package provides object validation rules for each common check:
-
-```php
+use Hypervel\DomainParser\DomainParser;
 use Hypervel\DomainParser\Rules\Hostname;
 use Hypervel\DomainParser\Rules\KnownSuffix;
 
-$request->validate([
-    'hostname' => [
-        'required',
-        new Hostname,
-        new KnownSuffix,
-    ],
-]);
+public function __invoke(Request $request, DomainParser $parser): Response
+{
+    $request->validate([
+        'hostname' => ['required', new Hostname($parser), new KnownSuffix($parser)],
+    ]);
+
+    // ...
+}
 ```
 
-The available rules are:
+| Rule | Requires |
+| --- | --- |
+| `DomainName` | DNS name syntax, wildcards and underscore labels allowed |
+| `Hostname` | Hostname syntax |
+| `KnownSuffix` | A Public Suffix List suffix |
+| `IcannSuffix` | An ICANN section suffix |
+| `PrivateSuffix` | A private section suffix |
+| `IanaSuffix` | A delegated IANA top-level domain |
+| `TopLevelDomain` | One exact IANA top-level label |
 
-- `DomainName` checks domain syntax.
-- `Hostname` checks hostname syntax.
-- `KnownSuffix` requires a known Public Suffix List suffix.
-- `IcannSuffix` requires an ICANN Public Suffix List suffix.
-- `IanaSuffix` requires a delegated IANA top-level domain.
-- `PrivateSuffix` requires a private Public Suffix List suffix.
-- `TopLevelDomain` requires one exact IANA top-level-domain label.
+Combine `Hostname` and `KnownSuffix` when a hostname must also be publicly registrable.
 
-Use `DomainName` for DNS names that may contain wildcards or underscore labels.
-Combining `Hostname` and `KnownSuffix` is useful when a hostname must also be
-publicly registrable.
+## Use the lists directly
 
-<a name="updating-domain-data"></a>
-## Updating Domain Data
+For anything PHP Domain Parser offers that the service does not wrap, inject `Pdp\PublicSuffixList` or `Pdp\TopLevelDomainList`, or read them from `$parser->publicSuffixList()` and `$parser->topLevelDomainList()`. These objects keep following refreshed data for the worker's lifetime.
 
-The package includes known-good Public Suffix List and IANA data, so domain
-parsing works immediately after installation. To download the current official
-files manually, run:
+## Keep the list data current
 
 ```shell
 php artisan domain-parser:update
 ```
 
-The scheduler runs this command daily at 04:17. Change `updates.schedule`
-in `config/domain-parser.php` to choose another time, or set `updates.enabled`
-to `false` to manage updates yourself. Run the scheduler on each node that
-stores these files and leave `Schedule::alwaysOnOneServer()` off.
+- The scheduler runs this command daily at 04:17. Set a cron expression in `DOMAIN_PARSER_UPDATES_SCHEDULE` to change the time, or set `DOMAIN_PARSER_UPDATES_ENABLED=false` and run the command yourself.
+- Files are stored per node in `storage/framework/domain-parser`. Run the scheduler on every node that stores them and leave `Schedule::alwaysOnOneServer()` off.
+- Updates are written atomically. A failed or invalid download keeps the last valid data.
+- On a read-only or ephemeral filesystem the bundled data still works. An ephemeral node downloads current data again the next time the command runs after a restart.
+- `DOMAIN_PARSER_UPDATES_ENABLED` must be a boolean and `DOMAIN_PARSER_RELOAD_CHECK_SECONDS` a non-negative integer. A malformed value stops the worker at boot and names the variable.
 
-Downloaded files are stored in `storage/framework/domain-parser`. Each
-application node updates its own local files. Updates are written atomically,
-and an invalid or failed download does not replace the last valid data.
+## Test code that parses domains
 
-Your deployment must allow the application to write to
-`storage/framework/domain-parser` if you want refreshed data to be stored. On a
-read-only or ephemeral filesystem, the bundled data still works immediately.
-Ephemeral nodes download current data again after they restart when the
-scheduled command next runs.
-
-<a name="testing"></a>
-## Testing
-
-Classes that parse domains should receive the parser through constructor or
-method injection. For example, a test for a policy that allows hosts under
-`example.com` can supply the parser's result directly:
+Use the real parser. In an application test, resolve it from the container. It reads local list files only, so nothing reaches the network.
 
 ```php
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Hypervel\DomainParser\DomainParser;
 
-class DomainPolicyTest extends TestCase
+public function testAllowsSubdomainsOfExampleCom(): void
 {
-    use VerifiesDoubles;
+    $policy = new DomainPolicy($this->app->make(DomainParser::class));
 
-    public function testAllowsSubdomainsOfExampleCom(): void
-    {
-        $parser = Double::for(DomainParser::class)->strict();
-        $parser->expects('registrableDomain')
-            ->with('www.example.com')
-            ->returns('example.com');
-
-        $this->assertTrue((new DomainPolicy($parser))->allows('www.example.com'));
-    }
+    $this->assertTrue($policy->allows('www.example.com'));
 }
 ```
-
-The package does not replace DNS or HTTP calls because parsing domain data does
-not make either kind of request.

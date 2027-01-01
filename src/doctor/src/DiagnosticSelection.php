@@ -4,107 +4,71 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor;
 
+use InvalidArgumentException;
+
+use function array_unique;
 use function array_values;
 use function explode;
+use function get_debug_type;
+use function is_string;
+use function sprintf;
 use function str_ends_with;
 use function str_starts_with;
 use function substr;
 use function trim;
 
-class DiagnosticSelection
+final readonly class DiagnosticSelection
 {
-    /**
-     * The normalized selectors diagnostics must match.
-     *
-     * @var list<string>
-     */
-    protected readonly array $only;
-
-    /**
-     * The normalized selectors diagnostics must not match.
-     *
-     * @var list<string>
-     */
-    protected readonly array $except;
-
-    /**
-     * The normalized only constraints that must all match.
-     *
-     * @var list<list<string>>
-     */
-    protected readonly array $onlyConstraints;
-
     /**
      * Create a new diagnostic selection instance.
      *
-     * @param iterable<array-key, string> $only
-     * @param iterable<array-key, string> $except
-     * @param list<iterable<array-key, string>> $onlyConstraints
+     * @param list<list<string>> $only Selector groups: a diagnostic must match a selector in every group
+     * @param list<string> $except Selectors a diagnostic must not match
      */
-    public function __construct(
-        iterable $only = [],
-        iterable $except = [],
-        array $onlyConstraints = [],
+    private function __construct(
+        private array $only,
+        private array $except,
     ) {
-        $this->only = self::normalize($only);
-        $this->except = self::normalize($except);
-
-        $constraints = [];
-
-        foreach ($onlyConstraints as $constraint) {
-            $normalized = self::normalize($constraint);
-
-            if ($normalized !== []) {
-                $constraints[] = $normalized;
-            }
-        }
-
-        if ($constraints === [] && $this->only !== []) {
-            $constraints[] = $this->only;
-        }
-
-        $this->onlyConstraints = $constraints;
     }
 
     /**
      * Create a new normalized diagnostic selection.
      *
-     * @param iterable<array-key, string> $only
-     * @param iterable<array-key, string> $except
+     * @param iterable<array-key, mixed> $only
+     * @param iterable<array-key, mixed> $except
+     *
+     * @throws InvalidArgumentException
      */
     public static function make(iterable $only = [], iterable $except = []): self
     {
-        return new self(only: $only, except: $except);
+        return (new self([], []))->constrain($only, $except);
     }
 
     /**
      * Add another selection constraint.
      *
-     * @param iterable<array-key, string> $only
-     * @param iterable<array-key, string> $except
+     * @param iterable<array-key, mixed> $only
+     * @param iterable<array-key, mixed> $except
+     *
+     * @throws InvalidArgumentException
      */
     public function constrain(iterable $only = [], iterable $except = []): self
     {
         $only = self::normalize($only);
-        $except = self::normalize($except);
 
         return new self(
-            only: $only !== [] ? $only : $this->only,
-            except: [...$this->except, ...$except],
-            onlyConstraints: [
-                ...$this->onlyConstraints,
-                ...($only !== [] ? [$only] : []),
-            ],
+            $only === [] ? $this->only : [...$this->only, $only],
+            [...$this->except, ...self::normalize($except)],
         );
     }
 
     /**
      * Determine whether a diagnostic matches the selection.
      */
-    public function matches(Diagnostic $diagnostic): bool
+    public function matches(DiagnosticDefinition $diagnostic): bool
     {
-        foreach ($this->onlyConstraints as $criteria) {
-            if (! $this->matchesAny($criteria, $diagnostic)) {
+        foreach ($this->only as $selectors) {
+            if (! $this->matchesAny($selectors, $diagnostic)) {
                 return false;
             }
         }
@@ -119,17 +83,38 @@ class DiagnosticSelection
     /**
      * Normalize selection values.
      *
-     * @param iterable<array-key, string> $values
+     * A blank selector is rejected instead of dropped, because dropping it
+     * would widen the run to every diagnostic.
+     *
+     * @param iterable<array-key, mixed> $values
      * @return list<string>
+     *
+     * @throws InvalidArgumentException
      */
-    protected static function normalize(iterable $values): array
+    private static function normalize(iterable $values): array
     {
-        return array_values(collect($values)
-            ->flatMap(static fn (string $value): array => explode(',', $value))
-            ->map(static fn (string $part): string => trim($part))
-            ->filter(static fn (string $part): bool => $part !== '')
-            ->unique()
-            ->all());
+        $selectors = [];
+
+        foreach ($values as $value) {
+            if (! is_string($value)) {
+                throw new InvalidArgumentException(sprintf(
+                    'A diagnostic selector must be a string, %s given.',
+                    get_debug_type($value),
+                ));
+            }
+
+            foreach (explode(',', $value) as $selector) {
+                $selector = trim($selector);
+
+                if ($selector === '') {
+                    throw new InvalidArgumentException("The diagnostic selector [{$value}] is blank or has an empty entry.");
+                }
+
+                $selectors[] = $selector;
+            }
+        }
+
+        return array_values(array_unique($selectors));
     }
 
     /**
@@ -137,7 +122,7 @@ class DiagnosticSelection
      *
      * @param list<string> $criteria
      */
-    protected function matchesAny(array $criteria, Diagnostic $diagnostic): bool
+    private function matchesAny(array $criteria, DiagnosticDefinition $diagnostic): bool
     {
         foreach ($criteria as $criterion) {
             if ($this->matchesCriterion($criterion, $diagnostic)) {
@@ -151,10 +136,10 @@ class DiagnosticSelection
     /**
      * Determine whether a criterion matches the diagnostic.
      */
-    protected function matchesCriterion(string $criterion, Diagnostic $diagnostic): bool
+    private function matchesCriterion(string $criterion, DiagnosticDefinition $diagnostic): bool
     {
-        return $criterion === $diagnostic::class
-            || $criterion === class_basename($diagnostic)
+        return $criterion === $diagnostic->class
+            || $criterion === class_basename($diagnostic->class)
             || $criterion === $diagnostic->group
             || $this->matchesPackage($criterion, $diagnostic);
     }
@@ -162,9 +147,9 @@ class DiagnosticSelection
     /**
      * Determine whether a criterion matches the diagnostic's package.
      */
-    protected function matchesPackage(string $criterion, Diagnostic $diagnostic): bool
+    private function matchesPackage(string $criterion, DiagnosticDefinition $diagnostic): bool
     {
-        $package = $diagnostic->package();
+        $package = $diagnostic->source()->package;
 
         if ($package === null) {
             return false;
