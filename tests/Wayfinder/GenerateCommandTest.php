@@ -24,7 +24,9 @@ use Hypervel\View\FileViewFinder;
 use Hypervel\Wayfinder\ControllerPathResolver;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
+use function array_map;
 use function basename;
+use function dirname;
 use function Hypervel\Filesystem\join_paths;
 use function preg_match;
 use function symlink;
@@ -89,12 +91,24 @@ class GenerateCommandTest extends GenerateCommandTestCase
         }
     }
 
-    public function testExplicitEmptyOutputPathIsRejected(): void
+    public function testABareOrBlankOutputPathIsRejectedWithoutTouchingTheDefaultDirectory(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The --path option may not be empty.');
+        $filesystem = new Filesystem;
+        $stale = resource_path('js/actions/stale.ts');
+        $filesystem->ensureDirectoryExists(dirname($stale));
+        $filesystem->put($stale, '// stale');
 
-        (void) $this->artisan('wayfinder:generate', ['--path' => '']);
+        try {
+            foreach (['', null] as $path) {
+                $this->artisan('wayfinder:generate', ['--path' => $path])
+                    ->assertOutputContains('The --path option requires a value.')
+                    ->assertExitCode(1);
+
+                $this->assertSame(['stale.ts'], array_map('basename', $filesystem->allFiles(resource_path('js'))));
+            }
+        } finally {
+            $filesystem->deleteDirectory(resource_path('js'));
+        }
     }
 
     public function testControllerModuleCannotCollideWithItsBarrelPath(): void

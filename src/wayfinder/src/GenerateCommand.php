@@ -80,6 +80,8 @@ class GenerateCommand extends Command
     /** @var array<string, array<string, null|bool|float|int|string>> */
     private array $urlDefaults = [];
 
+    private string $outputPath = '';
+
     private string $pathDirectory = 'actions';
 
     /**
@@ -114,9 +116,8 @@ class GenerateCommand extends Command
      */
     public function handle(): int
     {
-        if ($this->option('path') === '') {
-            throw new InvalidArgumentException('The --path option may not be empty.');
-        }
+        // Only omission selects the default directory. A bare or blank --path must not write or prune there.
+        $this->outputPath = $this->optionString('path') ?? join_paths(resource_path(), 'js');
 
         BindingResolver::skipDatabase($this->option('skip-database') === true);
 
@@ -894,9 +895,7 @@ class GenerateCommand extends Command
      */
     private function base(): string
     {
-        $base = $this->option('path') ?? join_paths(resource_path(), 'js');
-
-        return join_paths($base, $this->pathDirectory);
+        return join_paths($this->outputPath, $this->pathDirectory);
     }
 
     /**
