@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation\Console;
 
+use Closure;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\LangPublishCommand;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Translation\TranslationServiceProvider;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use ReflectionClass;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -49,7 +50,7 @@ class LangPublishCommandTest extends TestCase
     public function testItPublishesLanguageFiles(): void
     {
         $this->artisan('lang:publish')
-            ->assertOutputContains('Language files published successfully.')
+            ->assertOutputContains('Language files published:')
             ->assertSuccessful();
 
         foreach (['auth.php', 'pagination.php', 'passwords.php', 'validation.php'] as $file) {
@@ -96,12 +97,11 @@ class LangPublishCommandTest extends TestCase
         $this->filesystem->ensureDirectoryExists($this->langPath);
         $destination = $this->langPath . '/auth.php';
         $this->filesystem->put($destination, 'existing contents');
-        $source = dirname((new ReflectionClass(LangPublishCommand::class))->getFileName())
-            . '/../../../translation/lang/en/auth.php';
+        $source = TranslationServiceProvider::frameworkLangPath() . '/en/auth.php';
 
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$source}].");
-        $files->expects('get')->with($source)->throws($readException);
+        $files->expects('copy')->with($source, Argument::type('string'))->throws($readException);
         $this->app->instance('files', $files);
         $tester = $this->commandTester();
 
@@ -113,7 +113,7 @@ class LangPublishCommandTest extends TestCase
         }
 
         $this->assertSame('existing contents', $this->filesystem->get($destination));
-        $this->assertStringNotContainsString('Language files published successfully.', $tester->getDisplay());
+        $this->assertStringNotContainsString('Language files published:', $tester->getDisplay());
     }
 
     public function testReplacementFailurePreservesExistingDestinationAndReportsNoSuccess(): void
@@ -125,8 +125,8 @@ class LangPublishCommandTest extends TestCase
 
         $files = Double::for(new Filesystem)->passthru();
         $publicationException = new RuntimeException('Unable to publish language file.');
-        $files->expects('replace')
-            ->with($destination, Argument::type('string'), 0640)
+        $files->expects('replaceUsing')
+            ->with($destination, Argument::type(Closure::class), 0640)
             ->throws($publicationException);
         $this->app->instance('files', $files);
         $tester = $this->commandTester();
@@ -140,7 +140,7 @@ class LangPublishCommandTest extends TestCase
 
         $this->assertSame('existing contents', $this->filesystem->get($destination));
         $this->assertSame(0640, fileperms($destination) & 0777);
-        $this->assertStringNotContainsString('Language files published successfully.', $tester->getDisplay());
+        $this->assertStringNotContainsString('Language files published:', $tester->getDisplay());
     }
 
     /**

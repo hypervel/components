@@ -13,11 +13,14 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\Translation\Translator;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function clearstatcache;
 use function file_put_contents;
+use function fileinode;
 use function is_null;
 use function trim;
 
@@ -195,28 +198,28 @@ class SupportServiceProviderTest extends TestCase
         (fn () => $this->publishesMigrations(['source/tagged/four' => 'destination/tagged/four'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertContains('source/tagged/four', $this->registrations->publishableMigrationPaths());
+        $this->assertTrue($this->registrations->updatesMigrationDates('source/tagged/four'));
 
         $this->app->make('config')->set('database.migrations.update_date_on_publish', false);
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', $this->registrations->publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source/tagged/five'));
 
         $this->app->make('config')->set('database.migrations', 'migrations');
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', $this->registrations->publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source/tagged/five'));
 
         $this->app->make('config')->set('database.migrations', null);
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', $this->registrations->publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source/tagged/five'));
     }
 
     public function testPublishesMigrationsDoesNotUpdateDatesWhenSettingIsOmitted(): void
@@ -230,7 +233,7 @@ class SupportServiceProviderTest extends TestCase
         (fn () => $this->publishesMigrations(['source' => 'destination']))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source', $this->registrations->publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source'));
     }
 
     public function testAllPathsAreReturnedWhenNoFilterIsSpecified(): void
@@ -527,41 +530,36 @@ class SupportServiceProviderTest extends TestCase
                 $contents = <<<'PHP'
 <?php
 
+use App\Providers\TelescopeServiceProvider as Telescope;
+
 return [
     App\Providers\AppServiceProvider::class,
-    App\Providers\TelescopeServiceProvider::class,
+    Telescope::class,
 ];
 PHP
             );
             chmod($tempFile, 0640);
 
-            // Strict mode — should delete nothing (partial match doesn't work)
-            ServiceProvider::removeProviderFromBootstrapFile('TelescopeServiceProvider', $tempFile, true);
-            $this->assertStringEqualsStringIgnoringLineEndings($contents, trim(file_get_contents($tempFile)));
+            ServiceProvider::removeProviderFromBootstrapFile('TelescopeServiceProvider', $tempFile);
+            $this->assertSame($contents, file_get_contents($tempFile));
 
-            // Strict mode — exact match deletes the provider
-            ServiceProvider::removeProviderFromBootstrapFile('App\Providers\TelescopeServiceProvider', $tempFile, true);
-            $this->assertStringEqualsStringIgnoringLineEndings(<<<'PHP'
-<?php
+            ServiceProvider::removeProviderFromBootstrapFile('App\Providers\TelescopeServiceProvider', $tempFile);
+            $this->assertSame(['App\Providers\AppServiceProvider'], require $tempFile);
 
-return [
-    App\Providers\AppServiceProvider::class,
-];
-PHP, trim(file_get_contents($tempFile)));
-
-            // Fuzzy mode — partial match deletes the provider
-            ServiceProvider::removeProviderFromBootstrapFile('AppServiceProvider', $tempFile);
-            $this->assertStringEqualsStringIgnoringLineEndings(<<<'PHP'
-<?php
-
-return [
-
-];
-PHP, trim(file_get_contents($tempFile)));
+            ServiceProvider::removeProviderFromBootstrapFile(['App\Providers\AppServiceProvider'], $tempFile);
+            $this->assertSame([], require $tempFile);
             $this->assertSame(0640, fileperms($tempFile) & 0777);
         } finally {
             (new Filesystem)->deleteDirectory($tempDirectory);
         }
+    }
+
+    public function testProviderRemovalRejectsTheFormerStrictFlag(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        // @phpstan-ignore hypervel.extraArguments (verify rejection of the removed strict flag)
+        ServiceProvider::removeProviderFromBootstrapFile('AppServiceProvider', __FILE__, false);
     }
 
     public function testCanAddProviderAndPreserveFileMode(): void
@@ -576,9 +574,16 @@ PHP, trim(file_get_contents($tempFile)));
             file_put_contents($tempFile, <<<'PHP'
 <?php
 
+declare(strict_types=1);
+
+use App\Providers\AppServiceProvider;
+
 return [
-    App\Providers\AppServiceProvider::class,
+    // Keep this provider first.
+    App\Providers\ZooServiceProvider::class,
+    AppServiceProvider::class,
 ];
+// End of registered providers.
 PHP);
             chmod($tempFile, 0640);
 
@@ -589,11 +594,23 @@ PHP);
             $this->assertStringEqualsStringIgnoringLineEndings(<<<'PHP'
 <?php
 
+declare(strict_types=1);
+
+use App\Providers\AppServiceProvider;
+
 return [
-    App\Providers\AppServiceProvider::class,
-    App\Providers\TelescopeServiceProvider::class,
+    // Keep this provider first.
+    App\Providers\ZooServiceProvider::class,
+    AppServiceProvider::class,
+    \App\Providers\TelescopeServiceProvider::class,
 ];
+// End of registered providers.
 PHP, trim(file_get_contents($tempFile)));
+
+            $inode = fileinode($tempFile);
+            ServiceProvider::addProviderToBootstrapFile('App\Providers\AppServiceProvider', $tempFile);
+            clearstatcache(true, $tempFile);
+            $this->assertSame($inode, fileinode($tempFile));
             $this->assertSame(0640, fileperms($tempFile) & 0777);
         } finally {
             (new Filesystem)->deleteDirectory($tempDirectory);

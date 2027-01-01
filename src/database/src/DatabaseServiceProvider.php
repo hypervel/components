@@ -41,6 +41,7 @@ use Hypervel\Database\Migrations\DatabaseMigrationRepository;
 use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\SchemaProxy;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Swoole\Constant;
 
@@ -179,6 +180,13 @@ class DatabaseServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $registrations = $this->app->make(ProviderRegistrations::class);
+            $registrations->registerStubDirectory(__DIR__ . '/Console/Factories/stubs');
+            $registrations->registerStubDirectory(__DIR__ . '/Console/Seeds/stubs');
+            $registrations->registerStubDirectory(__DIR__ . '/Migrations/stubs');
+        }
+
         Model::setConnectionResolver($this->app->make('db'));
         Model::setEventDispatcher($this->app->make('events'));
 

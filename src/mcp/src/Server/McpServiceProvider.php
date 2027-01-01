@@ -6,7 +6,6 @@ namespace Hypervel\Mcp\Server;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
-use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Mcp\Client\ClientManager;
 use Hypervel\Mcp\Console\Commands\InspectorCommand;
 use Hypervel\Mcp\Console\Commands\MakeAppResourceCommand;
@@ -21,6 +20,7 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Server\Middleware\AddAuthorizationFramingHeaders;
 use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -87,9 +87,7 @@ class McpServiceProvider extends ServiceProvider
             __DIR__ . '/../../resources/views/mcp/components/app.blade.php' => resource_path('views/vendor/mcp/components/app.blade.php'),
         ], 'mcp-views');
 
-        $this->app->make('events')->listen(PublishingStubs::class, static function (PublishingStubs $event): void {
-            $event->addDirectory(__DIR__ . '/../../stubs');
-        });
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../../stubs');
 
         $this->publishes([
             __DIR__ . '/../../config/mcp.php' => config_path('mcp.php'),

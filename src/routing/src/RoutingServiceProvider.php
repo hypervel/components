@@ -14,6 +14,7 @@ use Hypervel\Routing\Console\ControllerMakeCommand;
 use Hypervel\Routing\Console\MiddlewareMakeCommand;
 use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -34,6 +35,10 @@ class RoutingServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/Console/stubs');
+        }
+
         $this->registerRouter();
         $this->registerUrlGenerator();
         $this->registerRedirector();

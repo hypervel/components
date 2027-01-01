@@ -106,6 +106,25 @@ class ComposerScriptsUninstallTest extends TestCase
         $this->assertFileDoesNotExist($this->marker);
     }
 
+    public function testUninstallShowsManualProviderCleanupAtNormalVerbosity(): void
+    {
+        $source = <<<'PHP'
+            <?php
+
+            use Hypervel\Telescope\TelescopeServiceProvider;
+
+            return [...[TelescopeServiceProvider::class]];
+            PHP;
+        $this->files->replace($this->providersPath, $source);
+        $io = new BufferIO;
+
+        ComposerScripts::prePackageUninstall($this->createPackageEvent('hypervel/telescope', $io));
+
+        $this->assertStringContainsString('App\Providers\TelescopeServiceProvider', $io->getOutput());
+        $this->assertStringContainsString('providers.php', $io->getOutput());
+        $this->assertStringEqualsFile($this->providersPath, $source);
+    }
+
     #[DataProvider('failureVerbosityProvider')]
     public function testPrePackageUninstallContinuesAfterListenerFailure(int $verbosity, string $exceptionOutput): void
     {

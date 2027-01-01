@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation\Console;
 
-use Hypervel\Contracts\Events\Dispatcher;
+use Closure;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\StubPublishCommand;
-use Hypervel\Foundation\Events\PublishingStubs;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -17,6 +17,7 @@ use ReflectionClass;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
 
 use function dirname;
 
@@ -24,11 +25,11 @@ class StubPublishCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
+    private const string SOURCE = __DIR__ . '/../../../Console/Fixtures/class.stub';
+
     protected Filesystem $filesystem;
 
     protected string $stubsPath;
-
-    protected string $source;
 
     protected function setUp(): void
     {
@@ -36,9 +37,7 @@ class StubPublishCommandTest extends TestCase
 
         $this->filesystem = new Filesystem;
         $this->stubsPath = $this->app->basePath('stubs');
-        $this->source = dirname((new ReflectionClass(StubPublishCommand::class))->getFileName()) . '/stubs/class.stub';
         $this->removePublishedStubsPath();
-        $this->publishOnly($this->source, 'class.stub');
     }
 
     protected function tearDown(): void
@@ -51,19 +50,17 @@ class StubPublishCommandTest extends TestCase
     public function testItPublishesStubs(): void
     {
         $this->artisan('stub:publish')
-            ->assertOutputContains('Stubs published successfully.')
+            ->assertOutputContains('Stubs published:')
             ->assertSuccessful();
 
         $this->assertSame(
-            $this->filesystem->get($this->source),
+            $this->filesystem->get(dirname((new ReflectionClass(StubPublishCommand::class))->getFileName()) . '/stubs/class.stub'),
             $this->filesystem->get($this->stubsPath . '/class.stub')
         );
     }
 
     public function testItPublishesModuleAndControllerStubs(): void
     {
-        $this->app->make(Dispatcher::class)->forget(PublishingStubs::class);
-
         $this->artisan('stub:publish')
             ->assertSuccessful();
 
@@ -72,25 +69,23 @@ class StubPublishCommandTest extends TestCase
         $this->assertSame([$this->stubsPath . '/controller.stub'], $this->filesystem->glob($this->stubsPath . '/controller*.stub'));
     }
 
-    public function testPassiveObserverDoesNotCausePublishingStubsEventToDispatch(): void
+    public function testExistingDoesNotCreateTheStubsDirectory(): void
     {
-        $observedEvents = [];
-        $events = $this->app->make(Dispatcher::class);
-        $events->forget(PublishingStubs::class);
-        $events->observe(
-            PublishingStubs::class,
-            static function (PublishingStubs $event) use (&$observedEvents): void {
-                $observedEvents[] = $event;
-            }
-        );
+        $this->artisan('stub:publish', ['--existing' => true])
+            ->assertSuccessful()
+            ->assertOutputContains('Stubs published: 0');
 
-        $this->artisan('stub:publish')->assertSuccessful();
+        $this->assertDirectoryDoesNotExist($this->stubsPath);
+    }
 
-        $this->assertSame(
-            $this->filesystem->get($this->source),
-            $this->filesystem->get($this->stubsPath . '/class.stub')
-        );
-        $this->assertSame([], $observedEvents);
+    public function testMissingRegisteredSourceFailsEvenWhenDestinationWouldBeSkipped(): void
+    {
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory($this->app->basePath('missing-stubs'));
+
+        $this->expectException(DirectoryNotFoundException::class);
+        $this->expectExceptionMessageIsOrContains('missing-stubs');
+
+        (void) $this->artisan('stub:publish', ['--existing' => true]);
     }
 
     public function testItDoesNotOverwriteExistingStubsWithoutForce(): void
@@ -134,8 +129,8 @@ class StubPublishCommandTest extends TestCase
         $this->filesystem->put($destination, 'existing contents');
 
         $files = Double::for(new Filesystem)->passthru();
-        $readException = new FileNotFoundException("File does not exist at path [{$this->source}].");
-        $files->expects('get')->with($this->source)->throws($readException);
+        $readException = new FileNotFoundException('Missing stub.');
+        $files->expects('copy')->with(self::SOURCE, Argument::type('string'))->throws($readException);
         $this->app->instance('files', $files);
         $tester = $this->commandTester();
 
@@ -147,7 +142,7 @@ class StubPublishCommandTest extends TestCase
         }
 
         $this->assertSame('existing contents', $this->filesystem->get($destination));
-        $this->assertStringNotContainsString('Stubs published successfully.', $tester->getDisplay());
+        $this->assertStringNotContainsString('Stubs published:', $tester->getDisplay());
     }
 
     public function testReplacementFailurePreservesExistingDestinationAndReportsNoSuccess(): void
@@ -159,8 +154,8 @@ class StubPublishCommandTest extends TestCase
 
         $files = Double::for(new Filesystem)->passthru();
         $publicationException = new RuntimeException('Unable to publish stub.');
-        $files->expects('replace')
-            ->with($destination, Argument::type('string'), 0640)
+        $files->expects('replaceUsing')
+            ->with($destination, Argument::type(Closure::class), 0640)
             ->throws($publicationException);
         $this->app->instance('files', $files);
         $tester = $this->commandTester();
@@ -174,20 +169,7 @@ class StubPublishCommandTest extends TestCase
 
         $this->assertSame('existing contents', $this->filesystem->get($destination));
         $this->assertSame(0640, fileperms($destination) & 0777);
-        $this->assertStringNotContainsString('Stubs published successfully.', $tester->getDisplay());
-    }
-
-    /**
-     * Limit publishing to one stub.
-     */
-    protected function publishOnly(string $source, string $name): void
-    {
-        $this->app->make('events')->listen(
-            PublishingStubs::class,
-            static function (PublishingStubs $event) use ($source, $name): void {
-                $event->stubs = [$source => $name];
-            }
-        );
+        $this->assertStringNotContainsString('Stubs published:', $tester->getDisplay());
     }
 
     /**
@@ -195,6 +177,9 @@ class StubPublishCommandTest extends TestCase
      */
     protected function commandTester(): CommandTester
     {
+        $registrations = new ProviderRegistrations;
+        $registrations->registerStubDirectory(dirname(self::SOURCE));
+        $this->app->instance(ProviderRegistrations::class, $registrations);
         $command = new StubPublishCommand;
         $command->setHypervel($this->app);
         $application = new ConsoleApplication;

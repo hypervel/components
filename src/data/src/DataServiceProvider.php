@@ -12,7 +12,7 @@ use Hypervel\Data\Support\Creation\DataCreator;
 use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\Transformation\DataTransformer;
 use Hypervel\Data\Support\VarDumper\DataVarDumperCaster;
-use Hypervel\Foundation\Events\PublishingStubs;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 use Symfony\Component\VarDumper\Cloner\AbstractCloner;
@@ -64,9 +64,7 @@ class DataServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([DataMakeCommand::class]);
 
-            $this->app->make('events')->listen(PublishingStubs::class, static function (PublishingStubs $event): void {
-                $event->addDirectory(__DIR__ . '/../stubs');
-            });
+            $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../stubs');
 
             $this->publishes([
                 dirname(__DIR__) . '/config/data.php' => config_path('data.php'),

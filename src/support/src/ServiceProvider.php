@@ -14,20 +14,26 @@ use Hypervel\Di\ClassMap\ClassMapManager;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Exceptions\ManualProviderUpdateRequired;
 use Hypervel\View\Compilers\CompilerInterface;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
+use function array_map;
 use function array_merge;
 use function array_replace_recursive;
 use function clearstatcache;
 use function file_exists;
 use function func_get_args;
+use function func_num_args;
 use function function_exists;
+use function implode;
 use function is_array;
 use function is_dir;
 use function is_null;
 use function is_string;
+use function ltrim;
 use function opcache_invalidate;
 use function realpath;
 
@@ -331,81 +337,52 @@ abstract class ServiceProvider
     }
 
     /**
-     * Add a provider to the bootstrap provider configuration file.
+     * Return false if the bootstrap file is missing.
+     *
+     * @throws ManualProviderUpdateRequired if the file does not return a literal list of provider classes
      */
-    public static function addProviderToBootstrapFile(string $provider, ?string $path = null): bool
+    public static function addProviderToBootstrapFile(string $provider, string $path): bool
     {
-        $path ??= app()->getBootstrapProvidersPath();
-
-        if (! file_exists($path)) {
-            return false;
-        }
-
-        $path = realpath($path) ?: $path;
-
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, true);
-        }
-
-        $providers = (new Collection(require $path))
-            ->merge([$provider])
-            ->unique()
-            ->sort()
-            ->values()
-            ->map(fn ($p) => '    ' . $p . '::class,')
-            ->implode(PHP_EOL);
-
-        $content = '<?php
-
-return [
-' . $providers . '
-];';
-
-        static::replaceBootstrapProviderFile($path, $content . PHP_EOL);
-
-        return true;
+        return self::updateBootstrapProviders($path, add: ltrim($provider, '\\'));
     }
 
     /**
-     * Remove a provider from the bootstrap provider file.
+     * Return false if the bootstrap file is missing.
      *
-     * @param array<int, string>|string $providersToRemove
+     * @param list<string>|string $providersToRemove
+     * @throws ManualProviderUpdateRequired if the file does not return a literal list of provider classes
      */
-    public static function removeProviderFromBootstrapFile(string|array $providersToRemove, ?string $path = null, bool $strict = false): bool
+    public static function removeProviderFromBootstrapFile(string|array $providersToRemove, string $path): bool
     {
-        $path ??= app()->getBootstrapProvidersPath();
+        if (func_num_args() > 2) {
+            throw new InvalidArgumentException('Pass exact provider class names without a strict flag.');
+        }
 
+        return self::updateBootstrapProviders($path, remove: array_map(
+            static fn (string $provider): string => ltrim($provider, '\\'),
+            (array) $providersToRemove,
+        ));
+    }
+
+    /** @param list<string> $remove */
+    private static function updateBootstrapProviders(string $path, ?string $add = null, array $remove = []): bool
+    {
         if (! file_exists($path)) {
             return false;
         }
 
         $path = realpath($path) ?: $path;
+        $source = (new Filesystem)->get($path);
+        $updated = BootstrapProviderFile::edit($source, $add, $remove);
 
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, true);
+        if ($updated === null) {
+            $action = $add !== null ? "Add [{$add}] to" : 'Remove [' . implode(', ', $remove) . '] from';
+            throw new ManualProviderUpdateRequired("{$action} [{$path}] manually. Only literal lists of provider class constants can be edited automatically.");
         }
 
-        $providersToRemove = Arr::wrap($providersToRemove);
-
-        $providers = (new Collection(require $path))
-            ->unique()
-            ->sort()
-            ->values()
-            ->when(
-                $strict,
-                static fn (Collection $providerCollection): Collection => $providerCollection->diff($providersToRemove),
-                static fn (Collection $providerCollection): Collection => $providerCollection->reject(fn (string $p): bool => Str::contains($p, $providersToRemove))
-            )
-            ->map(fn (string $p): string => '    ' . $p . '::class,')
-            ->implode(PHP_EOL);
-
-        $content = '<?php
-
-return [
-' . $providers . '
-];';
-
-        static::replaceBootstrapProviderFile($path, $content . PHP_EOL);
+        if ($updated !== $source) {
+            self::replaceBootstrapProviderFile($path, $updated);
+        }
 
         return true;
     }

@@ -37,7 +37,10 @@ class ProviderMakeCommand extends GeneratorCommand
         $module = $this->localModule();
         $this->pending[] = function () use ($module, $provider): void {
             if ($module === null && ! $this->paths()->package) {
-                ServiceProvider::addProviderToBootstrapFile($provider, $this->hypervel->getBootstrapProvidersPath());
+                $path = $this->hypervel->getBootstrapProvidersPath();
+                if (! ServiceProvider::addProviderToBootstrapFile($provider, $path)) {
+                    $this->fail("Created [{$provider}] but could not register it. Missing [{$path}].");
+                }
 
                 return;
             }

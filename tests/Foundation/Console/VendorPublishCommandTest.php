@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
-use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\VendorPublishCommand;
-use Hypervel\Foundation\Events\VendorTagPublished;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Facades\Event;
 use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
@@ -17,6 +14,7 @@ use Hypervel\Testing\ParallelTesting;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
@@ -27,6 +25,7 @@ use function dirname;
 use function file_put_contents;
 use function glob;
 use function sort;
+use function symlink;
 
 class VendorPublishCommandTest extends TestCase
 {
@@ -414,13 +413,17 @@ class VendorPublishCommandTest extends TestCase
 
         $unregistered = $this->sourceDir . '/2024_01_02_000000_create_posts_table.php';
         $unchanged = $parent . '/2024_01_02_000000_create_posts_table.php';
-        file_put_contents($unregistered, '<?php // posts');
+        symlink($source, $unregistered);
         $this->registrations->publish(TestPublishProvider::class, [$unregistered => $unchanged]);
+        $other = $this->sourceDir . '/2025_01_02_000000_create_posts_table.php';
+        file_put_contents($other, '<?php // other');
+        $this->registerMigrations([$other => $parent . '/' . basename($other)]);
 
         $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class])
             ->assertSuccessful();
 
-        $this->assertFileExists($unchanged);
+        $this->assertFileEquals($source, $unchanged);
+        $this->assertSame([$unchanged], $this->publishedMigrations('create_posts_table.php', $parent));
     }
 
     public function testPublishesByTag(): void
@@ -476,43 +479,32 @@ class VendorPublishCommandTest extends TestCase
         $this->assertFileDoesNotExist($otherDest);
     }
 
-    public function testDispatchesVendorTagPublishedEvent(): void
+    public function testDirectoryPublicationRejectsLinksBeforeCopyingAnyFiles(): void
     {
-        Event::fake([VendorTagPublished::class]);
-
-        $source = $this->sourceDir . '/config.php';
-        $dest = $this->destDir . '/config.php';
-        file_put_contents($source, '<?php return [];');
-
-        $this->registrations->publish(TestPublishProvider::class, [$source => $dest]);
+        file_put_contents($this->sourceDir . '/first.txt', 'first');
+        symlink($this->destDir, $this->sourceDir . '/linked');
+        $this->registrations->publish(TestPublishProvider::class, [$this->sourceDir => $this->destDir]);
 
         $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class])
-            ->assertExitCode(0);
+            ->assertFailed()
+            ->assertOutputContains('linked');
 
-        Event::assertDispatched(VendorTagPublished::class);
+        $this->assertFileDoesNotExist($this->destDir . '/first.txt');
     }
 
-    public function testPassiveObserverDoesNotCauseVendorTagPublishedEventToDispatch(): void
+    public function testExistingDoesNotCreateAnEmptyDestination(): void
     {
-        $observedEvents = [];
-        $this->app->make(Dispatcher::class)->observe(
-            VendorTagPublished::class,
-            static function (VendorTagPublished $event) use (&$observedEvents): void {
-                $observedEvents[] = $event;
-            }
-        );
+        $destination = $this->destDir . '/assets';
+        file_put_contents($this->sourceDir . '/.hidden', 'contents');
+        $this->registrations->publish(TestPublishProvider::class, [$this->sourceDir => $destination]);
 
-        $source = $this->sourceDir . '/config.php';
-        $destination = $this->destDir . '/config.php';
-        file_put_contents($source, '<?php return [];');
+        $this->artisan('vendor:publish', ['--existing' => true, '--all' => true])
+            ->assertSuccessful()
+            ->assertOutputContains('SKIPPED');
+        $this->assertDirectoryDoesNotExist($destination);
 
-        $this->registrations->publish(TestPublishProvider::class, [$source => $destination]);
-
-        $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class])
-            ->assertExitCode(0);
-
-        $this->assertFileExists($destination);
-        $this->assertSame([], $observedEvents);
+        $this->artisan('vendor:publish', ['--all' => true])->assertSuccessful();
+        $this->assertStringEqualsFile($destination . '/.hidden', 'contents');
     }
 
     public function testCreatesParentDirectories(): void
@@ -557,34 +549,32 @@ class VendorPublishCommandTest extends TestCase
         $this->assertFileExists($dest);
     }
 
-    public function testMissingSourceFailsWithoutDispatchingPublishedEvent(): void
+    public function testMissingSourceFailsBeforeCopying(): void
     {
-        Event::fake([VendorTagPublished::class]);
         $source = $this->sourceDir . '/config.php';
         file_put_contents($source, '<?php return [];');
+        mkdir($this->sourceDir . '/empty');
         $this->registrations->publish(TestPublishProvider::class, [
             $source => $this->destDir . '/config.php',
+            $this->sourceDir . '/empty' => $this->destDir . '/empty',
             $this->sourceDir . '/missing.php' => $this->destDir . '/missing.php',
         ]);
 
         $result = $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class]);
 
         $this->assertFileDoesNotExist($this->destDir . '/config.php');
-        Event::assertNotDispatched(VendorTagPublished::class);
-        $result->assertFailed()->assertOutputContains('missing.php');
+        $result->assertFailed()->assertOutputContains('missing.php')->assertOutputMissing('SKIPPED');
     }
 
-    public function testCopyFailureDoesNotReportStatusOrDispatchPublishedEvent(): void
+    public function testCopyFailureDoesNotReportSuccess(): void
     {
-        Event::fake([VendorTagPublished::class]);
-
         $source = $this->sourceDir . '/config.php';
         $destination = $this->destDir . '/config.php';
         file_put_contents($source, '<?php return [];');
         $this->registrations->publish(TestPublishProvider::class, [$source => $destination]);
 
         $files = Double::for(new Filesystem)->passthru();
-        $files->expects('copy')->with($source, $destination)->returns(false);
+        $files->expects('copy')->with($source, Argument::type('string'))->returns(false);
         $tester = $this->commandTester($files);
 
         try {
@@ -596,7 +586,6 @@ class VendorPublishCommandTest extends TestCase
 
         $this->assertFileDoesNotExist($destination);
         $this->assertStringNotContainsString('Copying file', $tester->getDisplay());
-        Event::assertNotDispatched(VendorTagPublished::class);
     }
 
     public function testEmptyDirectoryPublicationReportsConfiguredDestinationPath(): void

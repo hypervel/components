@@ -103,6 +103,7 @@ use Hypervel\Support\DateFactory;
 use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Facades\URL;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Redactor;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Uri;
@@ -150,6 +151,8 @@ class FoundationServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
+            $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../Console/stubs');
+
             $this->publishes([
                 __DIR__ . '/../Exceptions/views' => $this->app->resourcePath('views/errors/'),
             ], 'hypervel-errors');

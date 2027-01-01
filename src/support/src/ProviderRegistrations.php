@@ -23,6 +23,9 @@ final class ProviderRegistrations
     /** @var array<string, true> */
     private array $migrationPaths = [];
 
+    /** @var list<string> */
+    public private(set) array $stubDirectories = [];
+
     /** @var array<string, string> */
     public private(set) array $optimizeCommands = [];
 
@@ -71,10 +74,16 @@ final class ProviderRegistrations
         return array_keys($this->publishes);
     }
 
-    /** @return list<string> */
-    public function publishableMigrationPaths(): array
+    public function updatesMigrationDates(string $source): bool
     {
-        return array_keys($this->migrationPaths);
+        return isset($this->migrationPaths[$source]);
+    }
+
+    /** Shared by all stub publications in this application. */
+    #[BootOnly]
+    public function registerStubDirectory(string $directory): void
+    {
+        $this->stubDirectories[] = $directory;
     }
 
     /** @return list<string> */

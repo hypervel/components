@@ -14,6 +14,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
@@ -106,6 +107,18 @@ class InstallCommandTest extends TestCase
             $provider
         );
         $this->assertCount(1, $this->publishedTelescopeMigrations());
+    }
+
+    public function testInstallUsesTheApplicationNamespaceForTheProviderAndItsUser(): void
+    {
+        (new ReflectionProperty($this->app, 'namespace'))->setValue($this->app, 'Acme\\');
+
+        $this->artisan('telescope:install')->assertSuccessful();
+
+        $provider = file_get_contents($this->app->path('Providers/TelescopeServiceProvider.php'));
+        $this->assertStringContainsString('namespace Acme\Providers;', $provider);
+        $this->assertStringContainsString('use Acme\Models\User;', $provider);
+        $this->assertContains('Acme\Providers\TelescopeServiceProvider', require $this->app->getBootstrapProvidersPath());
     }
 
     public function testPublishCommandPropagatesFailure(): void

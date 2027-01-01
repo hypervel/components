@@ -14,7 +14,6 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Saloon\Cache\Data\CachedResponse;
@@ -31,6 +30,7 @@ use Hypervel\Saloon\Http\RequestOptionValidator;
 use Hypervel\Saloon\Http\Sender;
 use Hypervel\Saloon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -153,8 +153,6 @@ class SaloonServiceProvider extends ServiceProvider implements ReportsRedisUsage
             __DIR__ . '/../config/saloon.php' => config_path('saloon.php'),
         ], 'saloon-config');
 
-        $this->app->make('events')->listen(PublishingStubs::class, static function (PublishingStubs $event): void {
-            $event->addDirectory(__DIR__ . '/../stubs');
-        });
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../stubs');
     }
 }

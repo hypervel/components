@@ -5,26 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Foundation\Events\VendorTagPublished;
 use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
-use League\Flysystem\Filesystem as Flysystem;
-use League\Flysystem\Local\LocalFilesystemAdapter as LocalAdapter;
-use League\Flysystem\MountManager;
-use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
-use League\Flysystem\Visibility;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use RuntimeException;
-use Symfony\Component\Finder\SplFileInfo;
 
 use function array_filter;
-use function array_map;
 use function array_merge;
-use function array_unique;
 use function array_values;
 use function basename;
 use function count;
@@ -32,11 +24,11 @@ use function dirname;
 use function explode;
 use function Hypervel\Prompts\search;
 use function implode;
-use function is_string;
+use function in_array;
 use function preg_filter;
 use function preg_match;
-use function preg_replace;
 use function realpath;
+use function rtrim;
 use function sort;
 use function sprintf;
 use function str_contains;
@@ -46,12 +38,12 @@ use function strtolower;
 use function substr;
 use function trim;
 
-class VendorPublishCommand extends Command
+final class VendorPublishCommand extends Command
 {
     /**
      * The migration filename pattern.
      */
-    protected const string MIGRATION_NAME_PATTERN = '/^\d{4}_\d{2}_\d{2}_\d{6}_(.+)$/';
+    private const string MIGRATION_NAME_PATTERN = '/^\d{4}_\d{2}_\d{2}_\d{6}_(.+)$/';
 
     /**
      * The console command signature.
@@ -68,10 +60,8 @@ class VendorPublishCommand extends Command
      */
     protected string $description = 'Publish any publishable assets from vendor packages';
 
-    private CarbonImmutable $publishedAt;
-
     public function __construct(
-        protected readonly Filesystem $files,
+        private readonly Filesystem $files,
         private readonly ProviderRegistrations $registrations,
     ) {
         parent::__construct();
@@ -82,12 +72,49 @@ class VendorPublishCommand extends Command
      */
     public function handle(): void
     {
-        $this->publishedAt = CarbonImmutable::now();
-
         [$provider, $tags] = $this->determineWhatShouldBePublished();
+        $existing = $this->option('existing');
+        $publisher = new FilePublisher($this->files, $this->option('force'), $existing);
+        $publishedAt = CarbonImmutable::now();
+        $migrations = [];
 
         foreach ($tags ?: [null] as $tag) {
-            $this->publishTag($provider, $tag);
+            foreach ($this->filesToPublish($provider, $tag) as [$from, $to, $updateDates]) {
+                $directory = dirname($to);
+                $suffix = ($updateDates || isset($migrations[$directory])) && preg_match(self::MIGRATION_NAME_PATTERN, basename($to), $match)
+                    ? $match[1]
+                    : null;
+                if ($updateDates && $suffix !== null) {
+                    $migrations[$directory] ??= $this->publishedMigrations($directory);
+                    $matches = $migrations[$directory][$suffix] ?? [];
+
+                    if (count($matches) > 1) {
+                        throw new RuntimeException(sprintf(
+                            'Multiple published migrations match [%s]: [%s]. Remove the duplicate migrations and retry.',
+                            $suffix,
+                            implode('], [', $matches),
+                        ));
+                    }
+
+                    if ($matches !== []) {
+                        $to = $matches[0];
+                    } elseif (! $existing) {
+                        $publishedAt = $publishedAt->addSecond();
+                        $to = $directory . '/' . $publishedAt->format('Y_m_d_His') . '_' . $suffix;
+                    }
+                }
+
+                if ($publisher->publish($from, $to)) {
+                    if ($suffix !== null && ! in_array($to, $migrations[$directory][$suffix] ?? [], true)) {
+                        $migrations[$directory][$suffix][] = $to;
+                    }
+
+                    $this->components->task("Copying file [{$this->displayPath($from)}] to [{$this->displayPath($to)}]");
+                } else {
+                    $reason = $existing ? 'does not exist' : 'already exists';
+                    $this->components->twoColumnDetail("File [{$this->displayPath($to)}] {$reason}", '<fg=yellow;options=bold>SKIPPED</>');
+                }
+            }
         }
     }
 
@@ -148,7 +175,7 @@ class VendorPublishCommand extends Command
      *
      * @return array<int, string>
      */
-    protected function publishableChoices(): array
+    private function publishableChoices(): array
     {
         return array_merge(
             ['All providers and tags'],
@@ -157,7 +184,8 @@ class VendorPublishCommand extends Command
         );
     }
 
-    private function publishTag(?string $provider, ?string $tag): void
+    /** @return list<array{string, string, bool}> */
+    private function filesToPublish(?string $provider, ?string $tag): array
     {
         $paths = $this->registrations->pathsToPublish($provider, $tag);
 
@@ -168,271 +196,73 @@ class VendorPublishCommand extends Command
                 default => 'No publishable resources.',
             });
 
-            return;
+            return [];
         }
 
         $files = [];
+        $emptyDirectories = [];
         foreach ($paths as $from => $to) {
+            $updateDates = $this->registrations->updatesMigrationDates($from);
             if ($this->files->isFile($from)) {
-                $files[$from] = true;
-            } elseif (! $this->files->isDirectory($from)) {
+                $files[] = [$from, $to, $updateDates];
+                continue;
+            }
+
+            if (! $this->files->isDirectory($from)) {
                 $this->fail("Can't locate path: [{$from}]");
+            }
+
+            $from = rtrim($from, '/') . '/';
+            $to = rtrim($to, '/') . '/';
+            $relativePaths = [];
+            $entries = new RecursiveDirectoryIterator($from, RecursiveDirectoryIterator::SKIP_DOTS);
+            foreach (new RecursiveIteratorIterator($entries, RecursiveIteratorIterator::SELF_FIRST) as $entry) {
+                if ($entry->isLink()) {
+                    $this->fail("Cannot publish symbolic link [{$entry->getPathname()}].");
+                }
+
+                if ($entry->isFile()) {
+                    $relativePaths[] = substr($entry->getPathname(), strlen($from));
+                }
+            }
+
+            if ($relativePaths === []) {
+                $emptyDirectories[] = $to;
+                continue;
+            }
+
+            sort($relativePaths, SORT_STRING);
+            foreach ($relativePaths as $path) {
+                $files[] = [$from . $path, $to . $path, $updateDates];
             }
         }
 
         $this->components->info($tag === null ? 'Publishing assets' : "Publishing [{$tag}] assets");
 
-        foreach ($paths as $from => $to) {
-            if (isset($files[$from])) {
-                $this->publishFile($from, $to);
-            } else {
-                $this->publishDirectory($from, $to);
-            }
+        foreach ($emptyDirectories as $directory) {
+            $this->components->twoColumnDetail("No files to publish to [{$this->displayPath($directory)}]", '<fg=yellow;options=bold>SKIPPED</>');
         }
 
-        $events = $this->hypervel->make(Dispatcher::class);
-
-        if ($events->hasListeners(VendorTagPublished::class)) {
-            $events->dispatch(new VendorTagPublished($tag, $paths));
-        }
-
-        $this->newLine();
+        return $files;
     }
 
-    /**
-     * Publish the file to the given path.
-     */
-    protected function publishFile(string $from, string $to): void
+    /** @return array<string, list<string>> */
+    private function publishedMigrations(string $directory): array
     {
-        $isMigration = $this->isPublishableMigrationPath($from)
-            && $this->isMigrationFilename(basename($to));
-
-        if ($isMigration) {
-            $directory = dirname($to);
-            $published = $this->files->isDirectory($directory)
-                ? array_map(
-                    static fn (SplFileInfo $file) => $file->getPathname(),
-                    $this->files->files($directory),
-                )
-                : [];
-
-            $to = $this->existingMigrationPath(basename($to), $published) ?? $to;
-        }
-
-        $exists = $this->files->exists($to);
-
-        if ((! $this->option('existing') && (! $exists || $this->option('force')))
-            || ($this->option('existing') && $exists)) {
-            if (! $exists && $isMigration) {
-                $to = $this->ensureMigrationNameIsUpToDate($to);
-            }
-
-            $this->createParentDirectory(dirname($to));
-
-            if (! $this->files->copy($from, $to)) {
-                throw new RuntimeException("Unable to copy [{$from}] to [{$to}].");
-            }
-
-            $this->status($from, $to, 'file');
-        } else {
-            if ($this->option('existing')) {
-                $this->components->twoColumnDetail(sprintf(
-                    'File [%s] does not exist',
-                    Str::replaceStart($this->hypervel->projectPath() . '/', '', $to),
-                ), '<fg=yellow;options=bold>SKIPPED</>');
-            } else {
-                $resolvedTo = realpath($to);
-
-                $this->components->twoColumnDetail(sprintf(
-                    'File [%s] already exists',
-                    Str::replaceStart($this->hypervel->projectPath() . '/', '', is_string($resolvedTo) ? $resolvedTo : $to),
-                ), '<fg=yellow;options=bold>SKIPPED</>');
-            }
-        }
-    }
-
-    /**
-     * Publish the directory to the given directory.
-     */
-    protected function publishDirectory(string $from, string $to): void
-    {
-        $visibility = PortableVisibilityConverter::fromArray([], Visibility::PUBLIC);
-
-        $this->moveManagedFiles($from, new MountManager([
-            'from' => new Flysystem(new LocalAdapter($from)),
-            'to' => new Flysystem(new LocalAdapter($to, $visibility)),
-        ]));
-
-        $this->status($from, $to, 'directory');
-    }
-
-    /**
-     * Move all the files in the given MountManager.
-     */
-    protected function moveManagedFiles(string $from, MountManager $manager): void
-    {
-        $updatesMigrationDates = $this->isPublishableMigrationPath($from);
-        $publishedByDirectory = [];
-        $indexedPublishedMigrations = false;
-
-        foreach ($manager->listContents('from://', true)->sortByPath() as $file) {
-            if (! $file->isFile()) {
-                continue;
-            }
-
-            $location = $file->path();
-            $path = Str::after($location, 'from://');
-            $isMigration = $updatesMigrationDates && $this->isMigrationFilename(basename($path));
-
-            if ($isMigration) {
-                if (! $indexedPublishedMigrations) {
-                    foreach ($manager->listContents('to://', true) as $published) {
-                        if (! $published->isFile()) {
-                            continue;
-                        }
-
-                        $publishedPath = Str::after($published->path(), 'to://');
-
-                        if ($this->isMigrationFilename(basename($publishedPath))) {
-                            $publishedByDirectory[dirname($publishedPath)][] = $publishedPath;
-                        }
-                    }
-
-                    $indexedPublishedMigrations = true;
-                }
-
-                $path = $this->existingMigrationPath(
-                    basename($path),
-                    $publishedByDirectory[dirname($path)] ?? [],
-                ) ?? $path;
-            }
-
-            $exists = $manager->fileExists('to://' . $path);
-
-            if (
-                (! $this->option('existing') && (! $exists || $this->option('force')))
-                || ($this->option('existing') && $exists)
-            ) {
-                if (! $exists && $isMigration) {
-                    $path = $this->ensureMigrationNameIsUpToDate($path);
-                }
-
-                $manager->write('to://' . $path, $manager->read($location));
-
-                if ($isMigration && ! $exists) {
-                    $publishedByDirectory[dirname($path)][] = $path;
+        $migrations = [];
+        if ($this->files->isDirectory($directory)) {
+            foreach ($this->files->files($directory) as $file) {
+                if (preg_match(self::MIGRATION_NAME_PATTERN, $file->getFilename(), $match)) {
+                    $migrations[$match[1]][] = $file->getPathname();
                 }
             }
         }
+
+        return $migrations;
     }
 
-    /**
-     * Create the directory to house the published files if needed.
-     */
-    protected function createParentDirectory(string $directory): void
+    private function displayPath(string $path): string
     {
-        $this->files->ensureDirectoryExists($directory);
-    }
-
-    /**
-     * Ensure the given migration name is up-to-date.
-     *
-     * Callers must first confirm the source is registered for migration publishing.
-     */
-    protected function ensureMigrationNameIsUpToDate(string $to): string
-    {
-        $filename = basename($to);
-
-        if (! $this->isMigrationFilename($filename)) {
-            return $to;
-        }
-
-        $this->publishedAt = $this->publishedAt->addSecond();
-
-        $updated = preg_replace(
-            self::MIGRATION_NAME_PATTERN,
-            $this->publishedAt->format('Y_m_d_His') . '_$1',
-            $filename,
-        );
-
-        return substr($to, 0, strlen($to) - strlen($filename)) . $updated;
-    }
-
-    /**
-     * Determine if the path is registered for migration publishing.
-     */
-    protected function isPublishableMigrationPath(string $from): bool
-    {
-        if (! is_string($source = realpath($from))) {
-            return false;
-        }
-
-        foreach ($this->registrations->publishableMigrationPaths() as $path) {
-            if (is_string($path = realpath($path)) && $source === $path) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Determine if the filename is a date-prefixed migration.
-     */
-    protected function isMigrationFilename(string $filename): bool
-    {
-        return preg_match(self::MIGRATION_NAME_PATTERN, $filename) === 1;
-    }
-
-    /**
-     * Find the previously published path for a migration filename.
-     *
-     * @param list<string> $paths
-     */
-    protected function existingMigrationPath(string $filename, array $paths): ?string
-    {
-        if (preg_match(self::MIGRATION_NAME_PATTERN, $filename, $expected) !== 1) {
-            return null;
-        }
-
-        $matches = array_values(array_unique(array_filter(
-            $paths,
-            static function (string $path) use ($expected): bool {
-                return preg_match(self::MIGRATION_NAME_PATTERN, basename($path), $actual) === 1
-                    && $actual[1] === $expected[1];
-            },
-        )));
-
-        sort($matches, SORT_STRING);
-
-        if (count($matches) > 1) {
-            throw new RuntimeException(sprintf(
-                'Multiple published migrations match [%s]: [%s]. Remove the duplicate migrations and retry.',
-                $expected[1],
-                implode('], [', $matches),
-            ));
-        }
-
-        // Reusing the first published filename avoids creating a migration the application may already have run.
-        return $matches[0] ?? null;
-    }
-
-    /**
-     * Write a status message to the console.
-     */
-    protected function status(string $from, string $to, string $type): void
-    {
-        $resolvedFrom = realpath($from);
-        $resolvedTo = realpath($to);
-
-        $from = Str::replaceStart($this->hypervel->projectPath() . '/', '', is_string($resolvedFrom) ? $resolvedFrom : $from);
-        $to = Str::replaceStart($this->hypervel->projectPath() . '/', '', is_string($resolvedTo) ? $resolvedTo : $to);
-
-        $this->components->task(sprintf(
-            'Copying %s [%s] to [%s]',
-            $type,
-            $from,
-            $to,
-        ));
+        return Str::replaceStart($this->hypervel->projectPath() . '/', '', realpath($path) ?: $path);
     }
 }

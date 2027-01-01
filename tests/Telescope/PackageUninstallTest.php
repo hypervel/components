@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Telescope\Actions;
+namespace Hypervel\Tests\Telescope;
 
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
@@ -11,7 +11,7 @@ use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 
-class UninstallActionTest extends TestCase
+class PackageUninstallTest extends TestCase
 {
     protected string $originalProviders;
 
@@ -53,6 +53,7 @@ class UninstallActionTest extends TestCase
 <?php
 
 return [
+    App\Providers\CustomTelescopeServiceProvider::class,
     App\Providers\AppServiceProvider::class,
     App\Providers\TelescopeServiceProvider::class,
 ];
@@ -64,6 +65,9 @@ PHP,
 
         $providers = require $this->app->getBootstrapProvidersPath();
 
-        $this->assertSame(['App\Providers\AppServiceProvider'], $providers);
+        $this->assertSame([
+            'App\Providers\CustomTelescopeServiceProvider',
+            'App\Providers\AppServiceProvider',
+        ], $providers);
     }
 }

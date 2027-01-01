@@ -103,7 +103,7 @@ class InstallCommand extends Command
             return false;
         }
 
-        if (! ServiceProvider::addProviderToBootstrapFile("{$namespace}\\Providers\\HorizonServiceProvider")) {
+        if (! ServiceProvider::addProviderToBootstrapFile("{$namespace}\\Providers\\HorizonServiceProvider", $this->hypervel->getBootstrapProvidersPath())) {
             $this->components->error('Unable to register HorizonServiceProvider in bootstrap/providers.php.');
 
             return false;

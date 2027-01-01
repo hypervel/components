@@ -140,8 +140,8 @@ class InstallCommand extends Command
             $this->hypervel->make(Filesystem::class)->replace(
                 $providerPath,
                 str_replace(
-                    'namespace App\Providers;',
-                    "namespace {$namespace}\\Providers;",
+                    ['namespace App\Providers;', 'use App\Models\User;'],
+                    ["namespace {$namespace}\\Providers;", "use {$namespace}\\Models\\User;"],
                     $contents,
                 ),
                 $permissions & 0777,
@@ -152,7 +152,7 @@ class InstallCommand extends Command
             return false;
         }
 
-        if (! ServiceProvider::addProviderToBootstrapFile("{$namespace}\\Providers\\TelescopeServiceProvider")) {
+        if (! ServiceProvider::addProviderToBootstrapFile("{$namespace}\\Providers\\TelescopeServiceProvider", $this->hypervel->getBootstrapProvidersPath())) {
             $this->components->error('Unable to register TelescopeServiceProvider in bootstrap/providers.php.');
 
             return false;

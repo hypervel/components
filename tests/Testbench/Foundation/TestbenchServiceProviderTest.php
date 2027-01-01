@@ -16,7 +16,6 @@ use Hypervel\Testbench\Foundation\Console\PurgeSkeletonCommand;
 use Hypervel\Testbench\Foundation\Console\ServeCommand;
 use Hypervel\Testbench\Foundation\Console\SyncSkeletonCommand;
 use Hypervel\Testbench\Foundation\Console\TestCommand;
-use Hypervel\Testbench\Foundation\Console\VendorPublishCommand;
 use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testbench\Workbench\Workbench;
@@ -85,7 +84,5 @@ class TestbenchServiceProviderTest extends TestCase
         $this->assertSame(ServeCommand::class, $commands['serve']::class);
         $this->assertArrayHasKey('package:sync-skeleton', $commands);
         $this->assertInstanceOf(SyncSkeletonCommand::class, $commands['package:sync-skeleton']);
-        $this->assertArrayHasKey('vendor:publish', $commands);
-        $this->assertSame(VendorPublishCommand::class, $commands['vendor:publish']::class);
     }
 }

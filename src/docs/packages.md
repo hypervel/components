@@ -175,15 +175,17 @@ The registrar must be autoloadable from the package's normal `autoload` section 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace Vendor\Package\Testing;
 
 use Hypervel\Testing\PHPUnit\AfterEachTestCleanup;
 
-class TestState
+final class TestState
 {
     public static function register(): void
     {
-        AfterEachTestCleanup::flushUsing('vendor/package', fn () => static::flushState());
+        AfterEachTestCleanup::flushUsing('vendor/package', self::flushState(...));
     }
 
     public static function flushState(): void
@@ -214,19 +216,16 @@ Packages may listen for an event before Composer removes them. To enable these e
 }
 ```
 
-Register a listener in your package's service provider using the event name `composer_package.vendor/package:pre_uninstall`, replacing `vendor/package` with your Composer package name. For example, you may remove a manually registered provider from the application's `bootstrap/providers.php` file:
+Register a listener in your package's service provider using the event name `composer_package.vendor/package:pre_uninstall`, replacing `vendor/package` with your Composer package name. To remove a manually registered provider, pass its exact class name and the application’s bootstrap file path. Hypervel edits literal lists of class constants, including imported names. It leaves dynamic lists untouched and tells the user what to change.
 
 ```php
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\ServiceProvider;
 
-/**
- * Bootstrap any package services.
- */
 public function boot(Dispatcher $events): void
 {
-    $events->listen('composer_package.vendor/courier:pre_uninstall', static function (): void {
-        ServiceProvider::removeProviderFromBootstrapFile(CourierServiceProvider::class);
+    $events->listen('composer_package.vendor/courier:pre_uninstall', function (): void {
+        ServiceProvider::removeProviderFromBootstrapFile(CourierServiceProvider::class, $this->app->getBootstrapProvidersPath());
     });
 }
 ```

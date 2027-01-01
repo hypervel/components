@@ -79,6 +79,17 @@ class ProviderMakeCommandTest extends TestCase
         ], require $this->app->getBootstrapProvidersPath());
     }
 
+    public function testMissingBootstrapFileReportsTheUnregisteredProvider(): void
+    {
+        unlink($this->app->getBootstrapProvidersPath());
+
+        $this->artisan('make:provider', ['name' => 'FooServiceProvider'])
+            ->assertFailed()
+            ->assertOutputContains('bootstrap/providers.php');
+
+        $this->assertFileExists($this->app->path('Providers/FooServiceProvider.php'));
+    }
+
     public function testItRegistersModuleProviderInComposerJsonAndCallsModuleSync(): void
     {
         $module = $this->createTemporaryModule();
