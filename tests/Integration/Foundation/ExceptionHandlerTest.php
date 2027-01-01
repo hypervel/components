@@ -88,7 +88,7 @@ class ExceptionHandlerTest extends TestCase
 
         $handler->reportable(static function (Throwable $exception) use (&$reported): void {
             $reported[] = $exception;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
         Route::get('canceled', static fn (): never => throw $failure)
             ->middleware([TrimStrings::class, ConvertEmptyStringsToNull::class]);

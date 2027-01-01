@@ -20,31 +20,27 @@ use function array_map;
 
 class FoundationHelpersTest extends TestCase
 {
-    public function testReportHelpersForwardContextAndLevel(): void
+    public function testReportForwardsContextAndLevel(): void
     {
         $handler = new FakeHandler;
         $this->app->instance(ExceptionHandler::class, $handler);
 
         report($first = new Exception('First'), ['id' => 1], LogLevel::WARNING);
-        report_if(true, $second = new Exception('Second'), ['id' => 2], LogLevel::NOTICE);
-        report_unless(false, $third = new Exception('Third'), ['id' => 3], LogLevel::INFO);
 
-        $this->assertSame([$first, $second, $third], $handler->reported);
-        $this->assertSame([['id' => 1], ['id' => 2], ['id' => 3]], $handler->contexts);
-        $this->assertSame([LogLevel::WARNING, LogLevel::NOTICE, LogLevel::INFO], $handler->levels);
+        $this->assertSame([$first], $handler->reported);
+        $this->assertSame([['id' => 1]], $handler->contexts);
+        $this->assertSame([LogLevel::WARNING], $handler->levels);
     }
 
-    public function testReportHelpersOnlyForwardLevelWhenGiven(): void
+    public function testReportOnlyForwardsLevelWhenGiven(): void
     {
         $exception = new Exception('Test');
 
         $this->mock(ExceptionHandler::class, function (MockInterface $mock) use ($exception): void {
-            $mock->expects('report')->times(3)->withArgs(fn (mixed ...$arguments): bool => $arguments === [$exception, ['id' => 1]]);
+            $mock->expects('report')->once()->withArgs(fn (mixed ...$arguments): bool => $arguments === [$exception, ['id' => 1]]);
         });
 
         report($exception, ['id' => 1]);
-        report_if(true, $exception, ['id' => 1]);
-        report_unless(false, $exception, ['id' => 1]);
     }
 
     public function testRescue(): void

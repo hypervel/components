@@ -195,11 +195,38 @@ class ExceptionHandlerFakeTest extends TestCase
     public function testThrowOnReport(): void
     {
         Exceptions::fake()->throwOnReport();
+        $failure = new RuntimeException('test exception');
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('test exception');
+        for ($attempt = 0; $attempt < 2; ++$attempt) {
+            try {
+                Exceptions::report($failure);
+                $this->fail('The fake did not throw.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame($failure, $exception);
+            }
+        }
 
-        Exceptions::report(new RuntimeException('test exception'));
+        Exceptions::assertReportedCount(1);
+        Exceptions::fake();
+        Exceptions::report($failure);
+        Exceptions::assertReportedCount(1);
+    }
+
+    public function testRejectedReportsStayRejected(): void
+    {
+        $checks = 0;
+        Exceptions::dontReportWhen(static function () use (&$checks): bool {
+            return ++$checks === 1;
+        });
+        $fake = Exceptions::fake()->throwOnReport();
+        $exception = new RuntimeException;
+
+        $fake->report($exception);
+        $fake->report($exception);
+
+        $this->assertFalse($fake->shouldReport($exception));
+        $this->assertSame(1, $checks);
+        $fake->assertNothingReported();
     }
 
     public function testUnfakedReportsForwardContextAndLevel(): void

@@ -215,8 +215,6 @@ Hypervel includes a variety of global "helper" PHP functions. Many of these func
 [proxy](#method-proxy)
 [redirect](#method-redirect)
 [report](#method-report)
-[report_if](#method-report-if)
-[report_unless](#method-report-unless)
 [request](#method-request)
 [rescue](#method-rescue)
 [resolve](#method-resolve)
@@ -3023,28 +3021,6 @@ The `report` function also accepts a string as an argument. When a string is giv
 
 ```php
 report('Something went wrong.');
-```
-
-<a name="method-report-if"></a>
-#### `report_if()` {.collection-method}
-
-The `report_if` function will report an exception using your [exception handler](/docs/{{version}}/errors#handling-exceptions) if a given boolean expression evaluates to `true`:
-
-```php
-report_if($shouldReport, $e);
-
-report_if($shouldReport, 'Something went wrong.');
-```
-
-<a name="method-report-unless"></a>
-#### `report_unless()` {.collection-method}
-
-The `report_unless` function will report an exception using your [exception handler](/docs/{{version}}/errors#handling-exceptions) if a given boolean expression evaluates to `false`:
-
-```php
-report_unless($reportingDisabled, $e);
-
-report_unless($reportingDisabled, 'Something went wrong.');
 ```
 
 <a name="method-request"></a>

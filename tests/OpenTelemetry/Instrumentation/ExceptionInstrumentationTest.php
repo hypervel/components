@@ -128,7 +128,6 @@ class ExceptionInstrumentationTest extends TestCase
     public function testRecordsAReportedExceptionAsOneStandardLogAndMetric(): void
     {
         $this->instrumentation()->register($this->options());
-        $this->handler->dontReportDuplicates();
         $exception = $this->caughtException();
 
         $this->handler->report($exception);
@@ -278,7 +277,8 @@ class ExceptionInstrumentationTest extends TestCase
         $this->handler->reportable(
             static function (HandledInstrumentationException $exception): void {
             },
-        )->withoutDefaultLogging();
+            skipDefaultLog: true,
+        );
         $this->instrumentation()->register($this->options());
 
         $this->handler->report(new IgnoredInstrumentationException);

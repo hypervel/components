@@ -201,9 +201,9 @@ class StartSsrTest extends TestCase
         $process = new Process([PHP_BINARY, '-r', 'fwrite(STDERR, "SSR error\n"); sleep(10);']);
         $this->app->bind(Process::class, static fn (): Process => $process);
         $failure = new RuntimeException('Reporting failed.');
-        $this->app->make(ExceptionHandler::class)->reportable(static function (SsrException $exception) use ($failure): never {
-            throw $failure;
-        });
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::type(SsrException::class), [])->throws($failure);
+        $this->app->instance(ExceptionHandler::class, $handler);
 
         try {
             try {

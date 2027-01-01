@@ -42,6 +42,9 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Mocking\UnseekableBodyMockResponse;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -62,6 +65,8 @@ use function usleep;
 
 class OAuthAccountTest extends TestCase
 {
+    use VerifiesDoubles;
+
     protected ?string $migration = null;
 
     protected bool $credentialCacheEnabled = true;
@@ -840,12 +845,11 @@ class OAuthAccountTest extends TestCase
     #[DefineEnvironment('configureCleanupFailingAccountModel')]
     public function testCleanupAndReportingFailuresDoNotReplaceCancellation(): void
     {
-        $account = $this->refreshableAccount();
         $reported = null;
-        $this->app->make(ExceptionHandler::class)->reportable(static function (RuntimeException $failure) use (&$reported): never {
-            $reported = $failure;
-            throw new RuntimeException('Logging unavailable.');
-        });
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::capture($reported))->throws(new RuntimeException('Logging unavailable.'));
+        $this->app->instance(ExceptionHandler::class, $handler);
+        $account = $this->refreshableAccount();
         $cancellation = new CanceledException('Provider canceled.');
         $authenticator = $account->authenticator(static fn (): never => throw $cancellation);
 

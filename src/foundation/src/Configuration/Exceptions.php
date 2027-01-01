@@ -6,9 +6,10 @@ namespace Hypervel\Foundation\Configuration;
 
 use Closure;
 use Hypervel\Foundation\Exceptions\Handler;
-use Hypervel\Foundation\Exceptions\ReportableHandler;
 use Hypervel\Http\Request;
+use Hypervel\RateLimiter\AdmissionPolicy;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Lottery;
 use InvalidArgumentException;
 use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,34 +29,15 @@ class Exceptions
      *
      * On the application's worker-shared handler, the callback affects exception
      * reporting for every subsequent request and job in the worker.
-     */
-    public function report(callable $using): ReportableHandler
-    {
-        return $this->handler->reportable($using);
-    }
-
-    /**
-     * Register a reportable callback.
      *
-     * On the application's worker-shared handler, the callback affects exception
-     * reporting for every subsequent request and job in the worker.
-     */
-    public function reportable(callable $reportUsing): ReportableHandler
-    {
-        return $this->handler->reportable($reportUsing);
-    }
-
-    /**
-     * Register a renderable callback.
+     * @template TException of Throwable
      *
-     * On the application's worker-shared handler, the callback affects exception
-     * rendering for every subsequent request in the worker.
-     *
+     * @param callable(TException, array<array-key, mixed>): mixed $using
      * @return $this
      */
-    public function render(callable $using): static
+    public function report(callable $using, bool $skipDefaultLog = false): static
     {
-        $this->handler->renderable($using);
+        $this->handler->reportable($using, $skipDefaultLog);
 
         return $this;
     }
@@ -66,11 +48,14 @@ class Exceptions
      * On the application's worker-shared handler, the callback affects exception
      * rendering for every subsequent request in the worker.
      *
+     * @template TException of Throwable
+     *
+     * @param callable(TException, Request): (null|Response|void) $using
      * @return $this
      */
-    public function renderable(callable $renderUsing): static
+    public function render(callable $using): static
     {
-        $this->handler->renderable($renderUsing);
+        $this->handler->renderable($using);
 
         return $this;
     }
@@ -112,6 +97,9 @@ class Exceptions
      * On the application's worker-shared handler, the callback affects exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @template TException of Throwable
+     *
+     * @param callable(TException): (null|AdmissionPolicy|Lottery|void) $throttleUsing
      * @return $this
      */
     public function throttle(callable $throttleUsing): static
@@ -213,7 +201,9 @@ class Exceptions
      * On the application's worker-shared handler, the callback affects exception
      * reporting for every subsequent request and job in the worker.
      *
-     * @param (Closure(Throwable): bool) $dontReportWhen
+     * @template TException of Throwable
+     *
+     * @param Closure(TException): bool $dontReportWhen
      * @return $this
      */
     public function dontReportWhen(Closure $dontReportWhen): static
@@ -237,21 +227,6 @@ class Exceptions
     public function dontRetryWhen(Closure $dontRetryWhen): static
     {
         $this->handler->dontRetryWhen($dontRetryWhen);
-
-        return $this;
-    }
-
-    /**
-     * Do not report duplicate exceptions.
-     *
-     * On the application's worker-shared handler, the setting applies to every
-     * subsequent request and job in the worker.
-     *
-     * @return $this
-     */
-    public function dontReportDuplicates(): static
-    {
-        $this->handler->dontReportDuplicates();
 
         return $this;
     }

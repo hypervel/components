@@ -97,20 +97,15 @@ class ExceptionWatcherTest extends FeatureTestCase
         $this->assertArrayHasKey('trace', $entry->content);
     }
 
-    #[TestWith(['filter', false], 'individual filter')]
-    #[TestWith(['filterBatch', false], 'batch filter')]
-    #[TestWith(['filter', true], 'individual filter with deduplication')]
-    #[TestWith(['filterBatch', true], 'batch filter with deduplication')]
-    public function testReportableFiltersKeepAdmittedMappedExceptions(string $filterMethod, bool $deduplicate): void
+    #[TestWith(['filter'], 'individual filter')]
+    #[TestWith(['filterBatch'], 'batch filter')]
+    public function testReportableFiltersKeepAdmittedMappedExceptions(string $filterMethod): void
     {
         Telescope::{$filterMethod}(static fn (IncomingEntry|Collection $entries): bool => $entries instanceof IncomingEntry
             ? $entries->isReportableException()
             : $entries->contains(static fn (IncomingEntry $entry): bool => $entry->isReportableException()));
 
         $handler = $this->app->make(ExceptionHandler::class);
-        if ($deduplicate) {
-            $handler->dontReportDuplicates();
-        }
 
         $handler->map(BananaException::class, static fn (BananaException $exception): BananaException => new BananaException($exception->getMessage(), 0, $exception));
         $evaluations = 0;
@@ -126,7 +121,7 @@ class ExceptionWatcherTest extends FeatureTestCase
         $handler->report($exception);
 
         $this->assertCount(1, $this->loadTelescopeEntries());
-        $this->assertSame($deduplicate ? 1 : 2, $evaluations);
+        $this->assertSame(1, $evaluations);
     }
 
     public function testExceptionWatcherStoresExtraWhenContextFacadeUsed(): void

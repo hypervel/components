@@ -719,36 +719,6 @@ if (! function_exists('report')) {
     }
 }
 
-if (! function_exists('report_if')) {
-    /**
-     * Report an exception if the given condition is true.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
-     */
-    function report_if(bool $boolean, string|Throwable $exception, array $context = [], ?string $level = null): void
-    {
-        if ($boolean) {
-            report($exception, $context, $level);
-        }
-    }
-}
-
-if (! function_exists('report_unless')) {
-    /**
-     * Report an exception unless the given condition is true.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
-     */
-    function report_unless(bool $boolean, string|Throwable $exception, array $context = [], ?string $level = null): void
-    {
-        if (! $boolean) {
-            report($exception, $context, $level);
-        }
-    }
-}
-
 if (! function_exists('request')) {
     /**
      * Get an instance of the current request or an input item from the request.

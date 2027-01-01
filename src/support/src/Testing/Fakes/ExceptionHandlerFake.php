@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support\Testing\Fakes;
 
 use Closure;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Testing\Concerns\WithoutExceptionHandlingHandler;
@@ -16,6 +17,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+use WeakMap;
 
 use function array_map;
 use function count;
@@ -31,6 +33,8 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
 {
     use ForwardsCalls;
     use ReflectsClosures;
+
+    private const string DECISIONS_CONTEXT_KEY = '__support.fake_exception_decisions';
 
     /**
      * All of the exceptions that have been reported.
@@ -165,13 +169,15 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
             return;
         }
 
-        if (! $this->shouldReport($e)) {
-            return;
+        $decisions = $this->decisions();
+        if (! isset($decisions[$e])) {
+            $decisions[$e] = $this->runningWithoutExceptionHandling() || $this->handler->shouldReport($e);
+            if ($decisions[$e]) {
+                $this->reported[] = $e;
+            }
         }
 
-        $this->reported[] = $e;
-
-        if ($this->throwOnReport) {
+        if ($this->throwOnReport && $decisions[$e]) {
             throw $e;
         }
     }
@@ -189,7 +195,17 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     public function shouldReport(Throwable $e): bool
     {
-        return $this->runningWithoutExceptionHandling() || $this->handler->shouldReport($e);
+        return $this->decisions()[$e] ?? ($this->runningWithoutExceptionHandling() || $this->handler->shouldReport($e));
+    }
+
+    /**
+     * @return WeakMap<Throwable, bool>
+     */
+    private function decisions(): WeakMap
+    {
+        $fakes = CoroutineContext::getOrSet(self::DECISIONS_CONTEXT_KEY, static fn (): WeakMap => new WeakMap);
+
+        return $fakes[$this] ??= new WeakMap;
     }
 
     /**

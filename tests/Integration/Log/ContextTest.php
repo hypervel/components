@@ -753,30 +753,6 @@ class ContextTest extends TestCase
         $this->assertStringNotContainsString('"bar"', $log);
     }
 
-    public function testReportIfHelperAddsContextWhenConditionIsTrue(): void
-    {
-        $path = $this->logPath;
-        file_put_contents($path, '');
-
-        report_if(true, new Exception('Whoops!'), ['foo' => 'bar']);
-
-        $log = Str::after(file_get_contents($path), '] ');
-
-        $this->assertStringContainsString('"foo":"bar"', $log);
-    }
-
-    public function testReportUnlessHelperAddsContextWhenConditionIsFalse(): void
-    {
-        $path = $this->logPath;
-        file_put_contents($path, '');
-
-        report_unless(false, new Exception('Whoops!'), ['foo' => 'bar']);
-
-        $log = Str::after(file_get_contents($path), '] ');
-
-        $this->assertStringContainsString('"foo":"bar"', $log);
-    }
-
     public function testReportContextDoesNotLeakToGlobalContext(): void
     {
         report(new Exception('Whoops!'), ['leaked' => 'value']);

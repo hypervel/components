@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Foundation;
 use Closure;
 use Exception;
 use Hypervel\Auth\AuthenticationException;
+use Hypervel\Auth\AuthManager;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
@@ -38,13 +39,12 @@ use Hypervel\Routing\ResponseFactory;
 use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\Store;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Facades\Auth;
-use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Lottery;
 use Hypervel\Support\MessageBag;
 use Hypervel\Support\Redactor;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\Assert;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\Validation\ValidationException;
 use Hypervel\Validation\Validator;
@@ -75,10 +75,13 @@ use Throwable;
 use UnitEnum;
 use WeakReference;
 
-use function array_key_exists;
+use function array_column;
+use function array_intersect_key;
 use function array_map;
 use function array_merge;
+use function file_put_contents;
 use function in_array;
+use function ini_set;
 use function substr_count;
 
 class FoundationExceptionsHandlerTest extends TestCase
@@ -176,29 +179,52 @@ class FoundationExceptionsHandlerTest extends TestCase
     #[DataProvider('cancellations')]
     public function testHandlerPreservesCancellationFromDefaultContext(Throwable $cancellation): void
     {
-        $auth = Double::for(Guard::class)->strict();
-        $auth->expects('id')->throws($cancellation);
-        $this->container->instance('auth', $auth);
-        $previousFacadeApplication = Facade::getFacadeApplication();
-        Facade::setFacadeApplication($this->container);
-        Auth::clearResolvedInstance();
-        $handler = new class($this->container) extends Handler {
-            public function defaultContext(): array
-            {
-                return $this->context();
-            }
-        };
+        $guard = $this->defaultGuard();
+        $guard->expects('hasUser')->returns(true);
+        $guard->expects('id')->throws($cancellation);
 
         try {
-            $handler->defaultContext();
-
+            $this->handler->contextForException(new RuntimeException);
             $this->fail('The cancellation was not preserved.');
         } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
-        } finally {
-            Auth::clearResolvedInstance();
-            Facade::setFacadeApplication($previousFacadeApplication);
         }
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testContextIncludesOnlyAnAlreadyLoadedUser(bool $loaded): void
+    {
+        $guard = $this->defaultGuard();
+        $guard->expects('hasUser')->returns($loaded);
+        if ($loaded) {
+            $guard->expects('id')->returns(0);
+        }
+
+        $context = $this->handler->contextForException(new RuntimeException);
+        $this->assertSame($loaded ? ['userId' => 0] : [], array_intersect_key($context, ['userId' => true]));
+    }
+
+    public function testReportingSkipsDefaultDriverLookupUntilAGuardIsLoaded(): void
+    {
+        $auth = Double::for(AuthManager::class)->strict();
+        $auth->expects('getGuards')->returns([]);
+        $auth->expects('getDefaultDriver')->never();
+        $this->container->instance('auth', $auth);
+        $this->getRealLogger();
+
+        $this->assertSame('', $this->reportAndReadErrorLog(new RuntimeException));
+    }
+
+    private function defaultGuard(): DoubleInterface
+    {
+        $guard = Double::for(Guard::class)->strict();
+        $auth = Double::for(AuthManager::class)->strict();
+        $auth->expects('getDefaultDriver')->returns('web');
+        $auth->expects('getGuards')->returns(['web' => $guard]);
+        $this->container->instance('auth', $auth);
+
+        return $guard;
     }
 
     #[DataProvider('cancellations')]
@@ -363,9 +389,7 @@ class FoundationExceptionsHandlerTest extends TestCase
 
     public function testReportingMarkerIsRestoredAfterNestedReportsAndContextFailures(): void
     {
-        $logger = Double::for(LoggerInterface::class)->strict();
-        $this->container->instance(LoggerInterface::class, $logger);
-        $logger->expects('error')->with('Inner exception', Argument::satisfies(fn (array $context): bool => array_key_exists('exception', $context)));
+        $logger = $this->getRealLogger();
 
         $outer = new RuntimeException('Outer exception');
         $inner = new RuntimeException('Inner exception');
@@ -385,15 +409,89 @@ class FoundationExceptionsHandlerTest extends TestCase
             throw $failure;
         });
 
-        try {
-            $this->handler->report($outer);
-        } catch (RuntimeException $exception) {
-        }
-
-        $this->assertSame($failure, $exception ?? null);
+        $log = $this->reportAndReadErrorLog($outer);
+        $this->assertStringContainsString('Context failed', $log);
+        $this->assertSame(['Inner exception', 'Outer exception'], array_column($logger->logs, 'message'));
+        $this->assertSame($inner, $logger->logs[0]['context']['exception']);
+        $this->assertSame($outer, $logger->logs[1]['context']['exception']);
         $this->assertSame([true, false], $states['inner']);
         $this->assertTrue($states['outer after nested report']);
         $this->assertFalse($this->handler->isReporting($outer));
+    }
+
+    public function testFailedReporterCannotSuppressLoggingOrStopLaterReporters(): void
+    {
+        $logger = $this->getRealLogger();
+        $original = new class('Original') extends RuntimeException {
+            public function report(): never
+            {
+                throw new RuntimeException('Exception report failed');
+            }
+
+            public function context(): never
+            {
+                throw new RuntimeException('Exception context failed');
+            }
+        };
+        $this->handler->reportable(static fn (Throwable $exception): never => throw new RuntimeException('Reporter failed'), skipDefaultLog: true);
+        $reported = [];
+        $this->handler->reportable(static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        });
+
+        $log = $this->reportAndReadErrorLog($original);
+
+        $this->assertStringContainsString('Exception report failed', $log);
+        $this->assertStringContainsString('Exception context failed', $log);
+        $this->assertStringContainsString('Reporter failed', $log);
+        $this->assertSame([$original], $reported);
+        $this->assertSame($original, $logger->logs[0]['context']['exception']);
+    }
+
+    public function testInvalidExceptionContextDoesNotLoseTheOriginalReport(): void
+    {
+        $logger = $this->getRealLogger();
+        $original = new class extends RuntimeException {
+            public function context(): ?array
+            {
+                return null;
+            }
+        };
+
+        $this->assertStringContainsString('TypeError', $this->reportAndReadErrorLog($original));
+        $this->assertSame($original, $logger->logs[0]['context']['exception']);
+    }
+
+    private function reportAndReadErrorLog(Throwable $exception, ?Handler $handler = null): string
+    {
+        $path = ParallelTesting::tempDir('FoundationExceptionsHandlerTest') . '.log';
+        $previous = ini_set('error_log', $path);
+        $this->assertNotFalse($previous);
+        try {
+            file_put_contents($path, '');
+            ($handler ?? $this->handler)->report($exception);
+
+            return file_get_contents($path);
+        } finally {
+            ini_set('error_log', $previous);
+            unlink($path);
+        }
+    }
+
+    #[DataProvider('cancellations')]
+    public function testReporterCancellationStopsReporting(Throwable $cancellation): void
+    {
+        $logger = $this->getRealLogger();
+        $this->handler->reportable(static fn (Throwable $exception): never => throw $cancellation);
+
+        try {
+            $this->handler->report(new RuntimeException);
+            $this->fail('The reporter cancellation was lost.');
+        } catch (Throwable $failure) {
+            $this->assertSame($cancellation, $failure);
+        }
+
+        $this->assertSame([], $logger->logs);
     }
 
     public function testHandlerReportsExceptionWhenUnReportable(): void
@@ -500,6 +598,35 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->assertSame(1, $invocations);
     }
 
+    public function testEachMatchingRegistrationRunsOnceForOverlappingAndIntersectionTypes(): void
+    {
+        $calls = $reports = [];
+        $callback = static function (RuntimeException|Exception $exception) use (&$calls): null {
+            $calls[] = $exception;
+
+            return null;
+        };
+        $this->handler->throttleUsing($callback)->renderable($callback);
+        $this->handler->renderable(static fn (Throwable $exception) => new SymfonyResponse);
+        $reporter = static function ((RuntimeException&RetryTerminalFailure)|InvalidArgumentException $exception) use (&$reports): void {
+            $reports[] = $exception;
+        };
+        $this->handler->reportable($reporter, skipDefaultLog: true)->reportable($reporter);
+        $exception = new RetryTerminalRuntimeException;
+
+        $this->handler->report($exception);
+        $this->handler->render($this->request, $exception);
+
+        $this->assertSame([$exception, $exception], $calls);
+        $this->assertSame([$exception, $exception], $reports);
+    }
+
+    public function testUntypedThrottleFailsAtRegistration(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->handler->throttleUsing(static fn () => Lottery::odds(0, 1));
+    }
+
     public function testHandlerInvokesThrowableTypedRetryCallbackForEveryException(): void
     {
         $this->handler->dontRetryWhen(static fn (Throwable $exception): bool => true);
@@ -590,7 +717,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $logger->expects('log')->never();
         $logger->expects('error')->never();
 
-        $this->handler->reportable(new CustomReporter($reporter))->withoutDefaultLogging();
+        $this->handler->reportable(new CustomReporter($reporter), skipDefaultLog: true);
 
         $this->handler->report(new CustomException('Exception message'));
     }
@@ -1251,18 +1378,26 @@ class FoundationExceptionsHandlerTest extends TestCase
         }
     }
 
-    public function testItReportsDuplicateExceptions(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testRejectedReportsAreNotSampledAgain(bool $mapped): void
     {
-        $reported = [];
-        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
-            $reported[] = $e;
-        })->withoutDefaultLogging();
+        if ($mapped) {
+            $this->handler->map(RuntimeException::class, static fn (RuntimeException $exception): Exception => new Exception('mapped', 0, $exception));
+        }
+        $evaluations = 0;
+        $this->handler->throttleUsing(static function (Throwable $exception) use (&$evaluations): Lottery {
+            return Lottery::odds(++$evaluations === 1 ? 0 : 1, 1);
+        });
+        $logger = $this->getRealLogger();
+        $exception = new RuntimeException;
 
-        $this->handler->report($one = new RuntimeException('foo'));
-        $this->handler->report($one);
-        $this->handler->report($two = new RuntimeException('foo'));
+        $this->handler->report($exception);
+        $this->handler->report($exception);
 
-        $this->assertSame($reported, [$one, $one, $two]);
+        $this->assertFalse($this->handler->shouldReport($exception));
+        $this->assertSame(1, $evaluations);
+        $this->assertSame([], $logger->logs);
     }
 
     #[TestWith([false])]
@@ -1276,9 +1411,8 @@ class FoundationExceptionsHandlerTest extends TestCase
 
         $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
-        $this->handler->dontReportDuplicates();
         $this->handler->report($one = new RuntimeException('foo'));
         $this->handler->report($one);
         $this->handler->report($two = new RuntimeException('foo'));
@@ -1295,8 +1429,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->handler->map(RuntimeException::class, static fn (RuntimeException $exception): Throwable => $exception->getPrevious());
         $this->handler->reportable(static function (Throwable $exception) use (&$reported): void {
             $reported[] = $exception;
-        })->withoutDefaultLogging();
-        $this->handler->dontReportDuplicates();
+        }, skipDefaultLog: true);
         $cause = new Exception('shared cause');
 
         $this->handler->report(new RuntimeException('first wrapper', 0, $cause));
@@ -1310,9 +1443,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
-
-        $this->handler->dontReportDuplicates();
+        }, skipDefaultLog: true);
 
         // Create two exceptions at the same file and line so they are loosely equal.
         $one = new RuntimeException('foo');
@@ -1331,9 +1462,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
-
-        $this->handler->dontReportDuplicates();
+        }, skipDefaultLog: true);
 
         $exception = new RuntimeException('foo');
         $this->handler->report($exception);
@@ -1353,8 +1482,7 @@ class FoundationExceptionsHandlerTest extends TestCase
     public function testDedupeMapDoesNotPreventGarbageCollection(): void
     {
         $this->handler->reportable(static function (Throwable $e): void {
-        })->withoutDefaultLogging();
-        $this->handler->dontReportDuplicates();
+        }, skipDefaultLog: true);
 
         $ref = null;
         (function () use (&$ref) {
@@ -1376,11 +1504,10 @@ class FoundationExceptionsHandlerTest extends TestCase
 
         $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
-        $this->handler->dontReportWhen(function (Throwable $e) {
-            return $e->getMessage() === 'foo';
-        });
+        $this->handler->dontReportWhen(static fn (LogicException $e): bool => true);
+        $this->handler->dontReportWhen(static fn (RuntimeException $e): bool => $e->getMessage() === 'foo');
 
         $this->handler->report($e1);
         $this->handler->report($e2);
@@ -1389,12 +1516,22 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->assertSame($reported, [$e2]);
     }
 
+    public function testFailedFilterLeavesLaterFiltersInControl(): void
+    {
+        $logger = $this->getRealLogger();
+        $this->handler->dontReportWhen(static fn (Throwable $e): never => throw new LogicException('Filter failed'));
+        $this->handler->dontReportWhen(static fn (RuntimeException $e): bool => true);
+
+        $this->assertStringContainsString('Filter failed', $this->reportAndReadErrorLog(new RuntimeException));
+        $this->assertSame([], $logger->logs);
+    }
+
     public function testItDoesNotThrottleExceptionsByDefault(): void
     {
         $reported = [];
         $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
         for ($i = 0; $i < 100; ++$i) {
             $this->handler->report(new RuntimeException("Exception {$i}"));
@@ -1414,7 +1551,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
         for ($i = 0; $i < 100; ++$i) {
             $handler->report(new RuntimeException("Exception {$i}"));
@@ -1434,7 +1571,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
         for ($i = 0; $i < 100; ++$i) {
             $handler->report(new RuntimeException("Exception {$i}"));
@@ -1461,7 +1598,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
         for ($i = 0; $i < 10; ++$i) {
             $handler->report(new Exception("Exception {$i}"));
@@ -1484,9 +1621,10 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
-        $handler->report(new Exception('Something in the app went wrong.'));
+        $log = $this->reportAndReadErrorLog(new Exception('Something in the app went wrong.'), $handler);
+        $this->assertStringContainsString('Something went wrong in the throttle method.', $log);
 
         $this->assertCount(1, $reported);
         $this->assertSame('Something in the app went wrong.', $reported[0]->getMessage());
@@ -1527,7 +1665,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
         $resolved = false;
         $this->container->bind(RateLimiter::class, function () use (&$resolved) {
             $resolved = true;
@@ -1535,7 +1673,8 @@ class FoundationExceptionsHandlerTest extends TestCase
             throw new Exception('Error resolving rate limiter.');
         });
 
-        $handler->report(new Exception('Something in the app went wrong.'));
+        $log = $this->reportAndReadErrorLog(new Exception('Something in the app went wrong.'), $handler);
+        $this->assertStringContainsString('Error resolving rate limiter.', $log);
 
         $this->assertTrue($resolved);
         $this->assertCount(1, $reported);
@@ -1553,7 +1692,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
         $this->container->instance(RateLimiter::class, $limiter = new class($this->container) extends RateLimiter {
             public bool $attempted = false;
 
@@ -1568,7 +1707,8 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         });
 
-        $handler->report(new Exception('Something in the app went wrong.'));
+        $log = $this->reportAndReadErrorLog(new Exception('Something in the app went wrong.'), $handler);
+        $this->assertStringContainsString('Unable to connect to Redis.', $log);
 
         $this->assertTrue($limiter->attempted);
         $this->assertCount(1, $reported);
@@ -1586,7 +1726,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
         $this->container->instance(RateLimiter::class, $limiter = new class($this->container) extends RateLimiter {
             public int $attempted = 0;
 
@@ -1632,7 +1772,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $reported = [];
         $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
         $this->container->instance(RateLimiter::class, $limiter = new class($this->container) extends RateLimiter {
             public int $attempted = 0;
 

@@ -8,6 +8,7 @@ use Closure;
 use Exception;
 use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\AuthenticationException;
+use Hypervel\Auth\AuthManager;
 use Hypervel\Console\View\Components\BulletList;
 use Hypervel\Console\View\Components\Error;
 use Hypervel\Context\CoroutineContext;
@@ -38,7 +39,7 @@ use Hypervel\Session\TokenMismatchException;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Auth;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Lottery;
 use Hypervel\Support\Reflector;
 use Hypervel\Support\Str;
@@ -50,7 +51,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use ReflectionFunction;
 use ReflectionIntersectionType;
-use ReflectionType;
+use ReflectionNamedType;
 use ReflectionUnionType;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Application as ConsoleApplication;
@@ -69,13 +70,12 @@ use Throwable;
 use WeakMap;
 
 use function array_all;
-use function array_any;
-use function array_filter;
 use function array_merge;
 use function array_replace;
 use function array_unique;
 use function array_values;
 use function call_user_func;
+use function in_array;
 use function is_a;
 use function is_array;
 use function is_callable;
@@ -85,6 +85,9 @@ use function method_exists;
 use function rtrim;
 use function substr;
 
+/**
+ * @phpstan-type ExceptionTypes list<string|list<string>>
+ */
 class Handler implements ExceptionHandlerContract
 {
     use ReflectsClosures;
@@ -114,7 +117,7 @@ class Handler implements ExceptionHandlerContract
     /**
      * The callbacks that should be used during reporting.
      *
-     * @var ReportableHandler[]
+     * @var list<array{Closure, ExceptionTypes, bool}>
      */
     protected array $reportCallbacks = [];
 
@@ -128,7 +131,7 @@ class Handler implements ExceptionHandlerContract
     /**
      * The callbacks that should be used to determine if an exception should not be reported.
      *
-     * @var Closure[]
+     * @var list<array{Closure, ExceptionTypes}>
      */
     protected array $dontReportCallbacks = [];
 
@@ -142,21 +145,21 @@ class Handler implements ExceptionHandlerContract
     /**
      * The callbacks that inspect exceptions to determine if they should stop job retries.
      *
-     * @var array<int, Closure>
+     * @var list<array{Closure, ExceptionTypes}>
      */
     protected array $dontRetryCallbacks = [];
 
     /**
      * The callbacks that should be used to throttle reportable exceptions.
      *
-     * @var Closure[]
+     * @var list<array{Closure, ExceptionTypes}>
      */
     protected array $throttleCallbacks = [];
 
     /**
      * The callbacks that should be used during rendering.
      *
-     * @var Closure[]
+     * @var list<array{Closure, ExceptionTypes}>
      */
     protected array $renderCallbacks = [];
 
@@ -216,11 +219,6 @@ class Handler implements ExceptionHandlerContract
     ];
 
     /**
-     * Indicate that an exception instance should only be reported once.
-     */
-    protected bool $withoutDuplicates = false;
-
-    /**
      * Create a new exception handler instance.
      */
     public function __construct(
@@ -244,11 +242,19 @@ class Handler implements ExceptionHandlerContract
      *
      * The callback persists on the shared handler and affects exception reporting
      * for every subsequent request and job in the worker.
+     *
+     * @template TException of Throwable
+     *
+     * @param callable(TException, array<array-key, mixed>): mixed $reportUsing
+     * @return $this
      */
     #[BootOnly(whenShared: true)]
-    public function reportable(callable $reportUsing): ReportableHandler
+    public function reportable(callable $reportUsing, bool $skipDefaultLog = false): static
     {
-        return $this->reportCallbacks[] = new ReportableHandler($reportUsing);
+        $callback = $reportUsing(...);
+        $this->reportCallbacks[] = [$callback, self::exceptionTypes($callback, 2), $skipDefaultLog];
+
+        return $this;
     }
 
     /**
@@ -257,16 +263,16 @@ class Handler implements ExceptionHandlerContract
      * The callback persists on the shared handler and affects exception rendering
      * for every subsequent request in the worker.
      *
+     * @template TException of Throwable
+     *
+     * @param callable(TException, Request): (null|SymfonyResponse|void) $renderUsing
      * @return $this
      */
     #[BootOnly(whenShared: true)]
     public function renderable(callable $renderUsing): static
     {
-        if (! $renderUsing instanceof Closure) {
-            $renderUsing = Closure::fromCallable($renderUsing);
-        }
-
-        $this->renderCallbacks[] = $renderUsing;
+        $callback = $renderUsing(...);
+        $this->renderCallbacks[] = [$callback, self::exceptionTypes($callback, 2)];
 
         return $this;
     }
@@ -324,17 +330,16 @@ class Handler implements ExceptionHandlerContract
      * The callback persists on the shared handler and affects exception reporting
      * for every subsequent request and job in the worker.
      *
-     * @param (callable(Throwable): bool) $dontReportWhen
+     * @template TException of Throwable
+     *
+     * @param callable(TException): bool $dontReportWhen
      * @return $this
      */
     #[BootOnly(whenShared: true)]
     public function dontReportWhen(callable $dontReportWhen): static
     {
-        if (! $dontReportWhen instanceof Closure) {
-            $dontReportWhen = Closure::fromCallable($dontReportWhen);
-        }
-
-        $this->dontReportCallbacks[] = $dontReportWhen;
+        $callback = $dontReportWhen(...);
+        $this->dontReportCallbacks[] = [$callback, self::exceptionTypes($callback, 1, allowUntyped: true)];
 
         return $this;
     }
@@ -391,11 +396,8 @@ class Handler implements ExceptionHandlerContract
     #[BootOnly(whenShared: true)]
     public function dontRetryWhen(callable $dontRetryWhen): static
     {
-        if (! $dontRetryWhen instanceof Closure) {
-            $dontRetryWhen = Closure::fromCallable($dontRetryWhen);
-        }
-
-        $this->dontRetryCallbacks[] = $dontRetryWhen;
+        $callback = $dontRetryWhen(...);
+        $this->dontRetryCallbacks[] = [$callback, self::exceptionTypes($callback, 1, allowUntyped: true)];
 
         return $this;
     }
@@ -412,44 +414,58 @@ class Handler implements ExceptionHandlerContract
             return true;
         }
 
-        foreach ($this->dontRetryCallbacks as $dontRetryCallback) {
-            $parameters = (new ReflectionFunction($dontRetryCallback))->getParameters();
-
-            if ($parameters !== []) {
-                $parameter = $parameters[0];
-                $reflectionType = $parameter->getType();
-                $classNames = Reflector::getParameterClassNames($parameter);
-
-                // Intersections retain AND semantics; flattening them would turn DNF types into ordinary unions.
-                $intersections = match (true) {
-                    $reflectionType instanceof ReflectionIntersectionType => [$reflectionType],
-                    $reflectionType instanceof ReflectionUnionType => array_values(array_filter(
-                        $reflectionType->getTypes(),
-                        static fn (ReflectionType $member): bool => $member instanceof ReflectionIntersectionType,
-                    )),
-                    default => [],
-                };
-
-                $matchesClass = array_any(
-                    $classNames,
-                    static fn (string $className): bool => is_a($e, $className),
-                );
-                $matchesIntersection = array_any(
-                    $intersections,
-                    static fn (ReflectionIntersectionType $intersection): bool => array_all(
-                        $intersection->getTypes(),
-                        static fn (ReflectionType $member): bool => is_a($e, (string) $member),
-                    ),
-                );
-
-                if (($classNames !== [] || $intersections !== [])
-                    && ! $matchesClass
-                    && ! $matchesIntersection) {
-                    continue;
-                }
+        foreach ($this->dontRetryCallbacks as [$callback, $types]) {
+            if (self::matchesException($e, $types) && $callback($e) === true) {
+                return true;
             }
+        }
 
-            if ($dontRetryCallback($e) === true) {
+        return false;
+    }
+
+    /**
+     * Each entry is an alternative. An intersection requires every type in that entry.
+     *
+     * @return ExceptionTypes
+     */
+    private static function exceptionTypes(Closure $callback, int $argumentCount, bool $allowUntyped = false): array
+    {
+        $reflection = new ReflectionFunction($callback);
+        if ($reflection->getNumberOfRequiredParameters() > $argumentCount) {
+            throw new InvalidArgumentException("Too many required parameters for the exception callback. The maximum is {$argumentCount}.");
+        }
+
+        $parameter = $reflection->getParameters()[0] ?? null;
+        $type = $parameter?->getType();
+        if ($allowUntyped && ($type === null || ($type instanceof ReflectionNamedType && in_array($type->getName(), ['mixed', 'object'], true)))) {
+            return [Throwable::class];
+        }
+
+        $types = $parameter === null ? [] : Reflector::getParameterClassNames($parameter);
+        foreach ($type instanceof ReflectionUnionType ? $type->getTypes() : [$type] as $member) {
+            if ($member instanceof ReflectionIntersectionType) {
+                $intersection = [];
+                foreach ($member->getTypes() as $part) {
+                    $intersection[] = $part->getName();
+                }
+                $types[] = $intersection;
+            }
+        }
+
+        if ($types === []) {
+            throw new InvalidArgumentException('Declare the exception type on the first parameter of the callback.');
+        }
+
+        return $types;
+    }
+
+    /**
+     * @param ExceptionTypes $types
+     */
+    private static function matchesException(Throwable $exception, array $types): bool
+    {
+        foreach ($types as $type) {
+            if (is_string($type) ? $exception instanceof $type : array_all($type, static fn (string $part): bool => $exception instanceof $part)) {
                 return true;
             }
         }
@@ -488,32 +504,23 @@ class Handler implements ExceptionHandlerContract
             return;
         }
 
-        // Cancellation unwinds through multiple reporting boundaries. Suppress duplicates
-        // using the original exception because mappers may create new wrappers each time.
+        $decisions = $this->reportedExceptionMap();
+        if (isset($decisions[$e])) {
+            return;
+        }
+
         $original = $e;
-        $canceled = Coroutine::causedByCancellation($e);
-
-        if (($this->withoutDuplicates || $canceled) && $this->reportedExceptionMap()->offsetExists($original)) {
-            return;
-        }
-
         $e = $this->mapException($e);
-
-        if ($this->shouldntReport($e)) {
-            // Rejected cleanup failures must not redraw sampling or consume limits at each boundary.
-            if ($canceled) {
-                $this->reportedExceptionMap()[$original] = false;
-            }
+        if ($e !== $original && isset($decisions[$e])) {
+            $decisions[$original] = $decisions[$e];
 
             return;
         }
 
-        // reportThrowable() records the mapped exception; retain a distinct original for later boundaries.
-        if ($e !== $original) {
-            $this->reportedException($original);
+        $decisions[$original] = $decisions[$e] = ! $this->shouldntReport($e);
+        if ($decisions[$e]) {
+            $this->reportThrowable($e, $context, $level);
         }
-
-        $this->reportThrowable($e, $context, $level);
     }
 
     /**
@@ -526,10 +533,12 @@ class Handler implements ExceptionHandlerContract
      */
     protected function reportThrowable(Throwable $e, array $context = [], ?string $level = null): void
     {
-        $this->reportedException($e);
-
         if (is_callable($reportCallable = [$e, 'report'])) {
-            $this->container->call($reportCallable);
+            try {
+                $this->container->call($reportCallable);
+            } catch (Throwable $failure) {
+                self::logReportingFailure($failure);
+            }
         }
 
         $context = $this->whileReporting($e, fn (): array => $this->buildExceptionContext($e, $context));
@@ -537,10 +546,16 @@ class Handler implements ExceptionHandlerContract
         // Reportable callbacks run outside the reporting marker, so exceptions they log themselves
         // still receive JsonFormatter enrichment and are not suppressed by OpenTelemetry's handler.
         $skipDefaultLog = false;
-        foreach ($this->reportCallbacks as $reportCallback) {
-            if ($reportCallback->handles($e)) {
-                $reportCallback($e, $context);
-                $skipDefaultLog = $skipDefaultLog || $reportCallback->skipDefaultLog;
+        foreach ($this->reportCallbacks as [$callback, $types, $skipLog]) {
+            if (! self::matchesException($e, $types)) {
+                continue;
+            }
+
+            try {
+                $callback($e, $context);
+                $skipDefaultLog = $skipDefaultLog || $skipLog;
+            } catch (Throwable $failure) {
+                self::logReportingFailure($failure);
             }
         }
 
@@ -606,27 +621,16 @@ class Handler implements ExceptionHandlerContract
             && ($reporting['exception'] ?? null) === $e;
     }
 
-    /**
-     * Mark the given exception as reported.
-     */
-    protected function reportedException(Throwable $e): void
+    private static function logReportingFailure(Throwable $failure): void
     {
-        $this->reportedExceptionMap()[$e] = true;
+        if (Coroutine::causedByCancellation($failure)) {
+            throw $failure;
+        }
+
+        FailureReporter::log($failure);
     }
 
     /**
-     * Determine if the given exception has already been reported.
-     */
-    protected function hasReportedException(Throwable $e): bool
-    {
-        return ($this->reportedExceptionMap()[$e] ?? false) === true;
-    }
-
-    /**
-     * Get the reporting decisions for the current request.
-     *
-     * True records an accepted exception; false records a rejected cancellation chain.
-     *
      * @return WeakMap<Throwable, bool>
      */
     protected function reportedExceptionMap(): WeakMap
@@ -660,10 +664,6 @@ class Handler implements ExceptionHandlerContract
             return true;
         }
 
-        if ($this->withoutDuplicates && $this->hasReportedException($e)) {
-            return true;
-        }
-
         if ($e instanceof ShouldntReport) {
             return true;
         }
@@ -674,13 +674,18 @@ class Handler implements ExceptionHandlerContract
             return true;
         }
 
-        foreach ($this->dontReportCallbacks as $dontReportCallback) {
-            if ($dontReportCallback($e) === true) {
-                return true;
+        foreach ($this->dontReportCallbacks as [$callback, $types]) {
+            try {
+                if (self::matchesException($e, $types) && $callback($e) === true) {
+                    return true;
+                }
+            } catch (Throwable $failure) {
+                self::logReportingFailure($failure);
             }
         }
 
-        return rescue(fn () => with($this->throttle($e), function ($throttle) use ($e) {
+        try {
+            $throttle = $this->throttle($e);
             if ($throttle instanceof Unlimited || $throttle === null) {
                 return false;
             }
@@ -695,7 +700,11 @@ class Handler implements ExceptionHandlerContract
                 $throttle->by($key),
                 fn (): bool => true,
             );
-        }), rescue: false, report: false);
+        } catch (Throwable $failure) {
+            self::logReportingFailure($failure);
+
+            return false;
+        }
     }
 
     /**
@@ -703,15 +712,9 @@ class Handler implements ExceptionHandlerContract
      */
     protected function throttle(Throwable $e): Lottery|AdmissionPolicy|null
     {
-        foreach ($this->throttleCallbacks as $throttleCallback) {
-            foreach ($this->firstClosureParameterTypes($throttleCallback) as $type) {
-                if (is_a($e, $type)) {
-                    $response = $throttleCallback($e);
-
-                    if (! is_null($response)) {
-                        return $response;
-                    }
-                }
+        foreach ($this->throttleCallbacks as [$callback, $types]) {
+            if (self::matchesException($e, $types) && ($response = $callback($e)) !== null) {
+                return $response;
             }
         }
 
@@ -724,16 +727,16 @@ class Handler implements ExceptionHandlerContract
      * The callback persists on the shared handler and affects exception reporting
      * for every subsequent request and job in the worker.
      *
+     * @template TException of Throwable
+     *
+     * @param callable(TException): (null|AdmissionPolicy|Lottery|void) $throttleUsing
      * @return $this
      */
     #[BootOnly(whenShared: true)]
     public function throttleUsing(callable $throttleUsing): static
     {
-        if (! $throttleUsing instanceof Closure) {
-            $throttleUsing = Closure::fromCallable($throttleUsing);
-        }
-
-        $this->throttleCallbacks[] = $throttleUsing;
+        $callback = $throttleUsing(...);
+        $this->throttleCallbacks[] = [$callback, self::exceptionTypes($callback, 1)];
 
         return $this;
     }
@@ -807,11 +810,19 @@ class Handler implements ExceptionHandlerContract
         $context = [];
 
         if (method_exists($e, 'context')) {
-            $context = $e->context();
+            try {
+                $context = array_replace($context, $e->context());
+            } catch (Throwable $failure) {
+                self::logReportingFailure($failure);
+            }
         }
 
         foreach ($this->contextCallbacks as $callback) {
-            $context = array_replace($context, $callback($e, $context));
+            try {
+                $context = array_replace($context, $callback($e, $context));
+            } catch (Throwable $failure) {
+                self::logReportingFailure($failure);
+            }
         }
 
         return $context;
@@ -825,13 +836,26 @@ class Handler implements ExceptionHandlerContract
     protected function context(): array
     {
         try {
-            return array_filter([
-                'userId' => Auth::id(),
-            ]);
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
+            if (! $this->container->resolved('auth')) {
+                return [];
             }
+
+            $auth = $this->container->make('auth');
+            if (! $auth instanceof AuthManager) {
+                return [];
+            }
+
+            $guards = $auth->getGuards();
+            if ($guards === []) {
+                return [];
+            }
+
+            $guard = $guards[$auth->getDefaultDriver()] ?? null;
+            $userId = $guard?->hasUser() ? $guard->id() : null;
+
+            return $userId === null ? [] : ['userId' => $userId];
+        } catch (Throwable $failure) {
+            self::logReportingFailure($failure);
 
             return [];
         }
@@ -1019,13 +1043,9 @@ class Handler implements ExceptionHandlerContract
      */
     protected function renderViaCallbacks(Request $request, Throwable $e): ?SymfonyResponse
     {
-        foreach ($this->renderCallbacks as $renderCallback) {
-            foreach ($this->firstClosureParameterTypes($renderCallback) as $type) {
-                if (is_a($e, $type)) {
-                    if ($response = $renderCallback($e, $request)) {
-                        return $response;
-                    }
-                }
+        foreach ($this->renderCallbacks as [$callback, $types]) {
+            if (self::matchesException($e, $types) && ($response = $callback($e, $request))) {
+                return $response;
             }
         }
 
@@ -1346,22 +1366,6 @@ class Handler implements ExceptionHandlerContract
         }
 
         (new ConsoleApplication)->renderThrowable($e, $output);
-    }
-
-    /**
-     * Do not report duplicate exceptions.
-     *
-     * The setting persists on the shared handler and applies to every subsequent
-     * request and job in the worker.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function dontReportDuplicates(): static
-    {
-        $this->withoutDuplicates = true;
-
-        return $this;
     }
 
     /**

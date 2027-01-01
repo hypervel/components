@@ -383,7 +383,7 @@ class ExceptionsFacadeTest extends TestCase
     public function testThrowOnReportEvenWhenAppReportersSkipDefaultLogging(): void
     {
         app(ExceptionHandler::class)->reportable(static function (Throwable $e): void {
-        })->withoutDefaultLogging();
+        }, skipDefaultLog: true);
 
         Exceptions::fake()->throwOnReport();
 
@@ -392,30 +392,33 @@ class ExceptionsFacadeTest extends TestCase
         report(new Exception('Test exception'));
     }
 
-    public function testAppReportablesAreNotCalledIfExceptionIsNotFaked(): void
+    public function testAppReportersAreSkippedForFakedExceptions(): void
     {
-        app(ExceptionHandler::class)->reportable(function (Throwable $e): never {
-            throw new InvalidArgumentException($e->getMessage());
-        });
+        $reported = [];
+        app(ExceptionHandler::class)->reportable(static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        }, skipDefaultLog: true);
 
         Exceptions::fake([RuntimeException::class, Exception::class]);
 
         report(new Exception('My exception message'));
 
         Exceptions::assertReported(Exception::class);
+        $this->assertSame([], $reported);
     }
 
-    public function testThrowOnReportLeaveAppReportablesUntouched(): void
+    public function testThrowOnReportLeavesUnfakedExceptionsToAppReporters(): void
     {
-        app(ExceptionHandler::class)->reportable(function (Throwable $e): never {
-            throw new InvalidArgumentException($e->getMessage());
-        });
+        $reported = [];
+        app(ExceptionHandler::class)->reportable(static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        }, skipDefaultLog: true);
 
         Exceptions::fake([RuntimeException::class])->throwOnReport();
 
-        $this->expectExceptionObject(new InvalidArgumentException('My exception message'));
+        report($exception = new Exception('My exception message'));
 
-        report(new Exception('My exception message'));
+        $this->assertSame([$exception], $reported);
     }
 
     public function testThrowReportedExceptions(): void

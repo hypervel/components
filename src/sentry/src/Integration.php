@@ -74,7 +74,7 @@ class Integration implements IntegrationInterface
      */
     public static function handles(Exceptions $exceptions): void
     {
-        $exceptions->reportable(static function (Throwable $exception): void {
+        $exceptions->report(static function (Throwable $exception): void {
             self::captureUnhandledException($exception);
         });
     }
