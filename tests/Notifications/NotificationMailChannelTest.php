@@ -37,16 +37,21 @@ class NotificationMailChannelTest extends TestCase
         };
         $notification = new Notification;
         $mailMessage = (new MailMessage)
+            ->view('0')
+            ->subject('0')
             ->tag('release')
             ->metadata('attempts', 2);
 
-        (new ClassInvoker($channel))->buildMessage(
+        $invoker = new ClassInvoker($channel);
+        $this->assertSame('0', $invoker->buildView($mailMessage));
+        $invoker->buildMessage(
             new Message($message),
             $notifiable,
             $notification,
             $mailMessage,
         );
 
+        $this->assertSame('0', $message->getSubject());
         $tagHeader = $message->getHeaders()->get('X-Tag');
         $this->assertInstanceOf(TagHeader::class, $tagHeader);
         $this->assertSame('release', $tagHeader->getBody());

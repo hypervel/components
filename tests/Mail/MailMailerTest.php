@@ -13,6 +13,8 @@ use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Mail\Events\MessageSending;
 use Hypervel\Mail\Events\MessageSent;
 use Hypervel\Mail\Mailable;
+use Hypervel\Mail\Mailables\Content;
+use Hypervel\Mail\Mailables\Envelope;
 use Hypervel\Mail\Mailer;
 use Hypervel\Mail\Message;
 use Hypervel\Mail\SendQueuedMailable;
@@ -44,6 +46,32 @@ class MailMailerTest extends TestCase
         });
 
         $this->assertStringContainsString('rendered.view', $sentMessage->toString());
+    }
+
+    public function testZeroSurvivesMailRenderingAndDelivery(): void
+    {
+        $mailer = new Mailer('array', $this->viewFactory('preview', '0', 'text from view'), new ArrayTransport);
+        $this->app->instance('mailer', $mailer);
+        $this->assertSame('preview', $mailer->render('0'));
+
+        $mailable = new class extends Mailable {
+            public function envelope(): Envelope
+            {
+                return new Envelope(subject: '0');
+            }
+
+            public function content(): Content
+            {
+                return new Content(text: '0', htmlString: '0');
+            }
+        };
+        $mailable->from('sender@example.com')->to('recipient@example.com');
+        $message = $mailer->send($mailable)->getOriginalMessage();
+
+        $this->assertSame('0', $message->getSubject());
+        $this->assertSame('0', $message->getHtmlBody());
+        $this->assertSame('0', $message->getTextBody());
+        $mailable->assertSeeInText('text from view');
     }
 
     public function testMailerCallbackCanInspectAndReplaceRenderedContent(): void

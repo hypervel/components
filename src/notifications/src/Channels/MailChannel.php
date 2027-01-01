@@ -82,7 +82,7 @@ class MailChannel
      */
     protected function buildView(MailMessage $message): array|string
     {
-        if ($message->view) {
+        if ($message->view !== null && $message->view !== '' && $message->view !== []) {
             return $message->view;
         }
 
@@ -161,9 +161,9 @@ class MailChannel
     {
         $this->addressMessage($mailMessage, $notifiable, $notification, $message);
 
-        $mailMessage->subject($message->subject ?: Str::title(
-            Str::snake(class_basename($notification), ' ')
-        ));
+        $mailMessage->subject($message->subject !== null && $message->subject !== ''
+            ? $message->subject
+            : Str::title(Str::snake(class_basename($notification), ' ')));
 
         $this->addAttachments($mailMessage, $message);
 
