@@ -66,7 +66,7 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('totalProcessCount()', $errors[10]->getMessage());
         $this->assertStringContainsString('RedisRequirements::clientError', $errors[11]->getMessage());
         $this->assertStringContainsString('hashFieldExpiration: true', $errors[12]->getMessage());
-        $this->assertStringContainsString('RedisConnections::resolve()', $errors[13]->getMessage());
+        $this->assertStringContainsString('RedisConnections and call resolve()', $errors[13]->getMessage());
         $this->assertStringContainsString('Pass lockSeconds', $errors[14]->getMessage());
         $this->assertStringContainsString('supportsFlushingLocks()', $errors[16]->getMessage());
 

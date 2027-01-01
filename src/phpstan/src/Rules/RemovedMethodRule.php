@@ -16,6 +16,8 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Doctor\EnvironmentMode;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -57,6 +59,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_any;
+use function strtolower;
 
 /** @implements Rule<CallLike> */
 #[RegisteredRule(level: 0)]
@@ -89,6 +92,14 @@ class RemovedMethodRule implements Rule
         'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
         'throw_if' => 'Use an if statement and throw the exception directly.',
         'throw_unless' => 'Negate the condition in an if statement and throw the exception directly.',
+    ];
+
+    /** @var array<string, string> */
+    private const array REMOVED_CLASSES = [
+        'hypervel\doctor\facades\doctor' => 'Inject Hypervel\Doctor\Doctor.',
+        'hypervel\domainparser\facades\domainparser' => 'Inject Hypervel\DomainParser\DomainParser.',
+        'hypervel\jmespath\facades\jmespath' => 'Inject Hypervel\JmesPath\JmesPath.',
+        'hypervel\doctor\support\composer' => 'Inject Hypervel\Support\Composer and call findComposer().',
     ];
 
     /** @var array<string, array{list<class-string>, string}> */
@@ -139,7 +150,10 @@ class RemovedMethodRule implements Rule
         'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
-        'selectors' => [[RedisConnections::class], 'Use RedisConnections::resolve() for active Redis connections and configuration errors.'],
+        'selectors' => [[RedisConnections::class], 'Inject Hypervel\Doctor\Support\RedisConnections and call resolve() for active Redis connections and configuration errors.'],
+        'redisconnections' => [[ActiveDrivers::class], 'Inject Hypervel\Doctor\Support\RedisConnections and call names().'],
+        'current' => [[EnvironmentMode::class], 'Inject Hypervel\Doctor\EnvironmentMode.'],
+        'fromhypervelenvironment' => [[EnvironmentMode::class], 'Use EnvironmentMode::forEnvironment() with the doctor.environments settings.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
@@ -212,6 +226,17 @@ class RemovedMethodRule implements Rule
 
             return [RuleErrorBuilder::message("{$name}() was removed. {$replacement}")
                 ->identifier('hypervel.removedMethod')->build()];
+        }
+
+        // A removed class cannot be reflected, so its name is matched first.
+        if ($node instanceof StaticCall && $node->class instanceof Name) {
+            $class = $scope->resolveName($node->class);
+            $replacement = self::REMOVED_CLASSES[strtolower($class)] ?? null;
+
+            if ($replacement !== null) {
+                return [RuleErrorBuilder::message("{$class} was removed. {$replacement}")
+                    ->identifier('hypervel.removedMethod')->build()];
+            }
         }
 
         if (! ($node instanceof MethodCall || $node instanceof StaticCall) || ! $node->name instanceof Identifier) {

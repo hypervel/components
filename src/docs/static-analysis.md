@@ -1358,7 +1358,7 @@ If a restriction depends on an argument, choose either `whenNotDefault` or `when
 <a name="removed-apis"></a>
 ### Removed APIs
 
-Application and test analysis report removed helpers and methods with `hypervel.removedMethod`. Use the replacement named in the message.
+Application and test analysis report removed helpers, methods and static service classes with `hypervel.removedMethod`. Use the replacement named in the message. For a removed static class, [inject the service](/docs/{{version}}/services) it names.
 
 `hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. It skips named and unpacked arguments. When PHPStan’s native argument count check is off, it also checks fixed PHP signatures. If multiple receiver classes declare or inherit the method, use general analysis at level 1 or higher.
 

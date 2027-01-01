@@ -8,6 +8,7 @@
     - [Deployment](/docs/{{version}}/deployment)
 - ## Architecture
     - [Request Lifecycle](/docs/{{version}}/lifecycle)
+    - [Services](/docs/{{version}}/services)
     - [Service Container](/docs/{{version}}/container)
     - [Service Providers](/docs/{{version}}/providers)
     - [Facades](/docs/{{version}}/facades)
@@ -122,6 +123,7 @@
     - [Telescope](/docs/{{version}}/telescope)
     - [Activity Log](/docs/{{version}}/activity-log)
     - [Doctor](/docs/{{version}}/doctor)
+    - [Doctor Diagnostics](/docs/{{version}}/doctor-diagnostics)
 - ## Testing & Quality
     - [Getting Started](/docs/{{version}}/testing)
     - [HTTP Tests](/docs/{{version}}/http-tests)
