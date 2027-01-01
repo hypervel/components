@@ -6,6 +6,7 @@ namespace Hypervel\Tests\DomainParser;
 
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\DomainParser\Console\UpdateCommand;
@@ -37,6 +38,14 @@ class DomainParserServiceProviderTest extends TestCase
         return [
             DomainParserServiceProvider::class,
         ];
+    }
+
+    public function testANullableParameterReceivesTheParserOnlyWhenTheProviderIsRegistered(): void
+    {
+        $optional = static fn (?DomainParser $parser = null): ?DomainParser => $parser;
+
+        $this->assertSame($this->app->make(DomainParser::class), $this->app->call($optional));
+        $this->assertNull((new Container)->call($optional));
     }
 
     #[TestWith(['icannDomain', 'getICANNDomain', 'www.example.com.', 'com'])]

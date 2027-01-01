@@ -55,6 +55,9 @@ class DomainParserServiceProvider extends ServiceProvider
             TopLevelDomainList::class,
             CurrentTopLevelDomainList::class,
         );
+
+        // Registered so a nullable DomainParser parameter receives the service when this package is installed.
+        $this->app->singleton(DomainParser::class);
     }
 
     /**
