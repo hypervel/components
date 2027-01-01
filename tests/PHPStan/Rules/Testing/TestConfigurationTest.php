@@ -9,7 +9,9 @@ use PHPStan\Analyser\Error;
 use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\Testing\PHPStanTestCase;
 
+use function array_filter;
 use function array_map;
+use function array_values;
 use function dirname;
 
 class TestConfigurationTest extends PHPStanTestCase
@@ -50,6 +52,17 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('assertNotFound()', $errors[2]->getMessage());
         $this->assertSame('arguments.count', $errors[3]->getIdentifier());
         $this->assertSame('argument.missing', $errors[4]->getIdentifier());
+    }
+
+    public function testReportsARemovedClassOnceAtItsImportOrItsQualifiedUse(): void
+    {
+        $errors = $this->analyseFixture('removed-static-access.php', withExtension: true);
+        $removedClasses = array_filter($errors, static fn (Error $error): bool => $error->getIdentifier() === 'hypervel.removedClass');
+
+        $this->assertSame(
+            [9, 11, 12, 13, 34, 35, 36],
+            array_values(array_map(static fn (Error $error) => $error->getLine(), $removedClasses)),
+        );
     }
 
     public function testTestAnalysisReportsRemovedCallsAndFiltersUnrelatedSourceRules(): void

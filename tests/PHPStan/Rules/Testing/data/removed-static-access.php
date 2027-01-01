@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace StaticAccessConsumer;
 
 use Hypervel\Doctor\EnvironmentMode;
+use Hypervel\Doctor\Facades;
 use Hypervel\Doctor\Facades\Doctor;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Composer;
@@ -29,3 +30,7 @@ function search(JmesPathService $jmespath): mixed
 {
     return $jmespath->search('a', ['a' => 1]);
 }
+
+\Hypervel\Doctor\Facades\Doctor::run();
+new \Hypervel\JmesPath\Factory;
+Facades\Doctor::run();

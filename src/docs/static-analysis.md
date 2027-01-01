@@ -864,7 +864,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Sleeping](#sleeping) | `hypervel.rawSleep` |
 | [Worker State](#worker-state) | `hypervel.workerSharedState`, `hypervel.staticStateMutation`, `hypervel.unboundedWorkerCache` |
 | [Restricted Methods](#restricted-methods) | `hypervel.restrictedCall`, `hypervel.restrictedAttribute` |
-| [Removed APIs](#removed-apis) | `hypervel.removedMethod`, `hypervel.extraArguments` |
+| [Removed APIs](#removed-apis) | `hypervel.removedMethod`, `hypervel.removedClass`, `hypervel.extraArguments` |
 | [Unsupported Methods](#unsupported-methods) | `hypervel.unsupportedCall` |
 | [Runtime Configuration](#runtime-configuration) | `hypervel.runtimeConfigMutation` |
 | [Socialite Providers](#socialite-providers) | `hypervel.socialiteProperty` |
@@ -1358,7 +1358,7 @@ If a restriction depends on an argument, choose either `whenNotDefault` or `when
 <a name="removed-apis"></a>
 ### Removed APIs
 
-Application and test analysis report removed helpers, methods and static service classes with `hypervel.removedMethod`. Use the replacement named in the message. For a removed static class, [inject the service](/docs/{{version}}/services) it names.
+Application and test analysis report removed helpers and methods with `hypervel.removedMethod` and removed or renamed classes with `hypervel.removedClass`. Use the replacement named in the message. A removed class is reported once on the `use` line that imports it by name, or where a call or `new` writes a qualified name. Group imports are not checked. For a removed static class, [inject the service](/docs/{{version}}/services) it names.
 
 `hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. It skips named and unpacked arguments. When PHPStan’s native argument count check is off, it also checks fixed PHP signatures. If multiple receiver classes declare or inherit the method, use general analysis at level 1 or higher.
 
