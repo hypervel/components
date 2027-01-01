@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Console\Scheduling;
 
 use Closure;
+use Cron\CronExpression;
 use DateTimeZone;
 use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
@@ -25,9 +26,14 @@ trait ManagesFrequencies
      * The Cron expression representing the event's frequency.
      *
      * @return $this
+     *
+     * @throws InvalidArgumentException
      */
     public function cron(string $expression): static
     {
+        // Parsing here reports a bad expression when it is registered, not when the scheduler next runs.
+        new CronExpression($expression);
+
         $this->expression = $expression;
 
         return $this;

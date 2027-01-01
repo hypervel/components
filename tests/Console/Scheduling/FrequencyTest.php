@@ -126,6 +126,20 @@ class FrequencyTest extends TestCase
         $this->assertSame('0 0 L * *', $this->event->lastDayOfMonth()->getExpression());
     }
 
+    public function testAnInvalidExpressionIsRejectedWhenItIsSet(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->event->cron('every five minutes');
+    }
+
+    public function testAnOutOfRangeFieldIsRejectedWhenItIsSet(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->event->hourlyAt(70);
+    }
+
     public function testRepeatEveryRejectsZero(): void
     {
         $this->expectException(InvalidArgumentException::class);

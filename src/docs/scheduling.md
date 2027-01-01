@@ -202,6 +202,8 @@ We've already seen a few examples of how you may configure a task to run at spec
 
 </div>
 
+An invalid cron expression or an out-of-range value, such as `->hourlyAt(70)`, throws `InvalidArgumentException` when the task is registered.
+
 These methods may be combined with additional constraints to create even more finely tuned schedules that only run on certain days of the week. For example, you may schedule a command to run weekly on Monday:
 
 ```php
