@@ -121,8 +121,7 @@ class CacheManager implements FactoryContract
 
     private function resolveCoordinationStore(): CacheRepository
     {
-        $configured = $this->app->make('config')->nullableString('cache.coordination_store', null);
-        $name = $configured ?? $this->defaultStoreName();
+        $name = $this->app->make('config')->string('cache.coordination_store');
         $driver = $name === '' ? null : ($this->getStoreConfig($name)['driver'] ?? null);
 
         // Reject these before resolving a session, checking a server table or building stack members.
@@ -130,7 +129,7 @@ class CacheManager implements FactoryContract
             $repository = $this->store($name);
             $store = $repository->getStore();
 
-            if (($store instanceof CoordinationStore || ($configured !== null && $store instanceof WorkerArrayStore))
+            if (($store instanceof CoordinationStore || $store instanceof WorkerArrayStore)
                 && ! $repository instanceof TaggedCache && $repository->supportsLocks()) {
                 return $repository;
             }
@@ -194,6 +193,17 @@ class CacheManager implements FactoryContract
 
         if (is_null($config)) {
             throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
+        }
+
+        // Cleanup can open the coordination store by name inside DB::usingConnection().
+        if (($config['driver'] ?? null) === 'database'
+            && ($config['connection'] ?? '') === ''
+            && ! $this->hasCustomCreator('database')
+            && $name === ($this->app->make('config')->array('cache')['coordination_store'] ?? null)) {
+            $config['connection'] = $this->app->make('config')->string('database.default');
+            if ($config['connection'] === '') {
+                throw new InvalidArgumentException('Set database.default or specify a database connection for the coordination store.');
+            }
         }
 
         $config['store'] ??= $name;
@@ -300,7 +310,8 @@ class CacheManager implements FactoryContract
             serializableClassPolicy: $this->serializableClassPolicy,
         );
 
-        if ($lockConnection = $config['lock_connection'] ?? null) {
+        $lockConnection = $config['lock_connection'] ?? null;
+        if ($lockConnection !== null && $lockConnection !== '') {
             $store->setLockConnection($lockConnection);
         }
 

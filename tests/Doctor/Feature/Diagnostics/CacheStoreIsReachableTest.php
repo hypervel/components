@@ -96,7 +96,7 @@ class CacheStoreIsReachableTest extends TestCase
 
     public function testDisabledDataCacheDoesNotHideInvalidCoordination(): void
     {
-        config(['cache.default' => 'null', 'cache.coordination_store' => null]);
+        config(['cache.default' => 'null', 'cache.coordination_store' => 'null']);
 
         $result = $this->app->make(CacheStoreIsReachable::class)->check();
 

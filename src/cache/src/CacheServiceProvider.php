@@ -62,7 +62,18 @@ class CacheServiceProvider extends ServiceProvider
                 $stores = $config->nullableArray("{$key}.stores");
                 if ($stores === null) {
                     $cache = $this->app->make('cache');
-                    $stores = $cache->hasCustomCreator($driver) ? [] : $cache->getStoreNamesForDriver($driver);
+                    if ($cache->hasCustomCreator($driver)) {
+                        continue;
+                    }
+
+                    $stores = $cache->getStoreNamesForDriver($driver);
+
+                    if ($driver === 'database') {
+                        $coordination = $config->string('cache.coordination_store');
+                        if ($coordination !== '' && ($cache->getStoreConfig($coordination)['driver'] ?? null) === 'database') {
+                            $stores[] = $coordination;
+                        }
+                    }
                 }
 
                 if ($stores !== []) {

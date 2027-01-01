@@ -11,6 +11,7 @@ use Hypervel\Cache\Repository;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
@@ -19,6 +20,53 @@ use Hypervel\Testbench\TestCase;
 class RepositoryTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function testClearingApplicationDataPreservesCoordinationOnTheSameDatabase(): void
+    {
+        config(['cache.default' => 'database', 'cache.coordination_store' => 'database-coordination']);
+        $manager = $this->app->make('cache');
+        $manager->store()->put('paused', false, ttl: null);
+        $manager->coordinationStore()->put('paused', true, ttl: null);
+
+        $this->artisan('cache:clear')->assertSuccessful();
+
+        $this->assertNull($manager->store()->get('paused'));
+        $this->assertTrue($manager->coordinationStore()->get('paused'));
+    }
+
+    public function testDatabaseCoordinationIgnoresScopedConnectionsEvenWhenOpenedByNameFirst(): void
+    {
+        config([
+            'cache.coordination_store' => 'database-coordination',
+            'database.connections.other' => ['driver' => 'sqlite', 'database' => ':memory:'],
+        ]);
+
+        $manager = $this->app->make('cache');
+        DB::usingConnection('other', function () use ($manager): void {
+            $store = $manager->store('database-coordination');
+            $store->put('paused', true, 60);
+            $this->assertTrue($store->lock('job', 60)->get());
+        });
+
+        $this->assertTrue($manager->coordinationStore()->get('paused'));
+        $this->assertFalse($manager->coordinationStore()->lock('job', 60)->get());
+    }
+
+    public function testDatabaseCoordinationHonorsExplicitDataAndLockConnections(): void
+    {
+        config([
+            'cache.coordination_store' => 'database-coordination',
+            'cache.stores.database-coordination.connection' => 'signals',
+            'cache.stores.database-coordination.lock_connection' => '0',
+            'database.connections.signals' => ['driver' => 'sqlite', 'database' => ':memory:'],
+            'database.connections.0' => ['driver' => 'sqlite', 'database' => ':memory:'],
+        ]);
+
+        $store = $this->app->make('cache')->coordinationStore()->getStore();
+
+        $this->assertSame('signals', $store->getConnection()->getName());
+        $this->assertSame('0', $store->getLockConnection()->getName());
+    }
 
     public function testStaleWhileRevalidate(): void
     {

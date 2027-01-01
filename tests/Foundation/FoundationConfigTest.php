@@ -97,13 +97,18 @@ class FoundationConfigTest extends TestCase
         $this->assertSame('signals', $config['coordination_store']);
     }
 
-    public function testCacheConfigDefaultsToTheApplicationStoreForCoordination(): void
+    public function testCoordinationUsesADistinctPrefixAndDefaultsToDatabaseIndependently(): void
     {
         $config = $this->withEnvironmentValues([
             'CACHE_COORDINATION_STORE' => null,
+            'CACHE_STORE' => 'redis',
+            'CACHE_PREFIX' => 'shop_',
         ], fn (): array => $this->cacheConfig());
 
-        $this->assertNull($config['coordination_store']);
+        $this->assertSame('database-coordination', $config['coordination_store']);
+        foreach (['redis-coordination', 'database-coordination'] as $name) {
+            $this->assertSame('coordination:shop_', $config['stores'][$name]['prefix']);
+        }
     }
 
     public function testDatabaseCacheDefaultsMatchTheGeneratedTablesAndLockSettings(): void

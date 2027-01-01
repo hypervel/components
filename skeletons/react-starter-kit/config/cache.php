@@ -4,6 +4,25 @@ declare(strict_types=1);
 
 use Hypervel\Cache\SwooleStore;
 
+$prefix = env('CACHE_PREFIX', app_id() . '_cache:');
+
+$databaseStore = [
+    'driver' => 'database',
+    'connection' => env('DB_CACHE_CONNECTION'),
+    'table' => env('DB_CACHE_TABLE', 'cache'),
+    'lock_connection' => env('DB_CACHE_LOCK_CONNECTION'),
+    'lock_table' => env('DB_CACHE_LOCK_TABLE', 'cache_locks'),
+    'lock_lottery' => [2, 100],
+    'lock_timeout' => 86400,
+];
+
+$redisStore = [
+    'driver' => 'redis',
+    'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
+    'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'), // 'any' requires Redis 8.0+ or Valkey 9.0+.
+    'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
+];
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -24,12 +43,12 @@ return [
     |--------------------------------------------------------------------------
     |
     | All processes must share one store for locks and worker signals.
-    | Leave this unset to use the default store, or select a shared
-    | store explicitly when the default is local or layered.
+    | Select redis-coordination to use Redis instead of the database.
+    | Keep its prefix separate so clearing application data spares signals.
     |
     */
 
-    'coordination_store' => env('CACHE_COORDINATION_STORE'),
+    'coordination_store' => env('CACHE_COORDINATION_STORE', 'database-coordination'),
 
     /*
     |--------------------------------------------------------------------------
@@ -37,8 +56,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | Expired database entries and stale Redis tag references are pruned from
-    | the default store, including its stack layers. Set stores
-    | to a list of names to select the stores for either task explicitly.
+    | the default store and its stack layers. Database pruning includes
+    | the coordination store. Set stores to select explicit targets instead.
     | Keep the scheduler running so expired rows and tag indexes don't build up.
     |
     */
@@ -100,15 +119,8 @@ return [
             'key' => env('SESSION_CACHE_KEY', '_cache'),
         ],
 
-        'database' => [
-            'driver' => 'database',
-            'connection' => env('DB_CACHE_CONNECTION'),
-            'table' => env('DB_CACHE_TABLE', 'cache'),
-            'lock_connection' => env('DB_CACHE_LOCK_CONNECTION'),
-            'lock_table' => env('DB_CACHE_LOCK_TABLE', 'cache_locks'),
-            'lock_lottery' => [2, 100],
-            'lock_timeout' => 86400,
-        ],
+        'database' => $databaseStore,
+        'database-coordination' => [...$databaseStore, 'prefix' => 'coordination:' . $prefix],
 
         'file' => [
             'driver' => 'file',
@@ -116,12 +128,8 @@ return [
             'lock_path' => storage_path('framework/cache/data'),
         ],
 
-        'redis' => [
-            'driver' => 'redis',
-            'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-            'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'), // 'any' requires Redis 8.0+ or Valkey 9.0+.
-            'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
-        ],
+        'redis' => $redisStore,
+        'redis-coordination' => [...$redisStore, 'prefix' => 'coordination:' . $prefix],
 
         'swoole' => [
             'driver' => 'swoole',
@@ -186,5 +194,5 @@ return [
     |
     */
 
-    'prefix' => env('CACHE_PREFIX', app_id() . '_cache:'),
+    'prefix' => $prefix,
 ];

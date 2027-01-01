@@ -545,7 +545,7 @@ To run `php artisan down` once for all servers, use cache-based maintenance and 
 
 ```ini
 APP_MAINTENANCE_DRIVER=cache
-CACHE_COORDINATION_STORE=database
+CACHE_COORDINATION_STORE=database-coordination
 ```
 
 Workers cache maintenance mode state in memory for performance. When using the cache driver, workers on other servers will refresh their cached state within the configured maintenance refresh interval. You may customize this interval in seconds using the `APP_MAINTENANCE_REFRESH_INTERVAL` environment variable; setting it to `0` disables automatic refreshes.

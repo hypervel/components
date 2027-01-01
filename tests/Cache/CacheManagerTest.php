@@ -157,22 +157,24 @@ class CacheManagerTest extends TestCase
         $this->assertNull((new CacheManager($this->getApp($config)))->coordinationStore()->get('paused'));
     }
 
-    public function testOnlyNullSelectsTheDefaultCoordinationStore(): void
+    #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith([false])]
+    public function testCoordinationRequiresAnExplicitStoreOnlyWhenUsed(string|false|null $name): void
     {
-        $config = [
+        $app = $this->getApp(['cache' => [
             'default' => 'shared',
-            'coordination_store' => null,
-            'stores' => ['shared' => ['driver' => 'file', 'path' => 'cache']],
-        ];
-        $app = $this->getApp(['cache' => $config]);
-        $app->instance('files', new Filesystem);
+            'coordination_store' => $name,
+            'stores' => ['shared' => ['driver' => 'database', 'table' => 'cache', 'prefix' => 'app:']],
+        ]]);
+        $app->instance('db', Double::for(ConnectionResolverInterface::class)->strict());
         $cache = new CacheManager($app);
-        $this->assertSame($cache->store(), $cache->coordinationStore());
 
-        $config['coordination_store'] = '';
+        $this->assertSame('shared', $cache->store()->getName());
+
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('cache.coordination_store');
-        (new CacheManager($this->getApp(['cache' => $config])))->coordinationStore();
+        $cache->coordinationStore();
     }
 
     #[TestWith(['missing', 'Cache store [missing] is not defined.'])]
@@ -190,16 +192,14 @@ class CacheManagerTest extends TestCase
     }
 
     #[TestWith(['array'])]
-    #[TestWith(['worker-array'])]
     #[TestWith(['session'])]
     #[TestWith(['swoole'])]
     #[TestWith(['stack'])]
     #[TestWith(['null'])]
-    public function testCoordinationRejectsAnUnsuitableDefault(string $driver): void
+    public function testCoordinationRejectsAnUnsuitableStore(string $driver): void
     {
         $cache = new CacheManager($this->getApp(['cache' => [
-            'default' => 'local',
-            'coordination_store' => null,
+            'coordination_store' => 'local',
             'stores' => ['local' => ['driver' => $driver]],
         ]]));
 

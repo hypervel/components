@@ -52,7 +52,7 @@ final class CacheStoreIsReachable extends Diagnostic
     public function check(): DiagnosticResult
     {
         $role = 'default';
-        $store = $defaultName = Configured::string('cache.default');
+        $store = Configured::string('cache.default');
 
         try {
             $default = $this->cache->store();
@@ -63,7 +63,7 @@ final class CacheStoreIsReachable extends Diagnostic
 
             $role = 'coordination';
             $store = null;
-            $store = config()->nullableString('cache.coordination_store', null) ?? $defaultName;
+            $store = config()->string('cache.coordination_store');
             $coordination = $this->cache->coordinationStore();
             if ($coordination->getStore() instanceof WorkerArrayStore && EnvironmentMode::current()->isProduction()) {
                 throw new RuntimeException('The worker-array store only coordinates one process. Select a shared store for production.');

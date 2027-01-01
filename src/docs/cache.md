@@ -57,16 +57,22 @@ Set `cache.default` and configure named stores during boot before first use. Wor
 <a name="coordination-store"></a>
 ### Coordination Store
 
-Command isolation, scheduler locks and signals, queue worker signals and exception counts, cache-based maintenance and Telescope controls use one shared store. Leave `CACHE_COORDINATION_STORE` unset to use the default. Set it explicitly when application data uses a local cache or a stack.
+The coordination store holds worker and scheduler signals, job locks and debounce tokens, exception counts, command locks, cache-based maintenance state and Telescope controls. All participating processes must share it.
+
+`CACHE_COORDINATION_STORE` defaults to `database-coordination` and requires the cache tables. Changing `CACHE_STORE` alone leaves worker polling on SQL. To use Redis for both, set both names in `.env`.
 
 ```ini
-CACHE_STORE=stack
-CACHE_COORDINATION_STORE=redis
+CACHE_STORE=redis
+CACHE_COORDINATION_STORE=redis-coordination
 ```
 
+The two coordination stores reuse the corresponding database or Redis settings. Their prefix starts with `coordination:` followed by the application cache prefix. Keep prefixes nonempty and ensure neither starts with the other on shared storage. Otherwise clearing the application cache can erase control state.
+
+The `database-coordination` store uses `DB_CACHE_CONNECTION` or the configured `database.default`. A scoped `DB::usingConnection()` call cannot redirect it. If you dispatch unique or debounced jobs inside long transactions, use `redis-coordination` or set `DB_CACHE_CONNECTION` to a separate connection so these writes stay outside the transaction. With SQLite, use a separate database file to avoid competing for the same write lock.
+
 - On one host, all processes can use the same file cache directory or a database store backed by the same SQLite file.
-- Across hosts, use one shared Redis or database store. Read from the primary so replica lag cannot hide a signal. Match the prefix, connections and lock settings on every server. Use a dedicated prefix or separate storage. Clearing coordination data erases pause and maintenance signals, resets job exception counts and can stop workers that saw a restart timestamp at startup.
-- For single-process tests only, explicitly select `worker-array`. It shares state across coroutines in one application. Inheriting it from `cache.default` is invalid.
+- Across hosts, use one shared Redis or database store. Read from the primary so replica lag cannot hide a signal. Match the prefix, connections and lock settings on every server. Clearing coordination data erases pause and maintenance signals, resets job exception counts and can stop workers that saw a restart timestamp at startup.
+- For single-process tests only, explicitly select `worker-array`. It shares state across coroutines in one application.
 
 Inject `Hypervel\Cache\CacheManager` and call `coordinationStore()` for shared control signals. The manager validates the store on first use. A custom driver must return an untagged repository over a shared `Hypervel\Contracts\Cache\CoordinationStore` with working locks and atomic timed adds. An empty store name, a stack, or a tenant, session, Swoole, `array` or `null` store cannot coordinate processes.
 
@@ -171,7 +177,7 @@ Keys, lock names and owners are case-sensitive and preserve trailing spaces. Inc
 - MySQL and MariaDB allow 1,020 bytes per identifier and 16,777,215 bytes per serialized value. Oversized writes throw `InvalidArgumentException`, even with strict SQL mode off.
 - PostgreSQL stores identifiers as text. Keys and lock names must fit a primary index entry. Use a fixed-length digest for long inputs such as full URLs.
 
-The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
+The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes built-in database stores backing your application cache, including stack layers, and the coordination store. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
 
 <a name="redis"></a>
 #### Redis
@@ -932,7 +938,7 @@ You may also flush only cache locks from the command line using the `--locks` op
 php artisan cache:clear --locks
 ```
 
-To clear another store's locks, name it directly with `php artisan cache:clear <store> --locks`.
+Without a store name, this clears locks on the application cache. For job, scheduler and command locks, name the [coordination store](#coordination-store), for example `php artisan cache:clear database-coordination --locks`. If a job overrides the store, name that store instead.
 
 <a name="concurrency-limiting"></a>
 ### Concurrency Limiting

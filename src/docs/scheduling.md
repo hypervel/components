@@ -369,7 +369,7 @@ Set the expiry longer than the longest expected run. After expiry another run ca
 
 Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Give callbacks a nonempty [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`. You cannot clear it while locking is enabled.
 
-`withoutOverlapping()`, `onOneServer()`, pause and interrupt signals use the [coordination store](/docs/{{version}}/cache#coordination-store). Leave `CACHE_COORDINATION_STORE` unset to use the default. On one host, use a file cache or a database store backed by a shared SQLite file.
+`withoutOverlapping()`, `onOneServer()`, pause and interrupt signals use the [coordination store](/docs/{{version}}/cache#coordination-store). The default is `database-coordination`. On one host, use a file cache or a database store backed by a shared SQLite file.
 
 <a name="running-tasks-on-one-server"></a>
 ### Running Tasks on One Server
