@@ -48,6 +48,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\Console\Tester\CommandTester;
 
 use function explode;
 use function mb_strwidth;
@@ -309,6 +310,48 @@ class CommandTest extends TestCase
         $this->expectExceptionMessageIs('Original exception');
 
         $command->fail($exception);
+    }
+
+    public function testManualFailureIsReportedOnTheErrorStreamWhenThereIsOne(): void
+    {
+        $command = new class extends Command {
+            protected ?string $signature = 'test:manual-failure';
+
+            public function handle(): never
+            {
+                $this->fail('The limit is wrong.');
+            }
+        };
+        $command->setHypervel($this->app);
+
+        $split = new CommandTester($command);
+        $this->assertSame(Command::FAILURE, $split->execute([], ['capture_stderr_separately' => true]));
+        $this->assertSame('', $split->getDisplay());
+        $this->assertStringContainsString('The limit is wrong.', $split->getErrorOutput());
+
+        $single = new CommandTester($command);
+        $this->assertSame(Command::FAILURE, $single->execute([]));
+        $this->assertStringContainsString('The limit is wrong.', $single->getDisplay());
+    }
+
+    public function testAFailedRunDoesNotDecideTheExitCodeOfTheNextRun(): void
+    {
+        $command = new class extends Command {
+            protected ?string $signature = 'test:fails-once {--broken}';
+
+            public function handle(): void
+            {
+                if ($this->option('broken')) {
+                    $this->fail('Broken.');
+                }
+            }
+        };
+        $command->setHypervel($this->app);
+
+        $tester = new CommandTester($command);
+
+        $this->assertSame(Command::FAILURE, $tester->execute(['--broken' => true]));
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
     }
 
     public function testFailWithManuallyFailedExceptionRethrowsIt(): void
