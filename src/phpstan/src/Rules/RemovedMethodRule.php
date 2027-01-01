@@ -15,12 +15,14 @@ use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Foundation\Auth\EmailVerificationRequest;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
@@ -34,6 +36,7 @@ use Hypervel\Http\Client\Response;
 use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
+use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
@@ -41,6 +44,7 @@ use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
+use Hypervel\Support\Facades\Pipeline as PipelineFacade;
 use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Telescope\Telescope;
@@ -101,6 +105,8 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'withvalidator' => [[EmailVerificationRequest::class], 'Define withValidator() on your form request only when you need to configure the validator.'],
+        'withintransaction' => [[PipelineContract::class, Pipeline::class, PipelineFacade::class], 'Wrap the operation in DB::transaction() or DB::connection($name)->transaction().'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hideresponseparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],

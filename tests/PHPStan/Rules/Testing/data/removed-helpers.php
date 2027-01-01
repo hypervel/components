@@ -123,3 +123,16 @@ function coordinate(Worker $worker, Event $event, EventMutex $mutex, DiagnosticO
     $outcome->fixRequiresOption();
     $outcome->result->fixOptions([]);
 }
+
+namespace PipelineConsumer;
+
+use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
+use Hypervel\Pipeline\Pipeline;
+use Hypervel\Support\Facades\Pipeline as PipelineFacade;
+
+function transact(PipelineContract $contract, Pipeline $pipeline): void
+{
+    $contract->withinTransaction();
+    $pipeline->withinTransaction('reports');
+    PipelineFacade::withinTransaction();
+}
