@@ -22,15 +22,16 @@ final class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     {
         config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
             'serializer' => $serializer,
+            'pack_ignore_numbers' => true,
         ])]);
 
         $cache = $this->cache();
-        $literal = ['__hypervel_cache_native_value' => null];
+        $values = ['batch' => false, 'literal' => ['__hypervel_cache_native_value' => 1], 'whole' => 1.0, 'fraction' => 1.2345678901234567];
         $cache->put('single', false, 60);
-        $cache->putMany(['batch' => false, 'literal' => $literal], 60);
+        $cache->putMany($values, 60);
 
         $this->assertFalse($cache->get('single', 'missing'));
-        $this->assertSame(['batch' => false, 'literal' => $literal, 'missing' => null], $cache->many(['batch', 'literal', 'missing']));
+        $this->assertSame($values + ['missing' => null], $cache->many([...array_keys($values), 'missing']));
     }
 
     #[WithConfig('cache.stores.redis.tags', true)]
@@ -136,10 +137,11 @@ final class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     public function testIndexedAddPreservesConfiguredSerialization(string $mode): void
     {
         if ($mode === 'compression') {
-            $this->configureCompression();
+            $this->configureCompression(ignoreNumbers: true);
         } else {
             config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
                 'serializer' => 'php',
+                'pack_ignore_numbers' => true,
             ])]);
         }
 
@@ -148,6 +150,8 @@ final class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $value = ['content' => str_repeat('cache-value', 100)];
 
         $this->assertTrue($cache->add('key', $value, 60, tags: ['serialized']));
+        $this->assertTrue($cache->add('fraction', 1.2345678901234567, 60));
+        $this->assertSame(1.2345678901234567, $cache->get('fraction'));
 
         $redis = $this->redis();
         $key = $this->indexBucket('key') . 'd:key';

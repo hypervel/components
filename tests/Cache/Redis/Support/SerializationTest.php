@@ -34,14 +34,14 @@ class SerializationTest extends RedisCacheTestCase
         $this->assertSame(['foo' => 'bar'], $this->serialization->serialize($connection, ['foo' => 'bar']));
     }
 
-    public function testNativeFalseEncodingPreservesLiteralValuesAndMisses(): void
+    public function testNativeWrapperPreservesLiteralValuesAndMisses(): void
     {
         $native = $this->mockConnection();
         $native->allows('serialized')->returns(true);
         $plain = $this->createConnection();
         $key = '__hypervel_cache_native_value';
 
-        foreach ([false, [$key => null], [$key => false], [$key => [$key => false]]] as $value) {
+        foreach ([false, 1.2345678901234567, [$key => 1], [$key => null], [$key => false], [$key => [$key => false]]] as $value) {
             $wrapped = [$key => $value];
             $native->expects('pack')->with([$wrapped])->returns(['packed']);
 
@@ -67,13 +67,13 @@ class SerializationTest extends RedisCacheTestCase
         $this->assertSame(serialize(['foo' => 'bar']), $this->serialization->serialize($connection, ['foo' => 'bar']));
     }
 
-    public function testSerializeReturnsRawNumericValues(): void
+    public function testSerializeLeavesOnlyIntegersAndNumericStringsRaw(): void
     {
         $connection = $this->createConnection(serialized: false);
 
-        // Numeric values are returned raw for performance optimization
         $this->assertSame(123, $this->serialization->serialize($connection, 123));
-        $this->assertSame(45.67, $this->serialization->serialize($connection, 45.67));
+        $this->assertSame('45.67', $this->serialization->serialize($connection, '45.67'));
+        $this->assertSame(serialize(45.67), $this->serialization->serialize($connection, 45.67));
         $this->assertSame(0, $this->serialization->serialize($connection, 0));
         $this->assertSame(-99, $this->serialization->serialize($connection, -99));
     }
@@ -216,7 +216,7 @@ class SerializationTest extends RedisCacheTestCase
         $this->assertSame(serialize('test-value'), $this->serialization->serializeForLua($connection, 'test-value'));
     }
 
-    public function testSerializeForLuaCastsNumericValuesToString(): void
+    public function testSerializeForLuaPreservesFloatsAndRawCounters(): void
     {
         $connection = $this->mockConnection();
 
@@ -225,9 +225,8 @@ class SerializationTest extends RedisCacheTestCase
             ->with(Redis::OPT_COMPRESSION)
             ->returns(Redis::COMPRESSION_NONE);
 
-        // Numeric values should be cast to string for Lua ARGV
         $this->assertSame('123', $this->serialization->serializeForLua($connection, 123));
-        $this->assertSame('45.67', $this->serialization->serializeForLua($connection, 45.67));
+        $this->assertSame(serialize(45.67), $this->serialization->serializeForLua($connection, 45.67));
     }
 
     public function testSerializeForLuaPreservesNumericTypesForPackingWithCompression(): void

@@ -412,7 +412,9 @@ $total = $cache->increment('tickets', 5);
 $remaining = $cache->increment('tickets', -2);
 ```
 
-A missing or expired counter starts at zero with the store's permanent lifetime. Use `add()` first to set an initial deadline. Updates keep that deadline. Store integers or canonical decimal strings such as `'0'` or `'-12'`. Invalid values and overflow leave the original entry unchanged. For Redis counters enable `pack_ignore_numbers` or disable both [native serialization and compression](/docs/{{version}}/redis#phpredis-serialization).
+A missing or expired counter starts at zero with the store's permanent lifetime. Use `add()` with an integer to set an initial deadline. Updates keep that deadline. Invalid values and overflow leave the original entry unchanged.
+
+For Redis counters enable `pack_ignore_numbers` or disable both [native serialization and compression](/docs/{{version}}/redis#phpredis-serialization). The option leaves integers unencoded. Native serializers and compression can still encode numeric strings such as `'0'` or `'-12'`, which prevents Redis from incrementing them.
 
 <a name="retrieve-store"></a>
 #### Retrieve and Store

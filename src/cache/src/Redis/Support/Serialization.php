@@ -9,11 +9,11 @@ use Hypervel\Redis\RedisConnection;
 
 use function array_key_exists;
 use function count;
-use function in_array;
 use function is_array;
 use function is_float;
-use function is_nan;
+use function is_int;
 use function is_numeric;
+use function is_string;
 use function serialize;
 use function unserialize;
 
@@ -113,41 +113,41 @@ class Serialization
             return null;
         }
 
-        if ($nativeSerializer) {
-            return $this->isWrappedNativeValue($value) ? $value[self::NATIVE_VALUE_KEY] : $value;
+        if (! $nativeSerializer) {
+            return $this->phpUnserialize($value);
         }
 
-        return $this->phpUnserialize($value);
+        if (! $this->isWrappedNativeValue($value)) {
+            return $value;
+        }
+
+        // JSON can decode a whole float as an integer. Integers are never wrapped.
+        $wrapped = $value[self::NATIVE_VALUE_KEY];
+        return is_int($wrapped) ? (float) $wrapped : $wrapped;
     }
 
     /**
-     * Keep false distinct from a missing key in PhpRedis GET and MGET replies.
+     * Keep false distinct from misses and prevent pack_ignore_numbers from rounding floats.
      */
     private function prepareNativeValue(mixed $value): mixed
     {
         // Wrap literal copies of the envelope too, so decoding one layer preserves them.
-        return $value === false || $this->isWrappedNativeValue($value)
+        return $value === false || is_float($value) || $this->isWrappedNativeValue($value)
             ? [self::NATIVE_VALUE_KEY => $value]
             : $value;
     }
 
     /**
-     * Determine whether the value has the native cache envelope shape.
+     * @phpstan-assert-if-true array{__hypervel_cache_native_value: mixed} $value
      */
     private function isWrappedNativeValue(mixed $value): bool
     {
         return is_array($value) && count($value) === 1 && array_key_exists(self::NATIVE_VALUE_KEY, $value);
     }
 
-    /**
-     * Serialize a value for Redis.
-     *
-     * Returns raw numeric values for performance optimization.
-     */
-    private function phpSerialize(mixed $value): mixed
+    private function phpSerialize(mixed $value): int|string
     {
-        // is_nan() only works on floats, so check is_float first
-        return is_numeric($value) && ! in_array($value, [INF, -INF]) && ! (is_float($value) && is_nan($value))
+        return is_int($value) || (is_string($value) && is_numeric($value))
             ? $value
             : serialize($value);
     }
