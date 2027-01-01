@@ -202,7 +202,9 @@ We've already seen a few examples of how you may configure a task to run at spec
 
 </div>
 
-An invalid cron expression or an out-of-range value, such as `->hourlyAt(70)`, throws `InvalidArgumentException` when the task is registered.
+Times are 24-hour clock times such as `9`, `9:30` or `21:05:00`. Tasks start on the minute, so these methods ignore any seconds.
+
+An invalid cron expression, time or out-of-range value, such as `->hourlyAt(70)` or `->dailyAt('2:30pm')`, throws `InvalidArgumentException` when the task is registered.
 
 These methods may be combined with additional constraints to create even more finely tuned schedules that only run on certain days of the week. For example, you may schedule a command to run weekly on Monday:
 
@@ -288,6 +290,8 @@ Schedule::command('emails:send')
     ->unlessBetween('23:00', '4:00');
 ```
 
+Both methods take 24-hour clock times such as `7:00` or `22:30:15` and compare them in the task's timezone. A window that ends before it starts runs past midnight. Any other format throws `InvalidArgumentException` when the task is registered.
+
 <a name="truth-test-constraints"></a>
 #### Truth Test Constraints
 
@@ -341,7 +345,7 @@ If you are repeatedly assigning the same timezone to all of your scheduled tasks
 'schedule_timezone' => 'America/Chicago',
 ```
 
-When this option is omitted, scheduled tasks use the application timezone.
+When this option is omitted, scheduled tasks use the application timezone. An unknown timezone name throws `DateInvalidTimeZoneException` when it is set.
 
 > [!WARNING]
 > Remember that some timezones utilize daylight saving time. When daylight saving time changes occur, your scheduled task may run twice or even not run at all. For this reason, we recommend avoiding timezone scheduling when possible.

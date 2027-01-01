@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console\Scheduling;
 
+use DateInvalidTimeZoneException;
 use DateTimeImmutable;
 use Hypervel\Bus\Queueable;
 use Hypervel\Cache\CacheManager;
@@ -193,6 +194,13 @@ class ScheduleTest extends TestCase
         self::assertNotSame($dispatched[0], $dispatched[1]);
         self::assertSame('first', $dispatched[0]->queue);
         self::assertNull($dispatched[1]->queue);
+    }
+
+    public function testAnUnknownDefaultTimezoneIsRejectedWhenTheScheduleIsCreated(): void
+    {
+        $this->expectException(DateInvalidTimeZoneException::class);
+
+        new Schedule($this->cache, 'America/NewYork');
     }
 
     public function testItCanFilterEventsByEnvironments(): void

@@ -16,6 +16,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Queue\Fixtures\JobToTestWithSchedule;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function array_keys;
 use function mt_rand;
@@ -101,6 +102,46 @@ class ScheduleGroupTest extends TestCase
         $events = Schedule::events();
         $this->assertSame('UTC', $events[0]->timezone);
         $this->assertSame('Asia/Dhaka', $events[1]->timezone);
+    }
+
+    public function testGroupedTimeWindowUsesTheTimezoneOfEachTask(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2024-07-01 09:00:00', 'UTC'));
+
+        Schedule::between('10:00', '12:00')->group(function (): void {
+            Schedule::command('inspire')->timezone('Europe/Rome');
+            Schedule::command('inspire')->timezone('UTC');
+        });
+
+        [$rome, $utc] = Schedule::events();
+
+        $this->assertTrue($rome->filtersPass($this->app));
+        $this->assertFalse($utc->filtersPass($this->app));
+    }
+
+    public function testFailedNestedGroupDoesNotLeakItsAttributes(): void
+    {
+        $failure = new RuntimeException('The nested group failed.');
+
+        Schedule::daily()->group(function () use ($failure): void {
+            try {
+                Schedule::onOneServer()->group(function () use ($failure): void {
+                    Schedule::runInBackground();
+
+                    throw $failure;
+                });
+            } catch (RuntimeException $exception) {
+                $this->assertSame($failure, $exception);
+            }
+
+            Schedule::command('inspire');
+        });
+
+        $event = Schedule::events()[0];
+
+        $this->assertSame('0 0 * * *', $event->expression);
+        $this->assertFalse($event->onOneServer);
+        $this->assertFalse($event->runInBackground);
     }
 
     public function testGroupCanApplyAttributesToSchedules(): void

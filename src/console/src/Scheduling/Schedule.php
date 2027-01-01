@@ -7,6 +7,7 @@ namespace Hypervel\Console\Scheduling;
 use BadMethodCallException;
 use Carbon\CarbonInterval;
 use Closure;
+use DateInvalidTimeZoneException;
 use DateTimeInterface;
 use DateTimeZone;
 use Hypervel\Bus\DispatchLockContext;
@@ -148,11 +149,18 @@ class Schedule
      * Create a new schedule instance.
      *
      * @param null|DateTimeZone|string $timezone the timezone the date should be evaluated on
+     *
+     * @throws DateInvalidTimeZoneException
      */
     public function __construct(
         private readonly CacheManager $cache,
         protected DateTimeZone|string|null $timezone = null
     ) {
+        if (is_string($timezone)) {
+            // Every task inherits this zone, so report a bad name here and not when the scheduler next runs.
+            new DateTimeZone($timezone);
+        }
+
         $this->eventMutex = new EventMutex($cache);
         $this->schedulingMutex = new SchedulingMutex($cache);
     }
@@ -340,9 +348,14 @@ class Schedule
         $this->groupStack[] = $this->attributes;
         $this->attributes = null;
 
-        $events($this);
+        try {
+            $events($this);
+        } finally {
+            // Attributes started inside the group and never attached to a task must not reach a later one.
+            $this->attributes = null;
 
-        array_pop($this->groupStack);
+            array_pop($this->groupStack);
+        }
     }
 
     /**

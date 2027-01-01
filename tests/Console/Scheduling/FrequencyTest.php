@@ -9,6 +9,7 @@ use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class FrequencyTest extends TestCase
 {
@@ -54,6 +55,26 @@ class FrequencyTest extends TestCase
     public function testDailyAtParsesMinutesAndIgnoresSecondsWhenSecondsAreDefined(): void
     {
         $this->assertSame('8 13 * * *', $this->event->dailyAt('13:08:10')->getExpression());
+    }
+
+    public function testDailyAtAcceptsAnHourAlone(): void
+    {
+        $this->assertSame('0 9 * * *', $this->event->dailyAt('9')->getExpression());
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['noon'])]
+    #[TestWith(['13:xx'])]
+    #[TestWith(['2:30pm'])]
+    #[TestWith(['24:00'])]
+    #[TestWith(['13:60'])]
+    #[TestWith(['13:08:99'])]
+    public function testDailyAtRejectsAnInvalidTime(string $time): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("The time [{$time}] must be a 24-hour clock time such as 9:30 or 21:05:00.");
+
+        $this->event->dailyAt($time);
     }
 
     public function testTwiceDaily(): void
@@ -131,6 +152,13 @@ class FrequencyTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         $this->event->cron('every five minutes');
+    }
+
+    #[TestWith(['@daily'])]
+    #[TestWith([" 0  0 * * *\t"])]
+    public function testLaterFrequencyMethodsEditTheParsedExpression(string $expression): void
+    {
+        $this->assertSame('0 0 * * 1-5', $this->event->cron($expression)->weekdays()->getExpression());
     }
 
     public function testAnOutOfRangeFieldIsRejectedWhenItIsSet(): void

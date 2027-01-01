@@ -6,18 +6,19 @@ namespace Hypervel\Console\Scheduling;
 
 use Closure;
 use Cron\CronExpression;
+use DateInvalidTimeZoneException;
 use DateTimeZone;
 use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use UnitEnum;
 
-use function count;
-use function explode;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function is_array;
+use function is_string;
+use function preg_match;
 use function preg_split;
 
 trait ManagesFrequencies
@@ -32,17 +33,18 @@ trait ManagesFrequencies
     public function cron(string $expression): static
     {
         // Parsing here reports a bad expression when it is registered, not when the scheduler next runs.
-        new CronExpression($expression);
-
-        $this->expression = $expression;
+        // Later frequency methods replace fields by position, so keep the five parsed fields.
+        $this->expression = (string) new CronExpression($expression);
 
         return $this;
     }
 
     /**
-     * Schedule the event to run between start and end time.
+     * Schedule the event to run between two 24-hour clock times.
      *
      * @return $this
+     *
+     * @throws InvalidArgumentException
      */
     public function between(string $startTime, string $endTime): static
     {
@@ -50,9 +52,11 @@ trait ManagesFrequencies
     }
 
     /**
-     * Schedule the event to not run between start and end time.
+     * Schedule the event to not run between two 24-hour clock times.
      *
      * @return $this
+     *
+     * @throws InvalidArgumentException
      */
     public function unlessBetween(string $startTime, string $endTime): static
     {
@@ -60,16 +64,20 @@ trait ManagesFrequencies
     }
 
     /**
-     * Schedule the event to run between start and end time.
+     * Get a filter that checks the current time against a daily window in the event's timezone.
+     *
+     * @throws InvalidArgumentException
      */
     private function inTimeInterval(string $startTime, string $endTime): Closure
     {
-        return function () use ($startTime, $endTime) {
-            [$now, $startTime, $endTime] = [
-                CarbonImmutable::now($this->timezone),
-                CarbonImmutable::parse($startTime, $this->timezone),
-                CarbonImmutable::parse($endTime, $this->timezone),
-            ];
+        $start = $this->parseClockTime($startTime);
+        $end = $this->parseClockTime($endTime);
+
+        // The window may be declared on a group and copied to its tasks, so read the timezone of the task being checked.
+        return static function (Event $event) use ($start, $end): bool {
+            $now = CarbonImmutable::now($event->timezone);
+            $startTime = $now->setTime(...$start);
+            $endTime = $now->setTime(...$end);
 
             if ($endTime->lessThan($startTime)) {
                 if ($startTime->greaterThan($now)) {
@@ -353,18 +361,19 @@ trait ManagesFrequencies
     }
 
     /**
-     * Schedule the event to run daily at a given time (10:00, 19:30, etc).
+     * Schedule the event to run daily at a given 24-hour clock time (10:00, 19:30, etc).
+     *
+     * Tasks start on the minute, so seconds in the time are ignored.
      *
      * @return $this
+     *
+     * @throws InvalidArgumentException
      */
     public function dailyAt(string $time): static
     {
-        $segments = explode(':', $time);
+        [$hour, $minute] = $this->parseClockTime($time);
 
-        return $this->hourBasedSchedule(
-            count($segments) >= 2 ? (int) $segments[1] : '0',
-            (int) $segments[0]
-        );
+        return $this->hourBasedSchedule($minute, $hour);
     }
 
     /**
@@ -659,12 +668,19 @@ trait ManagesFrequencies
      * Set the timezone the date should be evaluated on.
      *
      * @return $this
+     *
+     * @throws DateInvalidTimeZoneException
      */
     public function timezone(DateTimeZone|UnitEnum|string $timezone): static
     {
-        $this->timezone = $timezone instanceof UnitEnum
-            ? (string) enum_value($timezone)
-            : $timezone;
+        $timezone = $timezone instanceof UnitEnum ? (string) enum_value($timezone) : $timezone;
+
+        if (is_string($timezone)) {
+            // Building the zone reports a bad name when it is set, not when the scheduler next runs.
+            new DateTimeZone($timezone);
+        }
+
+        $this->timezone = $timezone;
 
         return $this;
     }
@@ -682,5 +698,27 @@ trait ManagesFrequencies
         $segments[$position - 1] = (string) $value;
 
         return $this->cron(implode(' ', $segments));
+    }
+
+    /**
+     * Parse a 24-hour clock time such as 9, 9:30 or 21:05:00.
+     *
+     * @return array{int, int, int} the hour, minute and second
+     *
+     * @throws InvalidArgumentException
+     */
+    private function parseClockTime(string $time): array
+    {
+        if (preg_match('/^(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?$/D', $time, $matches) === 1) {
+            $hour = (int) $matches[1];
+            $minute = (int) ($matches[2] ?? 0);
+            $second = (int) ($matches[3] ?? 0);
+
+            if ($hour <= 23 && $minute <= 59 && $second <= 59) {
+                return [$hour, $minute, $second];
+            }
+        }
+
+        throw new InvalidArgumentException("The time [{$time}] must be a 24-hour clock time such as 9:30 or 21:05:00.");
     }
 }

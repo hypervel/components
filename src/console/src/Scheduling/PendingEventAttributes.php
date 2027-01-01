@@ -75,7 +75,7 @@ class PendingEventAttributes
         }
 
         if ($this->timezone !== null) {
-            $event->timezone($this->timezone);
+            $event->timezone = $this->timezone;
         }
 
         if (! empty($this->environments)) {

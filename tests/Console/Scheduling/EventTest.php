@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console\Scheduling;
 
 use Closure;
+use DateInvalidTimeZoneException;
 use DateTimeZone;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -23,6 +24,7 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -778,13 +780,13 @@ class EventTest extends TestCase
         $this->assertSame('UTC', $event->timezone);
     }
 
-    public function testTimezoneAcceptsIntBackedEnum(): void
+    public function testTimezoneRejectsAnUnknownZoneWhenItIsSet(): void
     {
         $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 
-        $event->timezone(EventTestTimezoneIntEnum::Zone1);
+        $this->expectException(DateInvalidTimeZoneException::class);
 
-        $this->assertSame('1', $event->timezone);
+        $event->timezone(EventTestTimezoneIntEnum::Zone1);
     }
 
     public function testTimezoneAcceptsDateTimeZoneObject(): void
@@ -943,7 +945,7 @@ class EventTest extends TestCase
     {
         $appDouble = Double::for(ApplicationContract::class, override: true)->strict();
         $app = $appDouble->instance();
-        $appDouble->allows('call')->resolves(fn (callable $callback): bool => $callback());
+        $appDouble->allows('call')->resolves(fn (callable $callback, array $parameters): bool => $callback(...$parameters));
 
         CarbonImmutable::setTestNow('2026-05-29 09:00:00');
 
@@ -955,6 +957,30 @@ class EventTest extends TestCase
         CarbonImmutable::setTestNow('2026-05-29 11:00:00');
 
         $this->assertFalse($event->filtersPass($app));
+    }
+
+    public function testTimeBetweenComparesSeconds(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-05-29 09:00:30', 'UTC'));
+
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
+        $this->assertTrue($event->between('9:00:30', '9:01')->filtersPass($this->container));
+
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
+        $this->assertFalse($event->between('9:00:31', '9:01')->filtersPass($this->container));
+    }
+
+    #[TestWith(['9am'])]
+    #[TestWith(['24:00'])]
+    #[TestWith(['2026-05-29 09:00'])]
+    public function testTimeBetweenRejectsAnInvalidTimeWhenItIsDeclared(string $time): void
+    {
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'php foo', 'UTC');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("The time [{$time}] must be a 24-hour clock time such as 9:30 or 21:05:00.");
+
+        $event->between('8:00', $time);
     }
 
     public function testTimeBetweenChecksTimezoneCallOrder(): void
