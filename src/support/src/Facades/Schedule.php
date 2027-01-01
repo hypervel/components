@@ -15,7 +15,7 @@ use Hypervel\Console\Scheduling\Schedule as ConsoleSchedule;
  * @method static \Hypervel\Support\Collection<int, \Hypervel\Console\Scheduling\Event> dueEventsAt(\Hypervel\Contracts\Foundation\Application $app, \DateTimeInterface $time)
  * @method static array<int, \Hypervel\Console\Scheduling\Event> events()
  * @method static array<int, \Hypervel\Console\Scheduling\Event> eventsForEnvironments(array<int, string> $environments)
- * @method static \Hypervel\Console\Scheduling\Event exec(string $command, array<array-key, mixed> $parameters = [], bool $isSystem = true)
+ * @method static \Hypervel\Console\Scheduling\Event exec(string $command, array<array-key, mixed> $parameters = [])
  * @method static void flushMacros()
  * @method static void flushState()
  * @method static void group(\Closure $events)

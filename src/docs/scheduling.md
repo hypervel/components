@@ -91,6 +91,15 @@ Schedule::command('emails:send John --force')->daily();
 Schedule::command(SendEmailsCommand::class, ['John', '--force'])->daily();
 ```
 
+Each array value reaches the command exactly as written, with no shell or string parsing. Pass a value that contains a backslash, a quote or a space in the array, since a command-line string is parsed like a shell line and removes unquoted backslashes. Give an argument or a flag as a list entry and an option's value under its long name, such as `['--queue' => 'mail']`. Any other string key, including a shortcut such as `-Q`, is rejected when the task is declared. Put a `'--'` entry before an argument that starts with a dash. A list repeats its option, and an empty list is rejected too:
+
+```php
+use App\Models\Audit;
+use App\Models\Session;
+
+Schedule::command('model:prune', ['--model' => [Audit::class, Session::class]])->daily();
+```
+
 Scheduled commands and closures run within the scheduler process, so static and singleton state persists between tasks. If a command needs a separate process, schedule it with `Schedule::exec('php artisan emails:send John --force')` instead.
 
 <a name="scheduling-artisan-closure-commands"></a>
@@ -204,7 +213,7 @@ We've already seen a few examples of how you may configure a task to run at spec
 
 Times are 24-hour clock times such as `9`, `9:30` or `21:05:00`. Tasks start on the minute, so these methods ignore any seconds.
 
-An invalid cron expression, time or out-of-range value, such as `->hourlyAt(70)` or `->dailyAt('2:30pm')`, throws `InvalidArgumentException` when the task is registered.
+An invalid cron expression, time or out-of-range value, such as `->hourlyAt(70)` or `->dailyAt('2:30pm')`, throws `InvalidArgumentException` when the task is registered. In `cron()`, write month and weekday ranges and steps with numbers, such as `1-5` for Monday to Friday. A name such as `MON` is accepted on its own or in a list, and `MON-FRI` or `MON/2` is rejected. A stepped weekday range must increase within one week, from 0 to 6 or 1 to 7, such as `5-7/2`.
 
 These methods may be combined with additional constraints to create even more finely tuned schedules that only run on certain days of the week. For example, you may schedule a command to run weekly on Monday:
 

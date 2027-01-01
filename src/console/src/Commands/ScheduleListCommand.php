@@ -6,13 +6,14 @@ namespace Hypervel\Console\Commands;
 
 use Closure;
 use Cron\CronExpression;
+use DateInvalidTimeZoneException;
 use DateTimeZone;
 use Exception;
 use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Support\Arr;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
@@ -52,7 +53,8 @@ class ScheduleListCommand extends Command
     protected static ?Closure $terminalWidthResolver = null;
 
     public function __construct(
-        protected Schedule $schedule
+        protected Schedule $schedule,
+        private readonly Repository $config,
     ) {
         parent::__construct();
     }
@@ -64,12 +66,22 @@ class ScheduleListCommand extends Command
      */
     public function handle(): void
     {
-        $environments = Arr::wrap($this->option('environment'));
+        $environments = $this->optionStrings('environment');
+        $timezoneOption = $this->optionString('timezone');
+
+        if ($timezoneOption === null) {
+            $timezone = new DateTimeZone($this->config->string('app.timezone'));
+        } else {
+            try {
+                $timezone = new DateTimeZone($timezoneOption);
+            } catch (DateInvalidTimeZoneException) {
+                $this->fail("The --timezone option must be a valid timezone, [{$timezoneOption}] given.");
+            }
+        }
 
         $events = new Collection(
-            empty($environments)
+            $environments === []
                 ? $this->schedule->events()
-                // @phpstan-ignore argument.type (the option holds environment names)
                 : $this->schedule->eventsForEnvironments($environments)
         );
 
@@ -82,8 +94,6 @@ class ScheduleListCommand extends Command
 
             return;
         }
-
-        $timezone = new DateTimeZone($this->option('timezone') ?? config()->string('app.timezone'));
 
         $events = $this->sortEvents($events, $timezone);
 
@@ -309,7 +319,7 @@ class ScheduleListCommand extends Command
             return $event->timezone->getName();
         }
 
-        return $event->timezone ?? config()->string('app.timezone');
+        return $event->timezone ?? $this->config->string('app.timezone');
     }
 
     /**

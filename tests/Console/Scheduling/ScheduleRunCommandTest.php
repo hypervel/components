@@ -156,6 +156,30 @@ class ScheduleRunCommandTest extends TestCase
         ], $calls);
     }
 
+    public function testScheduledCommandReceivesArrayParametersAsLiteralArguments(): void
+    {
+        $received = null;
+        $this->app->make(Kernel::class)->command('test:literal {values*} {--model=*} {--keep}', function () use (&$received): void {
+            $received = [$this->argument('values'), $this->option('model'), $this->option('keep')];
+        });
+
+        $event = (new Schedule(CoordinationCache::make()))->command('test:literal', [
+            'App\Models\User',
+            '--keep',
+            '--model' => ['App\Models\User', 'App\Models\Audit'],
+            '--',
+            '--not-an-option',
+        ]);
+
+        $event->run($this->app);
+
+        $this->assertSame([
+            ['App\Models\User', '--not-an-option'],
+            ['App\Models\User', 'App\Models\Audit'],
+            true,
+        ], $received);
+    }
+
     #[DataProvider('deferredTaskOutcomes')]
     public function testDeferredCallbacksRespectTheWholeTaskOutcome(string $outcome, array $expected): void
     {
