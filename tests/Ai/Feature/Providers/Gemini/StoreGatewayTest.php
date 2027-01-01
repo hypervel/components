@@ -9,9 +9,11 @@ use Hypervel\Ai\Enums\StoreDocumentStatus;
 use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Ai\Exceptions\InvalidApiKeyException;
 use Hypervel\Ai\Providers\GeminiProvider;
+use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\Ai\Stores;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
+use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\Ai\TestCase;
@@ -142,9 +144,10 @@ class StoreGatewayTest extends TestCase
         ]);
 
         $provider = geminiProvider();
-        $documentId = $provider->storeGateway()->addFile($provider, 'store123', 'file789');
+        $document = $provider->storeGateway()->addFile($provider, 'store123', 'file789');
 
-        $this->assertSame('doc456', $documentId);
+        $this->assertSame('doc456', $document->id);
+        $this->assertSame('files/file789', $document->fileId);
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && str_contains((string) $request->url(), 'fileSearchStores/store123:importFile')
@@ -172,9 +175,10 @@ class StoreGatewayTest extends TestCase
         ]);
 
         $provider = geminiProvider();
-        $documentId = $provider->storeGateway()->addFile($provider, 'store123', 'file789');
+        $document = $provider->storeGateway()->addFile($provider, 'store123', 'file789');
 
-        $this->assertSame('doc456', $documentId);
+        $this->assertSame('doc456', $document->id);
+        $this->assertSame('files/file789', $document->fileId);
 
         Http::assertSentCount(2);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
@@ -285,12 +289,26 @@ class StoreGatewayTest extends TestCase
         ]);
 
         $provider = geminiProvider();
-        $result = $provider->storeGateway()->removeFile($provider, 'store123', 'doc456');
-
-        $this->assertTrue($result);
+        $provider->storeGateway()->removeFile($provider, 'store123', 'doc456');
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
             && str_contains((string) $request->url(), 'fileSearchStores/store123/documents/doc456'));
+    }
+
+    public function testRedirectDoesNotConfirmDetachmentOrDeleteTheSourceFile(): void
+    {
+        Http::fake([
+            '*/fileSearchStores/store123' => Http::response(fakeStoreResponse()),
+            '*' => Http::response('', 307),
+        ]);
+        $store = Stores::get('store123', provider: 'gemini');
+
+        $this->expectException(RequestException::class);
+        try {
+            $store->removeAndDeleteFile(new StoreDocument('doc456', 'files/file789'));
+        } finally {
+            Http::assertSentCount(2);
+        }
     }
 
     public function testRemoveFileNormalizesDocumentIdWithFilesPrefix(): void
@@ -336,9 +354,7 @@ class StoreGatewayTest extends TestCase
             'generativelanguage.googleapis.com/*' => Http::response([], 200),
         ]);
 
-        $result = Stores::delete('store123', provider: 'gemini');
-
-        $this->assertTrue($result);
+        Stores::delete('store123', provider: 'gemini');
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
             && str_contains((string) $request->url(), 'v1beta/fileSearchStores/store123')
@@ -378,10 +394,10 @@ class StoreGatewayTest extends TestCase
 
         $document = $store->add('files/file789');
 
-        $this->assertSame('file789-abc123', $document->id());
-        $this->assertSame('files/file789', $document->fileId());
+        $this->assertSame('file789-abc123', $document->id);
+        $this->assertSame('files/file789', $document->fileId);
 
-        $this->assertTrue($store->remove($document, deleteFile: true));
+        $store->removeAndDeleteFile($document);
 
         $deletes = Http::recorded()
             ->map(fn (array $pair): Request => $pair[0])
@@ -404,7 +420,7 @@ class StoreGatewayTest extends TestCase
 
         $provider = geminiProvider();
 
-        $this->assertTrue($provider->storeGateway()->deleteStore($provider, 'store123'));
+        $provider->storeGateway()->deleteStore($provider, 'store123');
 
         // Gemini rejects deleting a non-empty store unless force is a query parameter...
         $this->assertStringEndsWith('/fileSearchStores/store123?force=true', sentRequest()->url());
@@ -587,7 +603,7 @@ class StoreGatewayTest extends TestCase
         $document = $store->documents()->first();
 
         try {
-            $store->remove($document, deleteFile: true);
+            $store->removeAndDeleteFile($document);
             $this->fail('Expected an unknown source file ID to prevent deletion.');
         } catch (LogicException $exception) {
             $this->assertStringContainsString('source file ID', $exception->getMessage());

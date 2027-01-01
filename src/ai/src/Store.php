@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Ai\Contracts\Files\HasProviderId;
 use Hypervel\Ai\Contracts\Files\StorableFile;
@@ -11,13 +12,13 @@ use Hypervel\Ai\Contracts\Providers\FileProvider;
 use Hypervel\Ai\Contracts\Providers\StoreProvider;
 use Hypervel\Ai\Files\LocalDocument;
 use Hypervel\Ai\Files\ProviderDocument;
-use Hypervel\Ai\Responses\AddedDocumentResponse;
 use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\Ai\Responses\Data\StoreFileCounts;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\LazyCollection;
 use LogicException;
 
+use function func_num_args;
 use function is_string;
 use function method_exists;
 
@@ -43,7 +44,7 @@ class Store
     public function add(
         StorableFile|UploadedFile|HasProviderId|string $file,
         array $metadata = [],
-    ): AddedDocumentResponse {
+    ): StoreDocument {
         if ($file instanceof UploadedFile) {
             $file = LocalDocument::fromUploadedFile($file);
         }
@@ -58,13 +59,7 @@ class Store
             Ai::recordFileAddition($this->id, $file instanceof HasProviderId ? $file->id() : $file, $originalFile);
         }
 
-        return new AddedDocumentResponse($this->provider->addFileToStore($this->id, match (true) {
-            is_string($file) => new ProviderDocument($file),
-            default => $file,
-        }, $metadata), match (true) {
-            $file instanceof HasProviderId => $file->id(),
-            default => $file,
-        });
+        return $this->provider->addFileToStore($this->id, is_string($file) ? new ProviderDocument($file) : $file, $metadata);
     }
 
     /**
@@ -80,22 +75,6 @@ class Store
         }
 
         return $this->provider->listStoreFiles($this->id);
-    }
-
-    /**
-     * Resolve the ID of the file a document was imported from, which Gemini does not reuse as the document ID.
-     */
-    protected function fileIdFor(HasProviderId|string $documentId): string
-    {
-        if ($documentId instanceof StoreDocument) {
-            return $documentId->fileId() ?? throw new LogicException("The provider did not return the document's source file ID. Delete the file separately.");
-        }
-
-        if ($documentId instanceof AddedDocumentResponse && $documentId->fileId() !== null) {
-            return $documentId->fileId();
-        }
-
-        return $documentId instanceof HasProviderId ? $documentId->id() : $documentId;
     }
 
     /**
@@ -117,19 +96,23 @@ class Store
             : $this->provider;
     }
 
-    /**
-     * Remove a document from the store.
-     */
-    public function remove(HasProviderId|string $documentId, bool $deleteFile = false): bool
+    public function remove(StoreDocument|string $documentId): void
     {
-        $fileId = $deleteFile ? $this->fileIdFor($documentId) : null;
-        $removed = $this->provider->removeFileFromStore($this->id, $documentId);
-
-        if ($fileId !== null && $removed) {
-            $this->fakeableFileProvider()->deleteFile($fileId);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Use removeAndDeleteFile() to delete the source file too.');
         }
 
-        return $removed;
+        $this->provider->removeFileFromStore($this->id, $documentId);
+    }
+
+    public function removeAndDeleteFile(StoreDocument $document): void
+    {
+        if ($document->fileId === null || $document->fileId === '') {
+            throw new LogicException("The provider did not return the document's source file ID. Delete the file separately.");
+        }
+
+        $this->remove($document);
+        $this->fakeableFileProvider()->deleteFile($document->fileId);
     }
 
     /**
@@ -143,9 +126,9 @@ class Store
     /**
      * Delete the store from the provider.
      */
-    public function delete(): bool
+    public function delete(): void
     {
-        return $this->provider->deleteStore($this->id);
+        $this->provider->deleteStore($this->id);
     }
 
     /**

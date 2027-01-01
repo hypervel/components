@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Ai;
 
 use Hypervel\Ai\Events\CreatingStore;
+use Hypervel\Ai\Events\FileDeleted;
+use Hypervel\Ai\Events\FileRemovedFromStore;
 use Hypervel\Ai\Events\StoreCreated;
 use Hypervel\Ai\Events\StoreDeleted;
 use Hypervel\Ai\Files;
@@ -51,10 +53,8 @@ class StoreTest extends TestCase
             $this->assertSame(0, $retrieved->fileCounts->completed);
             $this->assertIsBool($retrieved->ready);
         } finally {
-            $deleted = Stores::delete($created->id, provider: $provider);
+            Stores::delete($created->id, provider: $provider);
         }
-
-        $this->assertTrue($deleted);
 
         Event::assertDispatched(StoreDeleted::class);
     }
@@ -85,7 +85,7 @@ class StoreTest extends TestCase
 
         // Create a store...
         $store = Stores::create('File Test Store', provider: $provider);
-        $this->beforeApplicationDestroyed(fn (): bool => $store->delete());
+        $this->beforeApplicationDestroyed($store->delete(...));
 
         // Upload a file to the provider...
         $file = Files::put(
@@ -100,26 +100,24 @@ class StoreTest extends TestCase
         });
 
         // Add the file to the store...
-        $documentId = $store->add($file);
+        $document = $store->add($file);
 
-        $this->assertNotEmpty($documentId->id);
+        $this->assertNotEmpty($document->id);
 
         // List the documents in the store...
-        $this->assertContains($documentId->id(), $store->documents()->pluck('id')->all());
+        $this->assertContains($document->id, $store->documents()->pluck('id')->all());
 
         // Refresh the store to see updated file counts...
         $refreshed = $store->refresh();
 
         $this->assertGreaterThanOrEqual(0, $refreshed->fileCounts->completed + $refreshed->fileCounts->pending);
 
-        // Remove the file from the store....
-        $removed = $store->remove($documentId, deleteFile: true);
+        Event::fake([FileRemovedFromStore::class, FileDeleted::class]);
+        $store->removeAndDeleteFile($document);
+        $file = null;
 
-        if ($removed) {
-            $file = null;
-        }
-
-        $this->assertTrue($removed);
+        Event::assertDispatched(FileRemovedFromStore::class);
+        Event::assertDispatched(FileDeleted::class);
     }
 
     #[DataProviderExternal(Providers::class, 'fileSearch')]
@@ -204,7 +202,7 @@ class StoreTest extends TestCase
     protected function createFileSearchStore(string $provider): Store
     {
         $store = Stores::create('Hypervel AI SDK Integration Test Store', provider: $provider);
-        $this->beforeApplicationDestroyed(fn (): bool => $store->delete());
+        $this->beforeApplicationDestroyed($store->delete(...));
 
         foreach (['hypervel', 'tailwind'] as $company) {
             // Upload separately so cleanup retains the ID if adding or indexing fails.

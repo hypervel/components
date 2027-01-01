@@ -8,6 +8,7 @@ use Hypervel\Ai\Contracts\Files\StorableFile;
 use Hypervel\Ai\Contracts\Gateway\FileGateway;
 use Hypervel\Ai\Contracts\Providers\FileProvider;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Ai\Gateway\Concerns\EncodesResourceIds;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
 use Hypervel\Ai\Gateway\Concerns\PreparesStorableFiles;
@@ -79,10 +80,14 @@ class OpenRouterFileGateway implements FileGateway
     public function deleteFile(FileProvider $provider, string $fileId): void
     {
         /** @var FileProvider&Provider $provider */
-        $this->withErrorHandling(
+        $response = $this->withErrorHandling(
             $provider->name(),
             fn () => $this->client($provider)
-                ->delete("files/{$this->resourceId($fileId)}")
+                ->delete("files/{$this->resourceId($fileId)}")->throwUnlessStatus(200)
         );
+
+        if ($response->json('id') !== $fileId || $response->json('type') !== 'file_deleted') {
+            throw new AiException("Provider [{$provider->name()}] did not confirm file deletion.");
+        }
     }
 }

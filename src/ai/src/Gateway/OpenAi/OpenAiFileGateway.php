@@ -75,11 +75,7 @@ class OpenAiFileGateway implements FileGateway
     public function deleteFile(FileProvider $provider, string $fileId): void
     {
         /** @var FileProvider&Provider $provider */
-        $this->withErrorHandling(
-            $provider->name(),
-            fn () => $this->client($provider)
-                ->delete("files/{$this->resourceId($fileId)}")
-        );
+        $this->deleteResource($provider, "files/{$this->resourceId($fileId)}");
     }
 
     /**

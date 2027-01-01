@@ -42,7 +42,7 @@ class BaseUrlTest extends TestCase
         Http::fake(fn (Request $request): PromiseInterface => match ([$request->method(), $request->url()]) {
             ['POST', "{$this->customUrl}/files"] => Http::response(['id' => 'file_123']),
             ['GET', "{$this->customUrl}/files/file_123"] => Http::response(['id' => 'file_123']),
-            ['DELETE', "{$this->customUrl}/files/file_123"] => Http::response(),
+            ['DELETE', "{$this->customUrl}/files/file_123"] => Http::response(['deleted' => true]),
             default => Http::response(['unexpected_url' => $request->url()], 500),
         });
         $stored = Files::put(Document::fromString('Hello, World!', 'text/plain')->as('hello.txt'), provider: 'openai');
@@ -73,14 +73,12 @@ class BaseUrlTest extends TestCase
         });
         $store = Stores::create('Local Store', provider: 'openai');
         $document = $store->add('file_123');
-        $removed = $store->remove($document->id());
-        $deleted = $store->delete();
+        $store->remove($document->id);
+        $store->delete();
 
         $this->assertSame('vs_123', $store->id);
         $this->assertSame('Local Store', $store->name);
-        $this->assertSame('vsfile_123', $document->id());
-        $this->assertTrue($removed);
-        $this->assertTrue($deleted);
+        $this->assertSame('vsfile_123', $document->id);
         Http::assertSentCount(5);
         $this->assertRequestSent('POST', "{$this->customUrl}/vector_stores");
         $this->assertRequestSent('GET', "{$this->customUrl}/vector_stores/vs_123");

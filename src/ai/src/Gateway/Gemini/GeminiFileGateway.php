@@ -86,7 +86,7 @@ class GeminiFileGateway implements FileGateway
 
         $this->withErrorHandling(
             $provider->name(),
-            fn () => $this->client($provider)->delete($this->baseUrl($provider) . "/{$fileId}")->throw(),
+            fn () => $this->client($provider)->delete($this->baseUrl($provider) . "/{$fileId}")->throwUnlessStatus(200),
         );
     }
 

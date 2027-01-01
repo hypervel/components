@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\OpenAi\Concerns;
 
+use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Ai\Gateway\Concerns\CreatesClient;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Http\Client\PendingRequest;
@@ -27,6 +28,18 @@ trait CreatesOpenAiClient
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout ?? 60,
         )->connection($this->httpConnection($provider));
+    }
+
+    private function deleteResource(Provider $provider, string $path): void
+    {
+        $response = $this->withErrorHandling(
+            $provider->name(),
+            fn () => $this->client($provider)->delete($path)->throwUnlessStatus(200),
+        );
+
+        if ($response->json('deleted') !== true) {
+            throw new AiException("Provider [{$provider->name()}] did not confirm deletion.");
+        }
     }
 
     /**

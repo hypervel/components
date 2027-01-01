@@ -99,7 +99,7 @@ class FileGatewayTest extends TestCase
     public function testDeleteFileSendsCorrectRequest(): void
     {
         Http::fake([
-            'openrouter.ai/*' => Http::response(['id' => 'or_file_abc123', 'deleted' => true]),
+            'openrouter.ai/*' => Http::response(['id' => 'or_file_abc123', 'type' => 'file_deleted']),
         ]);
 
         Files::delete('or_file_abc123', provider: 'openrouter');

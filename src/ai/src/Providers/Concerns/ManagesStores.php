@@ -89,7 +89,7 @@ trait ManagesStores
     /**
      * Add a file to a vector store.
      */
-    public function addFileToStore(string $storeId, HasProviderId $file, array $metadata = []): string
+    public function addFileToStore(string $storeId, HasProviderId $file, array $metadata = []): StoreDocument
     {
         $invocationId = (string) Str::uuid7();
 
@@ -107,14 +107,14 @@ trait ManagesStores
                 fn () => $this->storeGateway()->addFile($this, $storeId, $file->id(), $metadata),
                 fn (Throwable $exception) => new AddingFileToStoreFailed($invocationId, $this, $storeId, $file->id(), $exception),
             ),
-            function (string $documentId) use ($invocationId, $storeId, $file): void {
+            function (StoreDocument $document) use ($invocationId, $storeId, $file): void {
                 if ($this->events->hasListeners(FileAddedToStore::class)) {
                     $this->events->dispatch(new FileAddedToStore(
                         $invocationId,
                         $this,
                         $storeId,
                         $file->id(),
-                        $documentId,
+                        $document->id,
                     ));
                 }
             }
@@ -140,11 +140,11 @@ trait ManagesStores
     /**
      * Remove a file from a vector store.
      */
-    public function removeFileFromStore(string $storeId, HasProviderId|string $documentId): bool
+    public function removeFileFromStore(string $storeId, StoreDocument|string $documentId): void
     {
         $invocationId = (string) Str::uuid7();
 
-        $documentId = $documentId instanceof HasProviderId ? $documentId->id() : $documentId;
+        $documentId = $documentId instanceof StoreDocument ? $documentId->id : $documentId;
 
         if (Ai::storesAreFaked()) {
             Ai::recordFileRemoval($storeId, $documentId);
@@ -159,28 +159,20 @@ trait ManagesStores
             ));
         }
 
-        return tap(
-            $this->dispatchingFailure(
-                fn () => $this->storeGateway()->removeFile($this, $storeId, $documentId),
-                fn (Throwable $exception) => new RemovingFileFromStoreFailed($invocationId, $this, $storeId, $documentId, $exception),
-            ),
-            function () use ($invocationId, $storeId, $documentId): void {
-                if ($this->events->hasListeners(FileRemovedFromStore::class)) {
-                    $this->events->dispatch(new FileRemovedFromStore(
-                        $invocationId,
-                        $this,
-                        $storeId,
-                        $documentId,
-                    ));
-                }
-            }
+        $this->dispatchingFailure(
+            fn () => $this->storeGateway()->removeFile($this, $storeId, $documentId),
+            fn (Throwable $exception) => new RemovingFileFromStoreFailed($invocationId, $this, $storeId, $documentId, $exception),
         );
+
+        if ($this->events->hasListeners(FileRemovedFromStore::class)) {
+            $this->events->dispatch(new FileRemovedFromStore($invocationId, $this, $storeId, $documentId));
+        }
     }
 
     /**
      * Delete a vector store by its ID.
      */
-    public function deleteStore(string $storeId): bool
+    public function deleteStore(string $storeId): void
     {
         $invocationId = (string) Str::uuid7();
 
@@ -188,7 +180,7 @@ trait ManagesStores
             Ai::recordStoreDeletion($storeId);
         }
 
-        $result = $this->storeGateway()->deleteStore($this, $storeId);
+        $this->storeGateway()->deleteStore($this, $storeId);
 
         if ($this->events->hasListeners(StoreDeleted::class)) {
             $this->events->dispatch(new StoreDeleted(
@@ -197,7 +189,5 @@ trait ManagesStores
                 $storeId,
             ));
         }
-
-        return $result;
     }
 }

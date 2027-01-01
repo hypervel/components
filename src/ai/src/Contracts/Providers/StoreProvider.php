@@ -7,6 +7,7 @@ namespace Hypervel\Ai\Contracts\Providers;
 use DateInterval;
 use Hypervel\Ai\Contracts\Files\HasProviderId;
 use Hypervel\Ai\Contracts\Gateway\StoreGateway;
+use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\Ai\Store;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
@@ -35,17 +36,17 @@ interface StoreProvider extends FileProvider
      *
      * @param array<string, mixed> $metadata
      */
-    public function addFileToStore(string $storeId, HasProviderId $file, array $metadata = []): string;
+    public function addFileToStore(string $storeId, HasProviderId $file, array $metadata = []): StoreDocument;
 
     /**
      * Remove a file from a vector store.
      */
-    public function removeFileFromStore(string $storeId, HasProviderId|string $fileId): bool;
+    public function removeFileFromStore(string $storeId, StoreDocument|string $documentId): void;
 
     /**
      * Delete a vector store by its ID.
      */
-    public function deleteStore(string $storeId): bool;
+    public function deleteStore(string $storeId): void;
 
     /**
      * Get the provider's store gateway.

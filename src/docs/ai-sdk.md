@@ -1181,7 +1181,7 @@ Route::get('/coach', function () {
 });
 ```
 
-Alternatively, you may iterate through the streamed events manually:
+`$stream->each($callback)` runs the callback for every event in the stream's captured context and ignores its return value. Use `foreach` to run in the caller's context or `break` to stop early. Leaving a stream early skips completion callbacks.
 
 ```php
 $stream = (new SalesCoach)->stream('Analyze this sales transcript...');
@@ -1412,7 +1412,7 @@ The window starts when the first delta arrives and flushes even while the provid
 
 Batches keep the first delta's ID and timestamp. Structural events, such as tool calls and completion, remain ordered with the preceding batches. The original events remain available on the response for replay. Events you broadcast yourself during generation, including from completion callbacks, may arrive before pending deltas; disable batching if your client depends on that order.
 
-Batching is skipped outside coroutines, inside database transactions and inside `Event::defer()` so delivery retains the caller's transaction and event-deferral behavior.
+Batching is skipped outside coroutines and inside database transactions so broadcasts stay in the caller's transaction.
 
 <a name="skipping-oversized-events"></a>
 #### Skipping Oversized Events
@@ -3867,10 +3867,12 @@ To remove a document from a store, pass the listed document or its document ID t
 $store->remove($document);
 ```
 
-The source file stays in the provider's [file storage](#files). To delete it too, pass the response from `add()` with `deleteFile: true`. OpenAI and Azure OpenAI also include the source file ID in listed documents, so those documents can be passed the same way:
+Removal and deletion return no value. If the provider does not confirm the operation, Hypervel throws before sending a success event.
+
+To delete the source file from [file storage](#files) too, pass the `StoreDocument` returned by `add()` to `removeAndDeleteFile()`. OpenAI and Azure OpenAI also include the source file ID in listed documents. The method checks for that ID before detaching the document. It deletes the file only after detachment succeeds. If deletion fails, the document stays detached.
 
 ```php
-$store->remove($document, deleteFile: true);
+$store->removeAndDeleteFile($document);
 ```
 
 Gemini listings omit the source file ID. When working with saved IDs, remove the document by its ID, then delete the source file by its own ID on the same provider:
@@ -3881,9 +3883,8 @@ use Hypervel\Ai\Stores;
 
 $store = Stores::get($storeId, provider: 'gemini');
 
-if ($store->remove($documentId)) {
-    Files::delete($fileId, provider: 'gemini');
-}
+$store->remove($documentId);
+Files::delete($fileId, provider: 'gemini');
 ```
 
 <a name="listing-store-documents"></a>
@@ -3908,7 +3909,7 @@ foreach ($store->documents() as $document) {
 
 The `status` property is a `Hypervel\Ai\Enums\StoreDocumentStatus` enum value of `Completed`, `Pending`, or `Failed`, or `null` if the provider does not report a status. You may use the `completed` method to determine if the provider has finished processing a document. Any metadata that was attached when the file was added is returned as an array.
 
-A document's ID is not always the same as the ID of the file it was created from, so you should pass the document itself, or its `id`, to the `remove` method. Gemini does not return the ID of the original file, so the `fileId` property will be `null` for Gemini stores.
+Pass the document or its `id` to `remove()`. To add the same file to another store on the same provider, pass its source `fileId` to `add()`. Gemini omits that ID from listings, so keep the document returned by `add()` if you need it.
 
 Since removing documents changes the pages returned by the provider, you should gather the documents you wish to remove using the `collect` method before removing them:
 

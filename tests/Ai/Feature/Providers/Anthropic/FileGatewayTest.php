@@ -92,7 +92,7 @@ class FileGatewayTest extends TestCase
     public function testDeleteFileEncodesTheIdAsASinglePathSegment(): void
     {
         Http::fake([
-            'api.anthropic.com/*' => Http::response(['id' => 'file-abc123']),
+            'api.anthropic.com/*' => Http::response(['id' => '../skills/skill-123?beta=true', 'type' => 'file_deleted']),
         ]);
 
         Files::delete('../skills/skill-123?beta=true', provider: 'anthropic');

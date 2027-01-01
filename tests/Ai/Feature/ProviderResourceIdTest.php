@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature;
 
 use Hypervel\Ai\AiManager;
+use Hypervel\Ai\Events\FileDeleted;
+use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Ai\Files;
 use Hypervel\Ai\Stores;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
@@ -34,19 +37,31 @@ class ProviderResourceIdTest extends TestCase
         $config->set('ai.providers.azure.url', 'https://test-resource.openai.azure.com');
     }
 
-    /**
-     * Fake every provider request.
-     */
-    protected function setUp(): void
+    #[TestWith(['openai', ['deleted' => false]])]
+    #[TestWith(['azure', ['deleted' => 'true']])]
+    #[TestWith(['anthropic', ['id' => 'another-file']])]
+    #[TestWith(['openrouter', ['id' => 'file-1', 'type' => 'file']])]
+    public function testProviderMustConfirmFileDeletion(string $provider, array $body): void
     {
-        parent::setUp();
+        Event::fake();
+        Http::fake(['*' => Http::response($body)]);
 
-        Http::fake();
+        $this->expectException(AiException::class);
+        try {
+            Files::delete('file-1', provider: $provider);
+        } finally {
+            Event::assertNotDispatched(FileDeleted::class);
+        }
     }
 
     #[DataProvider('fileIds')]
     public function testFileIdsAreSentAsASinglePathSegment(string $provider, string $url, string $id, string $encoded): void
     {
+        Http::fake(['*' => Http::response(match ($provider) {
+            'openai', 'azure' => ['id' => $id, 'deleted' => true],
+            'anthropic', 'openrouter' => ['id' => $id, 'type' => 'file_deleted'],
+            'gemini' => [],
+        })]);
         Files::delete($id, provider: $provider);
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request->url() === sprintf($url, $encoded));
@@ -69,6 +84,7 @@ class ProviderResourceIdTest extends TestCase
     #[DataProvider('storeIds')]
     public function testStoreIdsAreSentAsASinglePathSegment(string $provider, string $url, string $id, string $encoded): void
     {
+        Http::fake(['*' => Http::response($provider === 'gemini' ? [] : ['id' => $id, 'deleted' => true])]);
         Stores::delete($id, provider: $provider);
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request->url() === sprintf($url, $encoded));
@@ -89,6 +105,7 @@ class ProviderResourceIdTest extends TestCase
     #[DataProvider('storeDocumentIds')]
     public function testStoreDocumentIdsAreSentAsASinglePathSegment(string $provider, string $url, string $id, string $encoded): void
     {
+        Http::fake(['*' => Http::response($provider === 'gemini' ? [] : ['id' => $id, 'deleted' => true])]);
         $instance = $this->app->make(AiManager::class)->instance($provider);
 
         $instance->storeGateway()->removeFile($instance, 'store123', $id);
@@ -111,6 +128,7 @@ class ProviderResourceIdTest extends TestCase
     #[DataProvider('prefixedGeminiIds')]
     public function testGeminiResourceIdsCannotNameADifferentResourceThroughTheirPrefix(string $operation, string $id, string $url): void
     {
+        Http::fake();
         $gemini = $this->app->make(AiManager::class)->instance('gemini');
 
         match ($operation) {
@@ -140,6 +158,8 @@ class ProviderResourceIdTest extends TestCase
     #[TestWith(['..'])]
     public function testDotSegmentIdsAreRejectedBeforeARequestIsSent(string $id): void
     {
+        Http::fake();
+
         try {
             Files::delete($id, provider: 'openai');
             $this->fail('The ID must be rejected.');

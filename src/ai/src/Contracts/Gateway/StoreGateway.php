@@ -6,6 +6,7 @@ namespace Hypervel\Ai\Contracts\Gateway;
 
 use DateInterval;
 use Hypervel\Ai\Contracts\Providers\StoreProvider;
+use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\Ai\Store;
 use Hypervel\Support\Collection;
 
@@ -42,7 +43,7 @@ interface StoreGateway
         string $storeId,
         string $fileId,
         array $metadata = [],
-    ): string;
+    ): StoreDocument;
 
     /**
      * Remove a file from a vector store.
@@ -51,7 +52,7 @@ interface StoreGateway
         StoreProvider $provider,
         string $storeId,
         string $documentId,
-    ): bool;
+    ): void;
 
     /**
      * Delete a vector store by its ID.
@@ -59,5 +60,5 @@ interface StoreGateway
     public function deleteStore(
         StoreProvider $provider,
         string $storeId,
-    ): bool;
+    ): void;
 }

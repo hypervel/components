@@ -6,11 +6,16 @@ namespace Hypervel\Tests\Ai\Feature\Providers\OpenAi;
 
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Enums\StoreDocumentStatus;
+use Hypervel\Ai\Events\FileRemovedFromStore;
+use Hypervel\Ai\Events\RemovingFileFromStoreFailed;
+use Hypervel\Ai\Events\StoreDeleted;
+use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Ai\Providers\OpenAiProvider;
 use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\Ai\Stores;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -114,9 +119,10 @@ class StoreGatewayTest extends TestCase
         Http::fake(['api.openai.com/*' => Http::response(['id' => 'doc-456'])]);
         $provider = $this->openAiProvider();
 
-        $documentId = $provider->storeGateway()->addFile($provider, 'vs-123', 'file-789');
+        $document = $provider->storeGateway()->addFile($provider, 'vs-123', 'file-789');
 
-        $this->assertSame('doc-456', $documentId);
+        $this->assertSame('doc-456', $document->id);
+        $this->assertSame('file-789', $document->fileId);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://api.openai.com/v1/vector_stores/vs-123/files'
             && ($request->data()['file_id'] ?? null) === 'file-789');
@@ -147,9 +153,8 @@ class StoreGatewayTest extends TestCase
         Http::fake(['api.openai.com/*' => Http::response(['deleted' => true])]);
         $provider = $this->openAiProvider();
 
-        $result = $provider->storeGateway()->removeFile($provider, 'vs-123', 'doc-456');
+        $provider->storeGateway()->removeFile($provider, 'vs-123', 'doc-456');
 
-        $this->assertTrue($result);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
             && $request->url() === 'https://api.openai.com/v1/vector_stores/vs-123/files/doc-456');
     }
@@ -158,12 +163,43 @@ class StoreGatewayTest extends TestCase
     {
         Http::fake(['api.openai.com/*' => Http::response(['deleted' => true])]);
 
-        $result = Stores::delete('vs-123', provider: 'openai');
+        Stores::delete('vs-123', provider: 'openai');
 
-        $this->assertTrue($result);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
             && $request->url() === 'https://api.openai.com/v1/vector_stores/vs-123'
             && $request->hasHeader('Authorization', 'Bearer test-key'));
+    }
+
+    public function testFailedRemovalLeavesTheSourceFileAlone(): void
+    {
+        Event::fake();
+        Http::fake([
+            '*/vs-123' => Http::response($this->fakeOpenAiStoreResponse()),
+            '*' => Http::response(['deleted' => false]),
+        ]);
+        $store = Stores::get('vs-123', provider: 'openai');
+
+        $this->expectException(AiException::class);
+        try {
+            $store->removeAndDeleteFile(new StoreDocument('file-1', 'file-1'));
+        } finally {
+            Event::assertDispatchedTimes(RemovingFileFromStoreFailed::class, 1);
+            Event::assertNotDispatched(FileRemovedFromStore::class);
+            Http::assertSentCount(2);
+        }
+    }
+
+    public function testUnconfirmedStoreDeletionDoesNotDispatchSuccess(): void
+    {
+        Event::fake();
+        Http::fake(['*' => Http::response(['id' => 'vs-123'])]);
+
+        $this->expectException(AiException::class);
+        try {
+            Stores::delete('vs-123', provider: 'openai');
+        } finally {
+            Event::assertNotDispatched(StoreDeleted::class);
+        }
     }
 
     public function testRemoveFileEncodesTheStoreAndDocumentIdsAsSinglePathSegments(): void
@@ -320,7 +356,7 @@ class StoreGatewayTest extends TestCase
         ]);
         $store = Stores::get('vs-123', provider: 'openai');
 
-        $this->assertTrue($store->remove($store->documents()->first(), deleteFile: true));
+        $store->removeAndDeleteFile($store->documents()->first());
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
             && $request->url() === 'https://api.openai.com/v1/vector_stores/vs-123/files/file-1');

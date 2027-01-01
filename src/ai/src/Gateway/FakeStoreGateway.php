@@ -138,11 +138,12 @@ class FakeStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Add a file to a vector store.
      */
-    public function addFile(StoreProvider $provider, string $storeId, string $fileId, array $metadata = []): string
+    public function addFile(StoreProvider $provider, string $storeId, string $fileId, array $metadata = []): StoreDocument
     {
-        $this->documents[$storeId][$fileId] = new StoreDocument($fileId, $fileId, StoreDocumentStatus::Completed, $metadata);
+        $document = new StoreDocument($fileId, $fileId, StoreDocumentStatus::Completed, $metadata);
+        $this->documents[$storeId][$fileId] = $document;
 
-        return $fileId;
+        return $document;
     }
 
     /**
@@ -158,21 +159,17 @@ class FakeStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Remove a file from a vector store.
      */
-    public function removeFile(StoreProvider $provider, string $storeId, string $documentId): bool
+    public function removeFile(StoreProvider $provider, string $storeId, string $documentId): void
     {
         unset($this->documents[$storeId][$documentId]);
-
-        return true;
     }
 
     /**
      * Delete a vector store by its ID.
      */
-    public function deleteStore(StoreProvider $provider, string $storeId): bool
+    public function deleteStore(StoreProvider $provider, string $storeId): void
     {
         unset($this->documents[$storeId]);
-
-        return true;
     }
 
     /**

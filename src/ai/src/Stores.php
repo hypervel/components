@@ -47,9 +47,9 @@ class Stores
     /**
      * Delete a vector store.
      */
-    public static function delete(string $storeId, Provider|Lab|string|null $provider = null): bool
+    public static function delete(string $storeId, Provider|Lab|string|null $provider = null): void
     {
-        return Ai::fakeableStoreProvider($provider instanceof Lab ? $provider->value : $provider)->deleteStore($storeId);
+        Ai::fakeableStoreProvider($provider instanceof Lab ? $provider->value : $provider)->deleteStore($storeId);
     }
 
     /**

@@ -97,7 +97,7 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Add a file to a vector store.
      */
-    public function addFile(StoreProvider $provider, string $storeId, string $fileId, array $metadata = []): string
+    public function addFile(StoreProvider $provider, string $storeId, string $fileId, array $metadata = []): StoreDocument
     {
         /** @var Provider&StoreProvider $provider */
         $storeId = $this->normalizeStoreId($storeId);
@@ -124,7 +124,7 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
             throw new AiException('Gemini Error: [invalid_response] File import completed without a document name.');
         }
 
-        return basename($documentName);
+        return new StoreDocument(basename($documentName), $fileId, StoreDocumentStatus::Completed, $metadata);
     }
 
     /**
@@ -231,7 +231,7 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Remove a file from a vector store.
      */
-    public function removeFile(StoreProvider $provider, string $storeId, string $documentId): bool
+    public function removeFile(StoreProvider $provider, string $storeId, string $documentId): void
     {
         /** @var Provider&StoreProvider $provider */
         $storeId = $this->normalizeStoreId($storeId);
@@ -239,25 +239,21 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
 
         // Gemini only accepts force as a query parameter, and refuses to delete a document that still has chunks without it...
         $this->withErrorHandling($provider->name(), fn () => $this->client($provider)
-            ->delete($this->baseUrl($provider) . "/{$documentId}?force=true")->throw());
-
-        return true;
+            ->delete($this->baseUrl($provider) . "/{$documentId}?force=true")->throwUnlessStatus(200));
     }
 
     /**
      * Delete a vector store by its ID.
      */
-    public function deleteStore(StoreProvider $provider, string $storeId): bool
+    public function deleteStore(StoreProvider $provider, string $storeId): void
     {
         /** @var Provider&StoreProvider $provider */
         $storeId = $this->normalizeStoreId($storeId);
 
         $this->withErrorHandling(
             $provider->name(),
-            fn () => $this->client($provider)->delete($this->baseUrl($provider) . "/{$storeId}?force=true")->throw(),
+            fn () => $this->client($provider)->delete($this->baseUrl($provider) . "/{$storeId}?force=true")->throwUnlessStatus(200),
         );
-
-        return true;
     }
 
     /**

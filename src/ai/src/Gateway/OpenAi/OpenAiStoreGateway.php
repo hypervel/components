@@ -91,7 +91,7 @@ class OpenAiStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Add a file to a vector store.
      */
-    public function addFile(StoreProvider $provider, string $storeId, string $fileId, array $metadata = []): string
+    public function addFile(StoreProvider $provider, string $storeId, string $fileId, array $metadata = []): StoreDocument
     {
         /** @var Provider&StoreProvider $provider */
         $response = $this->withErrorHandling(
@@ -103,7 +103,12 @@ class OpenAiStoreGateway implements StoreGateway, ListsStoreFiles
                 ]))
         );
 
-        return $response->json('id');
+        return new StoreDocument(
+            id: $response->json('id'),
+            fileId: $fileId,
+            status: $this->documentStatus($response->json('status')),
+            metadata: $response->json('attributes') ?? $metadata,
+        );
     }
 
     /**
@@ -157,31 +162,19 @@ class OpenAiStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Remove a file from a vector store.
      */
-    public function removeFile(StoreProvider $provider, string $storeId, string $documentId): bool
+    public function removeFile(StoreProvider $provider, string $storeId, string $documentId): void
     {
         /** @var Provider&StoreProvider $provider */
-        $response = $this->withErrorHandling(
-            $provider->name(),
-            fn () => $this->client($provider)
-                ->delete("vector_stores/{$this->resourceId($storeId)}/files/{$this->resourceId($documentId)}")
-        );
-
-        return $response->json('deleted', false);
+        $this->deleteResource($provider, "vector_stores/{$this->resourceId($storeId)}/files/{$this->resourceId($documentId)}");
     }
 
     /**
      * Delete a vector store by its ID.
      */
-    public function deleteStore(StoreProvider $provider, string $storeId): bool
+    public function deleteStore(StoreProvider $provider, string $storeId): void
     {
         /** @var Provider&StoreProvider $provider */
-        $response = $this->withErrorHandling(
-            $provider->name(),
-            fn () => $this->client($provider)
-                ->delete("vector_stores/{$this->resourceId($storeId)}")
-        );
-
-        return $response->json('deleted', false);
+        $this->deleteResource($provider, "vector_stores/{$this->resourceId($storeId)}");
     }
 
     /**

@@ -16,7 +16,6 @@ use Hypervel\Ai\Files;
 use Hypervel\Ai\Files\Document;
 use Hypervel\Ai\Files\LocalDocument;
 use Hypervel\Ai\Files\ProviderDocument;
-use Hypervel\Ai\Responses\AddedDocumentResponse;
 use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\Ai\Responses\Data\StoreFileCounts;
 use Hypervel\Ai\Responses\StoredFileResponse;
@@ -34,6 +33,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
+use TypeError;
 
 use function Hypervel\Support\days;
 use function trim;
@@ -47,7 +47,7 @@ class StoreFakeTest extends TestCase
         Stores::fake();
         $store = Stores::create('Documents', provider: Lab::OpenAI);
         $this->assertSame($store->id, Stores::get($store->id, provider: Lab::OpenAI)->id);
-        $this->assertTrue(Stores::delete($store->id, provider: Lab::OpenAI));
+        Stores::delete($store->id, provider: Lab::OpenAI);
         Stores::assertDeleted($store->id);
     }
 
@@ -169,25 +169,36 @@ class StoreFakeTest extends TestCase
         $searchable = $store->add(new ProviderDocument('file_123'));
 
         $this->assertSame('file_123', $searchable->id);
-        $this->assertSame('file_123', $searchable->fileId());
+        $this->assertSame('file_123', $searchable->fileId);
     }
 
-    public function testCanRemoveFileFromStoreWithProviderId(): void
+    public function testAddingAStoreDocumentCannotImportItsIdAsAFile(): void
+    {
+        Stores::fake();
+        $store = Stores::create('My Store');
+
+        $this->expectException(TypeError::class);
+        $store->add(new StoreDocument('document_456', 'file_123'));
+    }
+
+    public function testCanDetachAStoreDocument(): void
     {
         Stores::fake();
 
-        $result = Stores::create('My Store')->remove(new ProviderDocument('file_123'));
+        $store = Stores::create('My Store');
+        $store->remove(new StoreDocument('document_456', 'file_123'));
 
-        $this->assertTrue($result);
+        $store->assertRemoved('document_456');
     }
 
     public function testCanRemoveFileFromStoreWithStringId(): void
     {
         Stores::fake();
 
-        $result = Stores::create('My Store')->remove('file_123');
+        $store = Stores::create('My Store');
+        $store->remove('file_123');
 
-        $this->assertTrue($result);
+        $store->assertRemoved('file_123');
     }
 
     public function testCanAddStorableFileToStore(): void
@@ -385,22 +396,23 @@ class StoreFakeTest extends TestCase
         $stored = new StoredFileResponse('file_123');
 
         $provider->expects('putFile')->with(Argument::same($file))->returns($stored);
-        $provider->expects('addFileToStore')->with('store_123', Argument::same($stored), [])->returns('document_456');
-        $provider->expects('removeFileFromStore')->with('store_123', Argument::type(AddedDocumentResponse::class))->returns(true);
+        $provider->expects('addFileToStore')->with('store_123', Argument::same($stored), [])->returns(new StoreDocument('document_456', 'file_123'));
+        $provider->expects('removeFileFromStore')->with('store_123', Argument::type(StoreDocument::class));
         $provider->expects('deleteFile')->with('file_123');
 
         $store = new Store($provider, 'store_123', 'My Store', new StoreFileCounts(0, 0, 0), true);
         $document = $store->add($file);
 
-        $this->assertSame('document_456', $document->id());
-        $this->assertTrue($store->remove($document, deleteFile: true));
+        $this->assertSame('document_456', $document->id);
+        $store->removeAndDeleteFile($document);
     }
 
     public function testRemovingAFileCanFakeItsDeletion(): void
     {
         Stores::fake();
 
-        $this->assertTrue(Stores::create('My Store')->remove('file_123', deleteFile: true));
+        $store = Stores::create('My Store');
+        $store->removeAndDeleteFile($store->add('file_123'));
 
         Files::assertDeleted('file_123');
     }
@@ -521,7 +533,7 @@ class StoreFakeTest extends TestCase
     {
         Stores::fake()->withDocuments('vs_1', [new StoreDocument('doc_1', 'file_2')]);
         $store = Stores::get('vs_1');
-        $this->assertTrue($store->remove($store->documents()->first(), deleteFile: true));
+        $store->removeAndDeleteFile($store->documents()->first());
 
         $store->assertRemoved('doc_1');
         Files::assertDeleted('file_2');
