@@ -6,6 +6,8 @@ namespace Hypervel\Passkeys\Actions;
 
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Contracts\Auth\StatefulGuard;
+use Hypervel\Database\ConnectionName;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Passkeys\Concerns\DispatchesEvents;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Events\PasskeyVerified;
@@ -14,7 +16,6 @@ use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\Passkeys;
 use Hypervel\Passkeys\Support\WebAuthn;
 use Hypervel\Support\Facades\Date;
-use Hypervel\Support\Facades\DB;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use RuntimeException;
 use Webauthn\AuthenticatorAssertionResponse;
@@ -52,7 +53,10 @@ class VerifyPasskey
         $passkeyModel = Passkeys::passkeyModel();
 
         // The row lock only holds inside a transaction on the passkey model's own connection.
-        return DB::connection((new $passkeyModel)->getConnectionName())->transaction(function () use ($credential, $options, $user, $response, $ownerType): Passkey {
+        $connection = (new $passkeyModel)->getConnection();
+        ConnectionName::requireWritable($connection->getNameWithReadWriteType());
+
+        return $connection->transaction(function () use ($credential, $options, $user, $response, $ownerType): Passkey {
             $passkey = $this->getPasskey($credential, lock: true);
 
             $this->ensurePasskeyBelongsToUser($passkey, $user);
@@ -106,7 +110,7 @@ class VerifyPasskey
         $credentialId = Base64UrlSafe::encodeUnpadded($credential->rawId);
         $passkeyModel = Passkeys::passkeyModel();
 
-        $query = $passkeyModel::query()->where('credential_id', $credentialId);
+        $query = $passkeyModel::query()->requireWriter()->where('credential_id', $credentialId);
 
         if ($lock) {
             $query->lockForUpdate();
@@ -153,11 +157,13 @@ class VerifyPasskey
             throw InvalidPasskeyException::make(__('Passkey not recognized. It may have been removed from your account.'));
         }
 
-        $user = $passkey->user;
+        $user = $passkey->user()->requireWriter()->getResults();
 
         if (! $user instanceof PasskeyUser) {
             throw InvalidPasskeyException::make(__('Passkey not recognized. It may have been removed from your account.'));
         }
+
+        $passkey->setRelation('user', $user);
 
         return $user;
     }
@@ -237,9 +243,13 @@ class VerifyPasskey
      */
     public function updatePasskey(Passkey $passkey, CredentialRecord $source): void
     {
-        $passkey->forceFill([
+        $saved = $passkey->forceFill([
             'credential' => json_decode(WebAuthn::toJson($source), true, flags: JSON_THROW_ON_ERROR),
             'last_used_at' => Date::now(),
         ])->save();
+
+        if (! $saved) {
+            throw new ModelWriteCanceledException($passkey, 'verification');
+        }
     }
 }

@@ -22,7 +22,7 @@ trait PasskeyAuthenticatable
      */
     public static function bootPasskeyAuthenticatable(): void
     {
-        static::deleting(static function (Model $model): void {
+        static::deleted(static function (Model $model): void {
             if (method_exists($model, 'isForceDeleting') && ! $model->isForceDeleting()) {
                 return;
             }

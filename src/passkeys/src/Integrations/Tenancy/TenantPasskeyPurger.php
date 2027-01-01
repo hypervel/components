@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passkeys\Integrations\Tenancy;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Passkey;
@@ -56,6 +57,7 @@ class TenantPasskeyPurger implements ResumableTenantExternalStateCleaner
         /** @var Passkey $passkey */
         $passkey = new $passkeyModel;
         $passkeyConnection = $passkey->getConnection();
+        ConnectionName::requireWritable($passkeyConnection->getNameWithReadWriteType());
         $passkeyTable = $passkey->getTable();
 
         if (! $passkeyConnection->getSchemaBuilder()->hasTable($passkeyTable)) {
@@ -85,7 +87,7 @@ class TenantPasskeyPurger implements ResumableTenantExternalStateCleaner
             while ($remainingChunks > 0) {
                 $ownerIds = $ownerConnection
                     ->table($ownerTable)
-                    ->useWritePdo()
+                    ->requireWriter()
                     ->where('tenant_id', $tenantKey)
                     ->forPageAfterId($chunkSize, $lastKey, $ownerKeyName)
                     ->pluck($ownerKeyName)

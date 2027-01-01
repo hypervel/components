@@ -32,6 +32,7 @@ class PruneOrphanedPasskeys
         $passkeyModel = Passkeys::passkeyModel();
 
         $passkeyModel::query()
+            ->requireWriter()
             ->select('user_type')
             ->distinct()
             ->orderBy('user_type')
@@ -83,6 +84,7 @@ class PruneOrphanedPasskeys
         $deleted = 0;
 
         $passkeyModel::query()
+            ->requireWriter()
             ->where('user_type', $userType)
             ->chunkById($chunkSize, function (Collection $passkeys) use ($passkeyModel, $ownerClass, $dryRun, &$deleted): void {
                 $orphanedPasskeyIds = $this->orphanedPasskeyIds($passkeys, $ownerClass);
@@ -125,7 +127,7 @@ class PruneOrphanedPasskeys
         }
 
         $existingOwnerIds = $owner->newQueryWithoutScopes()
-            ->useWritePdo()
+            ->requireWriter()
             ->whereIn($ownerKeyName, $ownerIds)
             ->pluck($ownerKeyName)
             ->map(static fn (mixed $identifier): string => (string) $identifier)

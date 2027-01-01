@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passkeys\Feature\Actions;
 
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Passkeys\Actions\VerifyPasskey;
 use Hypervel\Passkeys\Events\PasskeyVerified;
 use Hypervel\Passkeys\Exceptions\InvalidPasskeyException;
@@ -21,6 +22,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use PDO;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 use UnitEnum;
@@ -94,6 +96,23 @@ class VerifyPasskeyTest extends TestCase
             static fn (PasskeyVerified $event): bool => $event->user->is($user)
                 && $event->passkey->is($passkey),
         );
+    }
+
+    public function testCanceledCounterUpdateStopsVerification(): void
+    {
+        [$user, $credentialId] = $this->createStoredPasskeyCredential();
+        Passkey::updating(static fn () => false);
+        $credential = PublicKeyCredential::create('public-key', $credentialId, $this->createStub(AuthenticatorAssertionResponse::class));
+        $action = Double::for(new VerifyPasskey)->passthru();
+        $action->expects('validate')->returns($this->createCredentialSource($user->getPasskeyUserHandle(), $credentialId, counter: 1));
+        Event::fake([PasskeyVerified::class]);
+
+        try {
+            $action($credential, $this->createRequestOptions());
+            $this->fail('Verification completed without saving the counter.');
+        } catch (ModelWriteCanceledException) {
+            Event::assertNotDispatched(PasskeyVerified::class);
+        }
     }
 
     public function testItThrowsExceptionWhenResponseIsNotAnAssertionResponse(): void
@@ -399,6 +418,32 @@ class VerifyPasskeyTest extends TestCase
         $this->expectExceptionMessageIs('Passkey verification options must contain a relying party ID.');
 
         $action->host($options);
+    }
+
+    #[WithConfig('database.connections.passkeys', ['driver' => 'sqlite', 'database' => ':memory:'])]
+    #[WithConfig('database.connections.owners', ['driver' => 'sqlite', 'database' => ':memory:', 'sticky' => false])]
+    public function testLoginLoadsTheOwnerOnceFromItsOwnWriter(): void
+    {
+        Passkeys::usePasskeyModel(CustomConnectionPasskey::class);
+        $owners = DB::connection('owners');
+        $owners->statement('create table users (id integer primary key)');
+        $owners->statement('insert into users values (1)');
+        $reader = new PDO('sqlite::memory:');
+        $reader->exec('create table users (id integer primary key)');
+        $owners->setReadPdo($reader);
+        $this->assertNull(User::on('owners')->find(1));
+
+        $passkey = (new CustomConnectionPasskey)->forceFill(['user_type' => (new User)->getMorphClass(), 'user_id' => 1]);
+        $verifier = new ConnectionAwareVerifyPasskey($passkey, $this->createStub(AuthenticatorAssertionResponse::class));
+        $credential = PublicKeyCredential::create('public-key', random_bytes(32), $this->createStub(AuthenticatorResponse::class));
+        $options = $this->createRequestOptions();
+
+        $owners->enableQueryLog();
+        $result = DB::usingConnection('owners', fn () => $verifier($credential, $options));
+
+        $this->assertTrue($result->relationLoaded('user'));
+        $this->assertSame(1, $result->user->getKey());
+        $this->assertCount(1, $owners->getQueryLog());
     }
 
     #[WithConfig('database.connections.passkeys', [

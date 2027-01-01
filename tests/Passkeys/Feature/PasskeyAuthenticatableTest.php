@@ -16,6 +16,7 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use PHPUnit\Framework\Attributes\TestWith;
 use Webauthn\AuthenticatorResponse;
 use Webauthn\PublicKeyCredential;
 
@@ -199,6 +200,16 @@ class PasskeyAuthenticatableTest extends TestCase
         $this->assertSame(0, Passkey::query()->count());
     }
 
+    public function testCanceledOwnerDeletionKeepsThePasskeys(): void
+    {
+        $user = User::create(['name' => 'Owner', 'email' => 'owner@example.com']);
+        $passkey = $this->createPasskeyForUser($user, 'keep-me');
+        User::deleting(static fn () => false);
+
+        $this->assertFalse($user->delete());
+        $this->assertTrue($passkey->is($passkey->fresh()));
+    }
+
     public function testSoftDeletingOwnerPreservesRelatedPasskeys(): void
     {
         $this->createSoftDeletingUsersTable();
@@ -231,6 +242,25 @@ class PasskeyAuthenticatableTest extends TestCase
         $user->forceDelete();
 
         $this->assertSame(0, Passkey::query()->count());
+    }
+
+    #[WithConfig('database.connections.credentials', ['driver' => 'sqlite', 'database' => ':memory:'])]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testOwnerUsesItsOwnDefaultConnection(bool $eager): void
+    {
+        $user = User::create(['name' => 'Owner', 'email' => 'owner@example.com']);
+        Schema::connection('credentials')->create('passkeys', function (Blueprint $table): void {
+            $table->id();
+            $table->morphs('user');
+        });
+        $query = Passkey::on('credentials');
+        $query->insert(['user_type' => $user->getMorphClass(), 'user_id' => $user->getKey()]);
+
+        $passkey = ($eager ? $query->with('user') : $query)->firstOrFail();
+
+        $this->assertSame($eager, $passkey->relationLoaded('user'));
+        $this->assertTrue($user->is($passkey->user));
     }
 
     #[WithConfig('database.connections.passkey_users_testing', [

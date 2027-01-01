@@ -800,7 +800,7 @@ public function register(): void
 }
 ```
 
-Passkeys dispatches `PasskeyRegistered`, `PasskeyVerified`, and `PasskeyDeleted` after their corresponding operation succeeds. You may listen for these events using Hypervel's normal event listener conventions.
+Passkeys dispatches `PasskeyRegistered`, `PasskeyVerified`, and `PasskeyDeleted` after each operation succeeds. If a model listener cancels the write, the action throws `Hypervel\Database\Eloquent\ModelWriteCanceledException` before dispatching the event. Verification must save the updated credential before login can proceed.
 
 <a name="passkey-models"></a>
 ### Passkey Models
@@ -847,6 +847,8 @@ use Hypervel\Passkeys\Passkeys;
 Passkeys::usePasskeyModel(Passkey::class);
 ```
 
+Passkeys and their owners can use separate databases. Configure each connection on its model. The `user` relationship uses the owner model's connection, falling back to the current default. Verification locks the credential on the passkey writer. Passwordless login also reads the owner from the owner's writer.
+
 <a name="authenticator-icons"></a>
 ### Authenticator Icons
 
@@ -888,7 +890,7 @@ Aaguids::iconFor($aaguid, theme: 'dark');
 <a name="passkey-cleanup"></a>
 ### Passkey Cleanup
 
-`PasskeyAuthenticatable` deletes related passkeys during normal Eloquent instance deletes and force deletes. Reversible soft deletes preserve passkeys.
+`PasskeyAuthenticatable` removes passkeys after an Eloquent instance delete or force delete succeeds. A canceled delete or reversible soft delete preserves them. If the records share a connection, wrap the delete in a transaction to roll back both changes together. With separate databases, a failed cleanup can leave orphaned passkeys.
 
 Polymorphic ownership cannot provide database-level cascading deletes for every owner table. Mass deletes, quiet deletes, and raw SQL can bypass model events and leave orphaned passkeys. Hypervel Passkeys includes a cleanup command:
 

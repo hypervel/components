@@ -110,6 +110,7 @@ class PasskeysServiceProvider extends ServiceProvider
 
             return $passkeys->getRelated()
                 ->resolveRouteBindingQuery($passkeys, $value)
+                ->requireWriter()
                 ->firstOrFail();
         });
     }

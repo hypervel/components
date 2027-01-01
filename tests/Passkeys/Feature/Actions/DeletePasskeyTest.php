@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Passkeys\Feature\Actions;
 
 use Hypervel\Auth\GenericUser;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Passkeys\Actions\DeletePasskey;
 use Hypervel\Passkeys\Events\PasskeyDeleted;
 use Hypervel\Passkeys\Passkey;
@@ -60,6 +61,24 @@ class DeletePasskeyTest extends TestCase
             static fn (PasskeyDeleted $event): bool => $event->user->is($user)
                 && $event->passkey->is($passkey),
         );
+
+        app(DeletePasskey::class)($user, $passkey);
+        Event::assertDispatchedTimes(PasskeyDeleted::class, 1);
+    }
+
+    public function testCanceledDeleteDoesNotReportSuccess(): void
+    {
+        $user = User::create(['name' => 'Owner', 'email' => 'owner@example.com']);
+        $passkey = $this->createPasskeyForUser($user, 'keep-me');
+        Passkey::deleting(static fn () => false);
+        Event::fake([PasskeyDeleted::class]);
+
+        try {
+            app(DeletePasskey::class)($user, $passkey);
+            $this->fail('A canceled deletion reported success.');
+        } catch (ModelWriteCanceledException) {
+            Event::assertNotDispatched(PasskeyDeleted::class);
+        }
     }
 
     public function testItDeletesAnotherUsersPasskeyForAnActorThatDoesNotOwnPasskeys(): void
