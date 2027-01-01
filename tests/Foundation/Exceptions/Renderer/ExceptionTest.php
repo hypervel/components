@@ -47,6 +47,7 @@ class ExceptionTest extends TestCase
     public function testApplicationQueriesKeepPlaceholders(): void
     {
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->returns(null);
         $connection->expects('prepareBindings')->never();
 

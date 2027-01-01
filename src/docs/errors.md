@@ -37,36 +37,23 @@ During local development, you should set the `APP_DEBUG` environment variable to
 
 In Hypervel, exception reporting is used to log exceptions or send them to an external service like [SonicStack](https://sonicstack.io) or [Sentry](https://github.com/hypervel/sentry). By default, exceptions will be logged based on your [logging](/docs/{{version}}/logging) configuration. However, you are free to log exceptions however you wish.
 
-If you need to report different types of exceptions in different ways, you may use the `report` exception method in your application's `bootstrap/app.php` to register a closure that should be executed when an exception of a given type needs to be reported. Hypervel will determine what type of exception the closure reports by examining the type-hint of the closure:
+Register reporters in `bootstrap/app.php` with `$exceptions->report()`. Type the first parameter to select the exceptions to handle. The optional second parameter receives the log context.
+
+Hypervel calls the [exception's own report method](#renderable-exceptions), then each matching reporter, then the default logger. Return values are ignored. Call `withoutDefaultLogging()` on a registration to skip the default logger for matching exceptions. Other reporters, including Sentry and OpenTelemetry, still run.
 
 ```php
 use App\Exceptions\InvalidOrderException;
+use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Support\Facades\Log;
 
 ->withExceptions(function (Exceptions $exceptions): void {
-    $exceptions->report(function (InvalidOrderException $e) {
-        // ...
-    });
+    $exceptions->report(static function (InvalidOrderException $exception, array $context): void {
+        Log::channel('orders')->warning($exception->getMessage(), $context);
+    })->withoutDefaultLogging();
 })
 ```
 
-When you register a custom exception reporting callback using the `report` method, Hypervel will still log the exception using the default logging configuration for the application. If you wish to stop the propagation of the exception to the default logging stack, you may use the `stop` method when defining your reporting callback or return `false` from the callback:
-
-```php
-use App\Exceptions\InvalidOrderException;
-
-->withExceptions(function (Exceptions $exceptions): void {
-    $exceptions->report(function (InvalidOrderException $e) {
-        // ...
-    })->stop();
-
-    $exceptions->report(function (InvalidOrderException $e) {
-        return false;
-    });
-})
-```
-
-> [!NOTE]
-> To customize the exception reporting for a given exception, you may also utilize [reportable exceptions](/docs/{{version}}/errors#renderable-exceptions).
+For conditional logging, choose the channel and level inside the reporter. To exclude an exception from all reporting, use `dontReport()` or `dontReportWhen()`.
 
 <a name="global-log-context"></a>
 #### Global Log Context
@@ -170,7 +157,7 @@ report($caught); // ignored
 
 When messages are written to your application's [logs](/docs/{{version}}/logging), the messages are written at a specified [log level](/docs/{{version}}/logging#log-levels), which indicates the severity or importance of the message being logged.
 
-As noted above, even when you register a custom exception reporting callback using the `report` method, Hypervel will still log the exception using the default logging configuration for the application; however, since the log level can sometimes influence the channels on which a message is logged, you may wish to configure the log level that certain exceptions are logged at.
+The log level can affect which channels receive an exception. Set it by exception class to control how the default logger handles the report.
 
 To accomplish this, you may use the `level` exception method in your application's `bootstrap/app.php` file. This method receives the exception type as its first argument and the log level as its second argument:
 
@@ -391,24 +378,7 @@ public function render(Request $request): Response|bool
 }
 ```
 
-If your exception contains custom reporting logic that is only necessary when certain conditions are met, you may need to instruct Hypervel to sometimes report the exception using the default exception handling configuration. To accomplish this, you may return `false` from the exception's `report` method:
-
-```php
-/**
- * Report the exception.
- */
-public function report(): bool
-{
-    if (/** Determine if the exception needs custom reporting */) {
-
-        // ...
-
-        return true;
-    }
-
-    return false;
-}
-```
+An exception's `report()` method can send additional information to a service. Use a [registered reporter](#reporting-exceptions) to control default logging.
 
 > [!NOTE]
 > You may type-hint any required dependencies of the `report` method and they will automatically be injected into the method by Hypervel's [service container](/docs/{{version}}/container).

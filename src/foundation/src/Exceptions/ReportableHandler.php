@@ -9,26 +9,16 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Throwable;
 
-use function call_user_func;
 use function is_a;
 
 class ReportableHandler
 {
     use ReflectsClosures;
 
-    /**
-     * The underlying callback.
-     */
-    protected Closure $callback;
+    private readonly Closure $callback;
 
-    /**
-     * Indicates if reporting should stop after invoking this handler.
-     */
-    protected bool $shouldStop = false;
+    public private(set) bool $skipDefaultLog = false;
 
-    /**
-     * Create a new reportable handler instance.
-     */
     public function __construct(callable $callback)
     {
         $this->callback = $callback(...);
@@ -39,15 +29,9 @@ class ReportableHandler
      *
      * @param array<array-key, mixed> $context
      */
-    public function __invoke(Throwable $e, array $context = []): bool
+    public function __invoke(Throwable $e, array $context = []): void
     {
-        $result = call_user_func($this->callback, $e, $context);
-
-        if ($result === false) {
-            return false;
-        }
-
-        return ! $this->shouldStop;
+        ($this->callback)($e, $context);
     }
 
     /**
@@ -65,17 +49,14 @@ class ReportableHandler
     }
 
     /**
-     * Indicate that report handling should stop after invoking this callback.
-     *
-     * The flag persists on the registered callback and stops report handling
-     * for every exception it subsequently handles in the worker.
+     * Skip default logging for matching exceptions. Other reporters still run.
      *
      * @return $this
      */
     #[BootOnly(whenShared: true)]
-    public function stop(): static
+    public function withoutDefaultLogging(): static
     {
-        $this->shouldStop = true;
+        $this->skipDefaultLog = true;
 
         return $this;
     }

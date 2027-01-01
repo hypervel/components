@@ -86,11 +86,9 @@ class ExceptionHandlerTest extends TestCase
             $handler->map(RuntimeException::class, static fn (RuntimeException $exception): Exception => new Exception('mapped cleanup', 0, $exception));
         }
 
-        $handler->reportable(function (Throwable $exception) use (&$reported): false {
+        $handler->reportable(static function (Throwable $exception) use (&$reported): void {
             $reported[] = $exception;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         Route::get('canceled', static fn (): never => throw $failure)
             ->middleware([TrimStrings::class, ConvertEmptyStringsToNull::class]);

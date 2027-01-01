@@ -339,6 +339,7 @@ class FoundationExceptionsHandlerTest extends TestCase
 
     public function testReportableCallbackReceivesInlineContext(): void
     {
+        $logger = $this->getRealLogger();
         $receivedContext = null;
         $reportingDuringCallback = null;
 
@@ -357,6 +358,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->assertSame('user@example.com', $receivedContext['from']);
         $this->assertArrayHasKey('exception', $receivedContext);
         $this->assertFalse($reportingDuringCallback);
+        $this->assertCount(1, $logger->logs);
     }
 
     public function testReportingMarkerIsRestoredAfterNestedReportsAndContextFailures(): void
@@ -571,12 +573,11 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->container->instance(ReportingService::class, $reporter);
         $reporter->expects('send')->with('Exception message');
 
-        $logger = Double::for(LoggerInterface::class)->strict();
-        $this->container->instance(LoggerInterface::class, $logger);
-        $logger->expects('log')->never();
-        $logger->expects('error')->never();
+        $logger = $this->getRealLogger();
 
         $this->handler->report(new ReportableException('Exception message'));
+
+        $this->assertSame('Exception message', $logger->logs[0]['message']);
     }
 
     public function testHandlerReportsExceptionUsingCallableClass(): void
@@ -589,7 +590,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $logger->expects('log')->never();
         $logger->expects('error')->never();
 
-        $this->handler->reportable(new CustomReporter($reporter));
+        $this->handler->reportable(new CustomReporter($reporter))->withoutDefaultLogging();
 
         $this->handler->report(new CustomException('Exception message'));
     }
@@ -1253,11 +1254,9 @@ class FoundationExceptionsHandlerTest extends TestCase
     public function testItReportsDuplicateExceptions(): void
     {
         $reported = [];
-        $this->handler->reportable(function (Throwable $e) use (&$reported) {
+        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         $this->handler->report($one = new RuntimeException('foo'));
         $this->handler->report($one);
@@ -1275,11 +1274,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             $this->handler->map(RuntimeException::class, static fn (RuntimeException $exception): Exception => new Exception('mapped', 0, $exception));
         }
 
-        $this->handler->reportable(function (Throwable $e) use (&$reported) {
+        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         $this->handler->dontReportDuplicates();
         $this->handler->report($one = new RuntimeException('foo'));
@@ -1296,11 +1293,9 @@ class FoundationExceptionsHandlerTest extends TestCase
     {
         $reported = [];
         $this->handler->map(RuntimeException::class, static fn (RuntimeException $exception): Throwable => $exception->getPrevious());
-        $this->handler->reportable(function (Throwable $exception) use (&$reported): false {
+        $this->handler->reportable(static function (Throwable $exception) use (&$reported): void {
             $reported[] = $exception;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
         $this->handler->dontReportDuplicates();
         $cause = new Exception('shared cause');
 
@@ -1313,11 +1308,9 @@ class FoundationExceptionsHandlerTest extends TestCase
     public function testItDedupesByObjectIdentityNotEquality(): void
     {
         $reported = [];
-        $this->handler->reportable(function (Throwable $e) use (&$reported) {
+        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         $this->handler->dontReportDuplicates();
 
@@ -1336,11 +1329,9 @@ class FoundationExceptionsHandlerTest extends TestCase
     public function testDedupeMapIsPerRequestContext(): void
     {
         $reported = [];
-        $this->handler->reportable(function (Throwable $e) use (&$reported) {
+        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         $this->handler->dontReportDuplicates();
 
@@ -1361,9 +1352,8 @@ class FoundationExceptionsHandlerTest extends TestCase
 
     public function testDedupeMapDoesNotPreventGarbageCollection(): void
     {
-        $this->handler->reportable(function (Throwable $e) {
-            return false;
-        });
+        $this->handler->reportable(static function (Throwable $e): void {
+        })->withoutDefaultLogging();
         $this->handler->dontReportDuplicates();
 
         $ref = null;
@@ -1384,11 +1374,9 @@ class FoundationExceptionsHandlerTest extends TestCase
         $e1 = new RuntimeException('foo');
         $e2 = new RuntimeException('bar');
 
-        $this->handler->reportable(function (Throwable $e) use (&$reported) {
+        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         $this->handler->dontReportWhen(function (Throwable $e) {
             return $e->getMessage() === 'foo';
@@ -1404,11 +1392,9 @@ class FoundationExceptionsHandlerTest extends TestCase
     public function testItDoesNotThrottleExceptionsByDefault(): void
     {
         $reported = [];
-        $this->handler->reportable(function (Throwable $e) use (&$reported) {
+        $this->handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         for ($i = 0; $i < 100; ++$i) {
             $this->handler->report(new RuntimeException("Exception {$i}"));
@@ -1426,11 +1412,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         for ($i = 0; $i < 100; ++$i) {
             $handler->report(new RuntimeException("Exception {$i}"));
@@ -1448,11 +1432,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         for ($i = 0; $i < 100; ++$i) {
             $handler->report(new RuntimeException("Exception {$i}"));
@@ -1477,11 +1459,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             true, false, false, false, false,
         ]);
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         for ($i = 0; $i < 10; ++$i) {
             $handler->report(new Exception("Exception {$i}"));
@@ -1502,11 +1482,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
 
         $handler->report(new Exception('Something in the app went wrong.'));
 
@@ -1547,11 +1525,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
         $resolved = false;
         $this->container->bind(RateLimiter::class, function () use (&$resolved) {
             $resolved = true;
@@ -1575,11 +1551,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
         $this->container->instance(RateLimiter::class, $limiter = new class($this->container) extends RateLimiter {
             public bool $attempted = false;
 
@@ -1610,11 +1584,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
         $this->container->instance(RateLimiter::class, $limiter = new class($this->container) extends RateLimiter {
             public int $attempted = 0;
 
@@ -1658,11 +1630,9 @@ class FoundationExceptionsHandlerTest extends TestCase
             }
         };
         $reported = [];
-        $handler->reportable(function (Throwable $e) use (&$reported) {
+        $handler->reportable(static function (Throwable $e) use (&$reported): void {
             $reported[] = $e;
-
-            return false;
-        });
+        })->withoutDefaultLogging();
         $this->container->instance(RateLimiter::class, $limiter = new class($this->container) extends RateLimiter {
             public int $attempted = 0;
 
@@ -1831,7 +1801,7 @@ class ResponsableException extends Exception implements Responsable
 
 class ReportableException extends Exception
 {
-    public function report(ReportingService $reportingService)
+    public function report(ReportingService $reportingService): void
     {
         $reportingService->send($this->getMessage());
     }
@@ -1839,7 +1809,7 @@ class ReportableException extends Exception
 
 class UnReportableException extends Exception
 {
-    public function report()
+    public function report(): false
     {
         return false;
     }
@@ -2054,7 +2024,7 @@ class CustomReporter
     {
     }
 
-    public function __invoke(CustomException $e)
+    public function __invoke(CustomException $e): false
     {
         $this->service->send($e->getMessage());
 

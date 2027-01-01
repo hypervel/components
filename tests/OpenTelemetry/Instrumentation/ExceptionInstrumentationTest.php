@@ -269,15 +269,16 @@ class ExceptionInstrumentationTest extends TestCase
         ];
     }
 
-    public function testHandlerFilteringAndEarlierReportersRemainAuthoritative(): void
+    public function testExcludedExceptionsAreSkippedAndOtherReportersCannotSuppressTelemetry(): void
     {
         $this->handler->ignore(IgnoredInstrumentationException::class);
         $this->handler->throttleUsing(
             fn (ThrottledInstrumentationException $exception): Lottery => Lottery::odds(0, 1),
         );
         $this->handler->reportable(
-            fn (HandledInstrumentationException $exception): bool => false,
-        );
+            static function (HandledInstrumentationException $exception): void {
+            },
+        )->withoutDefaultLogging();
         $this->instrumentation()->register($this->options());
 
         $this->handler->report(new IgnoredInstrumentationException);
@@ -285,9 +286,11 @@ class ExceptionInstrumentationTest extends TestCase
         $this->handler->report(new HandledInstrumentationException);
         $this->handler->report(new SelfReportingInstrumentationException);
 
-        $this->assertCount(0, $this->records);
+        $this->assertCount(2, $this->records);
+        $this->assertSame(HandledInstrumentationException::class, $this->records[0]->getAttributes()->get(ExceptionAttributes::EXCEPTION_TYPE));
+        $this->assertSame(SelfReportingInstrumentationException::class, $this->records[1]->getAttributes()->get(ExceptionAttributes::EXCEPTION_TYPE));
         $this->metricReader->collect();
-        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), 'hypervel.exceptions'));
+        $this->assertSame(2, $this->pointCount($this->metricExporter->collect(), 'hypervel.exceptions'));
     }
 
     public function testEnrichersRunInOrderAndOrdinaryFailuresDoNotPreventEmission(): void
@@ -472,9 +475,6 @@ class HandledInstrumentationException extends RuntimeException
 
 class SelfReportingInstrumentationException extends RuntimeException
 {
-    /**
-     * Consume framework reporting before reportable callbacks.
-     */
     public function report(): void
     {
     }

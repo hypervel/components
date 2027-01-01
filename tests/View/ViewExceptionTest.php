@@ -39,19 +39,13 @@ class ViewExceptionTest extends TestCase
         $this->assertNull($this->viewException(new Exception)->render(Request::create('/')));
     }
 
-    public function testReportForwardsThePreviousExceptionResult(): void
+    public function testReportCallsThePreviousExceptionWhenSupported(): void
     {
-        foreach ([true, false, null] as $result) {
-            $this->assertSame(
-                $result,
-                $this->viewException(new ReportableViewExceptionPrevious($result))->report()
-            );
-        }
-    }
+        $previous = new ReportableViewExceptionPrevious;
+        $this->viewException($previous)->report();
+        $this->viewException(new Exception)->report();
 
-    public function testReportReturnsFalseWhenThePreviousExceptionCannotReport(): void
-    {
-        $this->assertFalse($this->viewException(new Exception)->report());
+        $this->assertTrue($previous->reported);
     }
 
     protected function viewException(Exception $previous): ViewException
@@ -75,14 +69,13 @@ class RenderableViewExceptionPrevious extends Exception
 
 class ReportableViewExceptionPrevious extends Exception
 {
-    public function __construct(protected ?bool $result)
-    {
-        parent::__construct();
-    }
+    public bool $reported = false;
 
-    public function report(): ?bool
+    public function report(): int
     {
-        return $this->result;
+        $this->reported = true;
+
+        return 1;
     }
 }
 

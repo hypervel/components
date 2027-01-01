@@ -16,15 +16,13 @@ class ViewException extends ErrorException
     /**
      * Report the exception.
      */
-    public function report(): ?bool
+    public function report(): void
     {
         $exception = $this->getPrevious();
 
         if (is_callable($reportCallable = [$exception, 'report'])) {
-            return Container::getInstance()->call($reportCallable);
+            Container::getInstance()->call($reportCallable);
         }
-
-        return false;
     }
 
     /**

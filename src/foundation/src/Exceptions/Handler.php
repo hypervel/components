@@ -240,7 +240,7 @@ class Handler implements ExceptionHandlerContract
      * Register a reportable callback.
      *
      * The callback receives exceptions matching its first parameter type, along with
-     * the exception's log context. Returning false stops further reporting.
+     * the exception's log context. Its return value is ignored.
      *
      * The callback persists on the shared handler and affects exception reporting
      * for every subsequent request and job in the worker.
@@ -248,9 +248,7 @@ class Handler implements ExceptionHandlerContract
     #[BootOnly(whenShared: true)]
     public function reportable(callable $reportUsing): ReportableHandler
     {
-        return tap(new ReportableHandler($reportUsing), function ($callback) {
-            $this->reportCallbacks[] = $callback;
-        });
+        return $this->reportCallbacks[] = new ReportableHandler($reportUsing);
     }
 
     /**
@@ -519,7 +517,7 @@ class Handler implements ExceptionHandlerContract
     }
 
     /**
-     * Report error based on report method on exception or to logger.
+     * Run all matching reporters before default logging.
      *
      * @param array<array-key, mixed> $context
      * @param null|LogLevel::* $level
@@ -530,20 +528,24 @@ class Handler implements ExceptionHandlerContract
     {
         $this->reportedException($e);
 
-        if (is_callable($reportCallable = [$e, 'report'])
-            && $this->container->call($reportCallable) !== false
-        ) {
-            return;
+        if (is_callable($reportCallable = [$e, 'report'])) {
+            $this->container->call($reportCallable);
         }
 
         $context = $this->whileReporting($e, fn (): array => $this->buildExceptionContext($e, $context));
 
         // Reportable callbacks run outside the reporting marker, so exceptions they log themselves
         // still receive JsonFormatter enrichment and are not suppressed by OpenTelemetry's handler.
+        $skipDefaultLog = false;
         foreach ($this->reportCallbacks as $reportCallback) {
-            if ($reportCallback->handles($e) && $reportCallback($e, $context) === false) {
-                return;
+            if ($reportCallback->handles($e)) {
+                $reportCallback($e, $context);
+                $skipDefaultLog = $skipDefaultLog || $reportCallback->skipDefaultLog;
             }
+        }
+
+        if ($skipDefaultLog) {
+            return;
         }
 
         try {

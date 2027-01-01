@@ -380,11 +380,10 @@ class ExceptionsFacadeTest extends TestCase
         report(new InvalidArgumentException('Test exception'));
     }
 
-    public function testThrowOnReporEvenWhenAppReportablesReturnFalse(): void
+    public function testThrowOnReportEvenWhenAppReportersSkipDefaultLogging(): void
     {
-        app(ExceptionHandler::class)->reportable(function (Throwable $e): false {
-            return false;
-        });
+        app(ExceptionHandler::class)->reportable(static function (Throwable $e): void {
+        })->withoutDefaultLogging();
 
         Exceptions::fake()->throwOnReport();
 

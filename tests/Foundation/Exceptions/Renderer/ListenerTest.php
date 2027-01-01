@@ -65,6 +65,7 @@ class ListenerTest extends TestCase
     public function testPretendingQueriesAreIgnored(): void
     {
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->returns('testing');
         $connection->expects('prepareBindings')->never();
 
@@ -79,6 +80,7 @@ class ListenerTest extends TestCase
         $listener = new Listener;
 
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->times(150)->returns('testing');
         $connection->expects('prepareBindings')->never();
 
@@ -110,6 +112,7 @@ class ListenerTest extends TestCase
     public function testLongQueriesAreBounded(): void
     {
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->returns('testing');
         $connection->expects('prepareBindings')->never();
 
