@@ -316,7 +316,7 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $this->getQuery()->ensureCanCreateOrFirst();
 
-        if (! is_null($instance = (clone $this)->where($this->qualifyRelatedAttributes($attributes))->first())) {
+        if (! is_null($instance = (clone $this)->useWritePdo()->where($this->qualifyRelatedAttributes($attributes))->first())) {
             return $instance;
         }
 
@@ -339,7 +339,7 @@ abstract class HasOneOrManyThrough extends Relation
         try {
             return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $exception) {
-            return $this->useWritePdo()->where($this->qualifyRelatedAttributes($attributes))->first() ?? throw $exception;
+            return (clone $this)->useWritePdo()->where($this->qualifyRelatedAttributes($attributes))->first() ?? throw $exception;
         }
     }
 

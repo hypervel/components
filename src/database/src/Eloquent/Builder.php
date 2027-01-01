@@ -13,6 +13,7 @@ use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Concerns\BuildsQueries;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Concerns\QueriesRelationships;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -895,7 +896,7 @@ class Builder implements BuilderContract
     {
         $this->ensureCanCreateOrFirst();
 
-        if (! is_null($instance = (clone $this)->where($attributes)->first())) {
+        if (! is_null($instance = (clone $this)->useWritePdo()->where($attributes)->first())) {
             return $instance;
         }
 
@@ -918,7 +919,7 @@ class Builder implements BuilderContract
         try {
             return $this->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
-            return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
+            return (clone $this)->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
     }
 
@@ -929,6 +930,7 @@ class Builder implements BuilderContract
      */
     public function ensureCanCreateOrFirst(): void
     {
+        ConnectionName::requireWritable($this->query->getConnection()->getNameWithReadWriteType());
     }
 
     /**

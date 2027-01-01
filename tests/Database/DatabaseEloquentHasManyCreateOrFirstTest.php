@@ -165,8 +165,7 @@ class DatabaseEloquentHasManyCreateOrFirstTest extends TestCase
 
     public function testFirstOrCreateMethodRetrievesRecordCreatedJustNow(): void
     {
-        // The replica has not seen the record yet, so the insert collides and the writer is asked again...
-        $this->seedRecord(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar'], 'replicated');
+        ChildModel::creating(fn () => $this->seedRecord(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar'], 'replicated'));
 
         $result = $this->children('replicated')->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 
@@ -187,7 +186,7 @@ class DatabaseEloquentHasManyCreateOrFirstTest extends TestCase
     public function testFirstOrCreateRetriesWithinTheParentWhenAnotherParentHasTheSameRecord(): void
     {
         $this->seedRecord(['parent_id' => 999, 'attr' => 'foo', 'val' => 'other'], 'replicated');
-        $this->seedRecord(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar'], 'replicated');
+        ChildModel::creating(fn () => $this->seedRecord(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar'], 'replicated'));
 
         $result = $this->children('replicated')->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 
@@ -196,17 +195,21 @@ class DatabaseEloquentHasManyCreateOrFirstTest extends TestCase
         $this->assertSame('bar', $result->val);
     }
 
-    public function testFirstOrCreateDoesNotTouchTheWriterWhenTheReplicaHasTheRecord(): void
+    public function testFirstOrCreateIgnoresADeletedChildAndLeavesTheRelationOnTheReplica(): void
     {
         $this->seedReplica(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar']);
         $sides = new ArrayObject;
         DB::connection('replicated')->listen(fn (QueryExecuted $query) => $sides[] = $query->readWriteType);
 
-        $result = $this->children('replicated')->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
+        $children = $this->children('replicated');
+        $result = $children->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 
-        $this->assertFalse($result->wasRecentlyCreated);
-        $this->assertSame('bar', $result->val);
-        $this->assertNotContains('write', $sides->getArrayCopy());
+        $this->assertTrue($result->wasRecentlyCreated);
+        $this->assertSame('baz', $result->val);
+        $this->assertSame(123, $result->parent_id);
+        $this->assertSame('baz', $children->firstOrCreate(['attr' => 'foo'])->val);
+        $this->assertSame('bar', $children->firstOrFail()->val);
+        $this->assertSame(['write', 'write', 'write', 'read'], $sides->getArrayCopy());
     }
 
     public function testFirstOrCreateIgnoresRecordsOwnedByOtherParents(): void
@@ -271,7 +274,7 @@ class DatabaseEloquentHasManyCreateOrFirstTest extends TestCase
 
     public function testUpdateOrCreateMethodUpdatesRecordCreatedJustNow(): void
     {
-        $this->seedRecord(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar'], 'replicated');
+        ChildModel::creating(fn () => $this->seedRecord(['parent_id' => 123, 'attr' => 'foo', 'val' => 'bar'], 'replicated'));
 
         $result = $this->children('replicated')->updateOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 

@@ -1827,7 +1827,7 @@ $affected = DB::table('invoices')
 
 Sometimes you may want to update an existing record in the database or create it if no matching record exists. In this scenario, the `updateOrInsert` method may be used. The `updateOrInsert` method accepts two arguments: an array of conditions by which to find the record, and an array of column and value pairs indicating the columns to be updated.
 
-The `updateOrInsert` method will attempt to locate a matching database record using the first argument's column and value pairs. If the record exists, it will be updated with the values in the second argument. If the record cannot be found, a new record will be inserted with the merged attributes of both arguments:
+`updateOrInsert` checks the first argument's conditions on the writer. It updates a matching row with the second argument or inserts the merged values when no row matches. Use the base connection or `::write`. A concurrent write can still occur between the check and the write.
 
 ```php
 DB::table('users')

@@ -6949,12 +6949,30 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertTrue($builder->updateOrInsert(['email' => 'foo'], ['name' => 'bar']));
     }
 
+    public function testUpdateOrInsertKeepsTheOriginalFiltersAndReadRoute(): void
+    {
+        $writer = new PDO('sqlite::memory:');
+        $reader = new PDO('sqlite::memory:');
+        foreach ([$writer, $reader] as $database) {
+            $database->exec('create table users (id integer primary key, name text)');
+        }
+        $reader->exec("insert into users values (1, 'deleted'), (2, 'reader')");
+        $connection = new SQLiteConnection($writer, ':memory:');
+        $connection->setReadPdo($reader);
+        $query = $connection->table('users')->where('id', '>', 0);
+
+        $this->assertTrue($query->updateOrInsert(['id' => 1], ['name' => 'created']));
+        $this->assertSame('created', $writer->query('select name from users where id = 1')->fetchColumn());
+        $this->assertSame(['deleted', 'reader'], $query->orderBy('id')->pluck('name')->all());
+    }
+
     #[DataProvider('updateOrInsertCallbacks')]
     public function testUpdateOrInsertMethodWithCallback(callable $values): void
     {
         $builder = $this->getBuilder()->from('users');
+        $builder->getConnection()->allows('getNameWithReadWriteType')->returns('sqlite');
         $builder->getConnection()->expects('select')
-            ->with('select exists(select * from "users" where ("email" = ?)) as "exists"', ['foo'], true)
+            ->with('select exists(select * from "users" where ("email" = ?)) as "exists"', ['foo'], false)
             ->returns([['exists' => false]]);
         $builder->getConnection()->expects('insert')
             ->with('insert into "users" ("email", "name") values (?, ?)', ['foo', 'new'])
@@ -6963,8 +6981,9 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertTrue($builder->updateOrInsert(['email' => 'foo'], $values));
 
         $builder = $this->getBuilder()->from('users');
+        $builder->getConnection()->allows('getNameWithReadWriteType')->returns('sqlite');
         $builder->getConnection()->expects('select')
-            ->with('select exists(select * from "users" where ("email" = ?)) as "exists"', ['foo'], true)
+            ->with('select exists(select * from "users" where ("email" = ?)) as "exists"', ['foo'], false)
             ->returns([['exists' => true]]);
         $builder->getConnection()->expects('update')
             ->with('update "users" set "name" = ? where ("email" = ?)', ['updated', 'foo'])

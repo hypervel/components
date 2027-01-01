@@ -18,6 +18,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -149,6 +150,7 @@ class DatabaseEloquentBelongsToManyCreateOrFirstTest extends TestCase
         );
         $source->getConnection()->allows('transactionLevel')->returns(0);
         $source->getConnection()->allows('getWritableName')->returns('sqlite');
+        $source->getConnection()->allows('getNameWithReadWriteType')->returns('sqlite');
 
         $sql = 'insert into "related_table" ("attr", "val", "updated_at", "created_at") values (?, ?, ?, ?)';
         $bindings = ['foo', 'bar', '2023-01-01 00:00:00', '2023-01-01 00:00:00'];
@@ -206,6 +208,7 @@ class DatabaseEloquentBelongsToManyCreateOrFirstTest extends TestCase
         $this->mockConnectionForModels([$source, new RelatedModel], 'SQLite');
         $source->getConnection()->allows('transactionLevel')->returns(0);
         $source->getConnection()->allows('getWritableName')->returns('sqlite');
+        $source->getConnection()->allows('getNameWithReadWriteType')->returns('sqlite');
 
         $relatedSql = 'insert into "related_table" ("attr", "val", "updated_at", "created_at") values (?, ?, ?, ?)';
         $relatedBindings = ['foo', 'bar', '2023-01-01 00:00:00', '2023-01-01 00:00:00'];
@@ -248,8 +251,17 @@ class DatabaseEloquentBelongsToManyCreateOrFirstTest extends TestCase
     public function testFirstOrCreateMethodRetrievesExistingRelatedAndAssociatesIt(): void
     {
         $this->seedRelated(['attr' => 'foo', 'val' => 'bar']);
+        $reader = new PDO('sqlite::memory:');
+        $reader->exec('create table related_table (id integer, attr text, val text)');
+        $reader->exec('create table pivot_table (source_id integer, related_id integer)');
+        $reader->exec("insert into related_table values (2, 'foo', 'deleted')");
+        $reader->exec('insert into pivot_table values (123, 2)');
+        DB::connection()->setReadPdo($reader);
 
-        $result = $this->related()->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
+        $relation = $this->related();
+        $result = $relation->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
+        $this->assertSame('deleted', $relation->firstOrFail()->val);
+        DB::connection()->setReadPdo(null);
 
         $this->assertFalse($result->wasRecentlyCreated);
         $this->assertSame(1, $result->id);
@@ -273,18 +285,19 @@ class DatabaseEloquentBelongsToManyCreateOrFirstTest extends TestCase
         $this->mockConnectionForModels([$source, new RelatedModel], 'SQLite');
         $source->getConnection()->allows('transactionLevel')->returns(0);
         $source->getConnection()->allows('getWritableName')->returns('sqlite');
+        $source->getConnection()->allows('getNameWithReadWriteType')->returns('sqlite');
 
         $source->getConnection()->expects('select')->with(
             'select "related_table".*, "pivot_table"."source_id" as "pivot_source_id", "pivot_table"."related_id" as "pivot_related_id" from "related_table" inner join "pivot_table" on "related_table"."id" = "pivot_table"."related_id" where "pivot_table"."source_id" = ? and ("attr" = ?) limit 1',
             [123, 'foo'],
-            true,
+            false,
             [],
         )->returns([]);
 
         $source->getConnection()->expects('select')->with(
             'select * from "related_table" where ("attr" = ?) limit 1',
             ['foo'],
-            true,
+            false,
             [],
         )->returns([[
             'id' => 456,
@@ -321,18 +334,19 @@ class DatabaseEloquentBelongsToManyCreateOrFirstTest extends TestCase
         $this->mockConnectionForModels([$source, new RelatedModel], 'SQLite');
         $source->getConnection()->allows('transactionLevel')->returns(0);
         $source->getConnection()->allows('getWritableName')->returns('sqlite');
+        $source->getConnection()->allows('getNameWithReadWriteType')->returns('sqlite');
 
         $source->getConnection()->expects('select')->with(
             'select "related_table".*, "pivot_table"."source_id" as "pivot_source_id", "pivot_table"."related_id" as "pivot_related_id" from "related_table" inner join "pivot_table" on "related_table"."id" = "pivot_table"."related_id" where "pivot_table"."source_id" = ? and ("attr" = ?) limit 1',
             [123, 'foo'],
-            true,
+            false,
             [],
         )->returns([]);
 
         $source->getConnection()->expects('select')->with(
             'select * from "related_table" where ("attr" = ?) limit 1',
             ['foo'],
-            true,
+            false,
             [],
         )->returns([[
             'id' => 456,

@@ -280,7 +280,7 @@ abstract class HasOneOrMany extends Relation
     {
         $this->getQuery()->ensureCanCreateOrFirst();
 
-        if (is_null($instance = (clone $this)->where($attributes)->first())) {
+        if (is_null($instance = (clone $this)->useWritePdo()->where($attributes)->first())) {
             $instance = $this->createOrFirst($attributes, $values);
         }
 
@@ -303,7 +303,7 @@ abstract class HasOneOrMany extends Relation
         try {
             return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
-            return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
+            return (clone $this)->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
     }
 
