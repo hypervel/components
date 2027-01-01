@@ -460,12 +460,14 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $factory = Double::for(Factory::class)->strict();
         $container->instance(Factory::class, $factory);
         $app->expects('getNamespace')->returns('App\\');
-        $factory->expects('exists')->times(2)->returns(false, true);
+        $factory->expects('exists')->times(3)->returns(false, true, true);
         Container::setInstance($container);
 
         $result = $this->compiler->compileString('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
         $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'components.anonymous-component.index'])->withName('anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
+
+        $this->assertStringContainsString("'view' => 'components.anonymous-component'", $this->compiler->compileString('<x-anonymous-component />'));
     }
 
     public function testClasslessComponentsWithComponentView(): void

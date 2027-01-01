@@ -54,9 +54,6 @@ class ComponentTagCompiler
 
     protected string $namespace;
 
-    /** @var array<string, string> */
-    private array $componentClasses = [];
-
     /**
      * @param array<string, string> $aliases
      * @param array<string, string> $namespaces
@@ -219,17 +216,10 @@ class ComponentTagCompiler
      */
     public function componentClass(string $component): string
     {
-        if (isset($this->componentClasses[$component])) {
-            return $this->componentClasses[$component];
-        }
-
         if (isset($this->aliases[$component])) {
-            if (class_exists($alias = $this->aliases[$component])) {
-                return $this->componentClasses[$component] = $alias;
-            }
-
-            if (Container::getInstance()->make(Factory::class)->exists($alias)) {
-                return $this->componentClasses[$component] = $alias;
+            $alias = $this->aliases[$component];
+            if (class_exists($alias) || Container::getInstance()->make(Factory::class)->exists($alias)) {
+                return $alias;
             }
 
             throw new InvalidArgumentException(
@@ -238,22 +228,22 @@ class ComponentTagCompiler
         }
 
         if ($class = $this->findClassByComponent($component)) {
-            return $this->componentClasses[$component] = $class;
+            return $class;
         }
 
         if (class_exists($class = $this->guessClassName($component))) {
-            return $this->componentClasses[$component] = $class;
+            return $class;
         }
 
         if (class_exists($class = $class . '\\' . Str::afterLast($class, '\\'))) {
-            return $this->componentClasses[$component] = $class;
+            return $class;
         }
 
         $viewFactory = Container::getInstance()->make(Factory::class);
         $guess = $this->guessAnonymousComponentUsingNamespaces($viewFactory, $component)
             ?? $this->guessAnonymousComponentUsingPaths($viewFactory, $component);
         if ($guess !== null) {
-            return $this->componentClasses[$component] = $guess;
+            return $guess;
         }
 
         if (Str::startsWith($component, 'mail::')) {

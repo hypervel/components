@@ -822,7 +822,6 @@ class BladeCompiler extends Compiler
     {
         $prefixHash = hash('xxh128', $prefix ?: $path);
 
-        $this->componentTagCompiler = null;
         $this->anonymousComponentPaths[] = [
             'path' => $path,
             'prefix' => $prefix,
@@ -845,7 +844,6 @@ class BladeCompiler extends Compiler
     {
         $prefix ??= $directory;
 
-        $this->componentTagCompiler = null;
         $this->anonymousComponentNamespaces[$prefix] = (new Stringable($directory))
             ->replace('/', '.')
             ->trim('. ')
