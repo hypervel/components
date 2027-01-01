@@ -144,7 +144,7 @@ class RedisConnectionsAreReachableTest extends TestCase
         $result = RedisPingServer::check($this->app->makeTransient(RedisConnectionsAreReachable::class), 'locks', '-ERR too many clients');
 
         $this->assertSame('fail', $result->status->value);
-        $this->assertStringContainsString('Configuration value for key [cache.stores.redis.connection]', $result->details);
+        $this->assertStringContainsString('The Redis connection [cache.stores.redis.connection] must be a non-empty string.', $result->details);
         $this->assertStringContainsString('[session.connection] must be a non-empty string', $result->details);
         $this->assertStringContainsString('[rate-limiter.stores.redis.connection] must be a non-empty string', $result->details);
         $this->assertStringContainsString('locks: Redis rejected PING: ERR too many clients', $result->details);

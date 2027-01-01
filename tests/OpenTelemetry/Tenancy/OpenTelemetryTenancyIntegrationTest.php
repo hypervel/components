@@ -344,6 +344,7 @@ class OpenTelemetryTenancyIntegrationTest extends TestCase
             $this->app->make(Dispatcher::class),
             $this->app->make(ExceptionHandler::class),
             static fn (): bool => false,
+            $this->app->make('cache'),
         );
 
         foreach ([

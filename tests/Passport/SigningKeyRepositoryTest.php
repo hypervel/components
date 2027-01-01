@@ -46,7 +46,7 @@ class SigningKeyRepositoryTest extends TestCase
     {
         $app->make('config')->set([
             'passport' => require __DIR__ . '/../../src/passport/config/passport.php',
-            'cache.default' => 'passport-keys-file',
+            'cache.coordination_store' => 'passport-keys-file',
             'cache.stores.passport-keys-file' => [
                 'driver' => 'file', 'path' => $app->storagePath('framework/cache/data/passport-keys'),
             ],
@@ -91,7 +91,7 @@ class SigningKeyRepositoryTest extends TestCase
         $generator = Double::for(KeyGenerator::class)->strict();
         $generator->expects('generate')->with(2048)->resolves(function (): array {
             $this->assertSame(0, DB::transactionLevel());
-            $this->assertFalse($this->app->make('cache')->store()->getStore()->lock('passport:signing-keys:default')->isLocked());
+            $this->assertFalse($this->app->make('cache')->coordinationStore()->lock('passport:signing-keys:default')->isLocked());
 
             return self::$keys[0];
         });
@@ -318,12 +318,13 @@ class SigningKeyRepositoryTest extends TestCase
 
     #[TestWith(['array'])]
     #[TestWith(['null'])]
+    #[TestWith(['swoole'])]
     public function testManagementRequiresASharedLockStore(string $driver): void
     {
-        config(['cache.default' => 'invalid-key-store', 'cache.stores.invalid-key-store' => ['driver' => $driver]]);
+        config(['cache.coordination_store' => 'invalid-key-store', 'cache.stores.invalid-key-store' => ['driver' => $driver]]);
         $this->generator([]);
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('Passport signing key management requires a shared cache store with atomic locks.');
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.coordination_store');
 
         try {
             $this->app->make(SigningKeyRepository::class)->rotate(2048);

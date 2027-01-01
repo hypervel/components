@@ -69,7 +69,7 @@ class TestConfigurationTest extends PHPStanTestCase
     {
         $errors = $this->analyseFixture('removed-helpers.php', withExtension: true);
 
-        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 80, 85, 91, 92, 93, 98, 99, 100, 101, 102, 103, 104, 105], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 80, 85, 91, 92, 93, 98, 99, 100, 101, 102, 103, 104, 105, 106, 119, 120, 121, 122, 123, 124, 135, 136, 137], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
 
         $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
@@ -89,6 +89,10 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('build()', $errors[23]->getMessage());
         $this->assertStringContainsString('cache.default', $errors[25]->getMessage());
         $this->assertStringContainsString('store()', $errors[27]->getMessage());
+
+        $this->assertStringContainsString('cache.coordination_store', $errors[31]->getMessage());
+        $this->assertStringContainsString('fixable()', $errors[34]->getMessage());
+        $this->assertStringContainsString('DB::transaction()', $errors[36]->getMessage());
 
         foreach ($errors as $error) {
             $this->assertSame($error->getLine() === 67 ? 'hypervel.extraArguments' : 'hypervel.removedMethod', $error->getIdentifier());

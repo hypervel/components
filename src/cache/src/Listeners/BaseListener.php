@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Listeners;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Container\Container;
-use Hypervel\Support\Collection;
 
-abstract class BaseListener
+use function array_filter;
+use function is_array;
+
+abstract readonly class BaseListener
 {
     public function __construct(
-        protected Container $container,
+        protected CacheManager $cache,
         protected Repository $config,
     ) {
     }
@@ -19,10 +21,17 @@ abstract class BaseListener
     /**
      * Get the configured Swoole cache stores.
      *
-     * @return Collection<array-key, mixed>
+     * @return array<array-key, array<string, mixed>>
      */
-    protected function swooleStores(): Collection
+    protected function swooleStores(): array
     {
-        return collect($this->config->array('cache.stores'))->where('driver', 'swoole');
+        if ($this->cache->hasCustomCreator('swoole')) {
+            return [];
+        }
+
+        return array_filter(
+            $this->config->array('cache.stores', []),
+            static fn (mixed $store): bool => is_array($store) && ($store['driver'] ?? null) === 'swoole'
+        );
     }
 }

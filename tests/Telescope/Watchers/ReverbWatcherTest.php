@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Watchers;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Reverb\Events\ChannelCreated;
 use Hypervel\Reverb\Events\ChannelRemoved;
@@ -361,13 +361,13 @@ class ReverbWatcherTest extends FeatureTestCase
         // watcher's startRecording() actually checks the pause cache key.
         Telescope::stopRecording();
 
-        $this->app->make(CacheFactory::class)->store()->put('telescope:pause-recording', true, ttl: null);
+        $this->app->make(CacheManager::class)->coordinationStore()->put('telescope:pause-recording', true, ttl: null);
 
         $connection = new FakeConnection;
 
         event(new ConnectionEstablished($connection));
 
-        $this->app->make(CacheFactory::class)->forget('telescope:pause-recording');
+        $this->app->make(CacheManager::class)->coordinationStore()->forget('telescope:pause-recording');
         Telescope::startRecording($this->app->make('cache'));
 
         $entries = $this->loadTelescopeEntries();

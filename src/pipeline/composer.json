@@ -28,7 +28,6 @@
         "hypervel/attributes": "^0.4",
         "hypervel/conditionable": "^0.4",
         "hypervel/contracts": "^0.4",
-        "hypervel/database": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/support": "^0.4"
     },

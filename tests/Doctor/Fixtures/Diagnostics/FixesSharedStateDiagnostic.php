@@ -33,7 +33,7 @@ class FixesSharedStateDiagnostic extends Diagnostic implements Fixable
     /**
      * Apply the diagnostic fix.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         config(['doctor-testing.shared-state-fixed' => true]);
 

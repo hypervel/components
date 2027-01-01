@@ -54,6 +54,7 @@ use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_any;
 use function hash;
@@ -179,7 +180,9 @@ class JwtTenancyIntegrationTest extends TestCase
         Date::setTestNow();
     }
 
-    public function testTagsJwtTokenTenantSourceAndRejectsTenantBlacklistStore(): void
+    #[TestWith(['tenant-blacklist'])]
+    #[TestWith(['credentials.stack'])]
+    public function testTagsJwtTokenTenantSourceAndRejectsTenantBlacklistStore(string $store): void
     {
         $this->assertFalse($this->app->bound(TokenTenantSource::class));
         $sources = [...$this->app->tagged(TokenTenantSource::TAG)];
@@ -190,12 +193,16 @@ class JwtTenancyIntegrationTest extends TestCase
 
         config([
             'jwt.blacklist_enabled' => true,
-            'jwt.blacklist_store' => 'tenant-blacklist',
-            'cache.stores.tenant-blacklist' => ['driver' => 'tenant', 'store' => 'array'],
+            'jwt.blacklist_store' => $store,
+            'cache.stores' => [
+                ...config()->array('cache.stores'),
+                'tenant-blacklist' => ['driver' => 'tenant', 'store' => 'array'],
+                'credentials.stack' => ['driver' => 'stack', 'stores' => ['tenant-blacklist']],
+            ],
         ]);
 
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('jwt.blacklist_store [tenant-blacklist] cannot use the [tenant] driver');
+        $this->expectExceptionMessage("jwt.blacklist_store [{$store}] cannot use the [tenant] driver");
 
         $this->app->make(TenancyIntegration::class)->boot();
     }

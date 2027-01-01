@@ -12,6 +12,8 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
+use LogicException;
+use RuntimeException;
 use SensitiveParameter;
 use UnexpectedValueException;
 
@@ -90,6 +92,10 @@ trait TwoFactorAuthenticatable
      */
     public function consumeRecoveryCode(#[SensitiveParameter] string $code): bool
     {
+        if ($this->hasApplicableTransaction()) {
+            throw new LogicException('Consume the recovery code outside a transaction so a rollback cannot make it valid again.');
+        }
+
         $consumed = $this->getConnection()->transaction(function () use ($code): bool {
             /** @var null|(Model&TwoFactorAuthenticationUser) $user */
             $user = $this->newQuery()
@@ -125,7 +131,10 @@ trait TwoFactorAuthenticatable
 
             $user->forceFill([
                 'two_factor_recovery_codes' => $encryptedCodes,
-            ])->save();
+            ]);
+            if (! $user->save()) {
+                throw new RuntimeException('Could not replace the recovery code.');
+            }
 
             $this->forceFill([
                 'two_factor_recovery_codes' => $encryptedCodes,

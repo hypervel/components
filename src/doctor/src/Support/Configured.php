@@ -47,6 +47,14 @@ final readonly class Configured
         return is_array($value) ? $value : null;
     }
 
+    /** @return null|array<array-key, mixed> */
+    public function filesystemDisk(string $name): ?array
+    {
+        $disk = $this->array('filesystems.disks')[$name] ?? null;
+
+        return is_array($disk) ? $disk : null;
+    }
+
     /**
      * Get the given configuration keys that do not hold a usable value.
      *

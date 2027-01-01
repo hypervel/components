@@ -94,11 +94,16 @@ class DoctorDiagnosticsTest extends TestCase
             'tenancy.redis.purge_connections' => ['cleanup'],
             'queue.connections.tenancy-data.connection' => 'jobs',
             'tenancy.data_operations.lock_store' => 'leases',
-            'cache.stores.leases' => ['driver' => 'redis', 'connection' => 'unused', 'lock_connection' => 'locks'],
-            'cache.stores.0' => ['driver' => 'tenant', 'store' => 'backing'],
-            'cache.stores.backing' => ['driver' => 'redis', 'connection' => 'secondary'],
+            'cache.stores' => [
+                ...config()->array('cache.stores'),
+                'leases' => ['driver' => 'redis', 'connection' => 'unused', 'lock_connection' => 'locks'],
+                '0' => ['driver' => 'tenant', 'store' => 'backing'],
+                'backing' => ['driver' => 'redis', 'connection' => 'secondary'],
+                'tenant.files' => ['driver' => 'tenant', 'store' => 'redis.files'],
+                'redis.files' => ['driver' => 'redis', 'connection' => 'files'],
+            ],
         ]);
-        $this->assertEqualsCanonicalizing(['cache', 'cleanup', 'jobs', 'locks', 'secondary'], $this->app->make(RedisConnections::class)->names());
+        $this->assertEqualsCanonicalizing(['cache', 'cleanup', 'jobs', 'locks', 'secondary', 'files'], $this->app->make(RedisConnections::class)->names());
 
         config(['tenancy.data_operations.connection' => null]);
         $this->assertContains('cleanup', $this->app->make(RedisConnections::class)->names());

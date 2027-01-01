@@ -12,6 +12,7 @@ use Aws\Sqs\SqsClient;
 use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
@@ -33,6 +34,7 @@ use Hypervel\Queue\Events\JobQueueing;
 use Hypervel\Queue\Events\JobQueueingCanceled;
 use Hypervel\Queue\Events\JobQueueingFailed;
 use Hypervel\Queue\SqsQueue;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Queue\Fixtures\FakeSqsJob;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -78,7 +80,7 @@ class SqsBatchLifecycleTest extends TestCase
     {
         [$queue, $transport, $events, $container] = $this->queue();
         $cache = new Repository(new WorkerArrayStore);
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $container->instance(BusContract::class, new BusDispatcher($container, static fn () => $queue));
         $transactions = new DatabaseTransactionsManager;
         $container->instance('db.transactions', $transactions);

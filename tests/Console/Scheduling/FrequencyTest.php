@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console\Scheduling;
 
 use Hypervel\Console\Scheduling\Event;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
@@ -20,7 +21,7 @@ class FrequencyTest extends TestCase
     {
         parent::setUp();
 
-        $this->event = new Event(new FakeEventMutex, 'php foo');
+        $this->event = new Event(new EventMutex(CoordinationCache::make()), 'php foo');
     }
 
     public function testEveryMinute(): void

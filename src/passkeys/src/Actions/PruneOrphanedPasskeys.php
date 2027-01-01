@@ -12,6 +12,7 @@ use Hypervel\Support\Collection;
 
 use function array_filter;
 use function array_flip;
+use function array_map;
 use function class_exists;
 use function count;
 use function is_scalar;
@@ -122,6 +123,13 @@ class PruneOrphanedPasskeys
 
         if ($ownerIds === []) {
             return [];
+        }
+
+        if (! $owner->getIncrementing() && $owner->hasCast($ownerKeyName)) {
+            $ownerIds = array_map(
+                static fn (string $id) => $owner->encodeBinaryAttributeForDatabase($ownerKeyName, $id),
+                $ownerIds,
+            );
         }
 
         $existingOwnerIds = $owner->newQueryWithoutScopes()

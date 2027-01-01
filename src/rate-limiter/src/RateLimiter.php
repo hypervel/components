@@ -235,11 +235,13 @@ class RateLimiter extends MultipleInstanceManager
      */
     protected function createDatabaseDriver(array $config): Store
     {
-        $connection = $config['connection'] ?? null;
+        $connection = $config['connection'] ?? $this->config->string('database.default');
         $table = $config['table'];
 
-        if ($connection !== null && (! is_string($connection) || $connection === '')) {
-            throw new InvalidArgumentException('The rate limiter database connection must be null or a non-empty string.');
+        if (! is_string($connection) || $connection === '') {
+            throw new InvalidArgumentException(isset($config['connection'])
+                ? 'The rate limiter database connection must be null or a non-empty string.'
+                : 'Set database.default or specify a connection for the rate limiter database store.');
         }
 
         if (! is_string($table) || $table === '') {

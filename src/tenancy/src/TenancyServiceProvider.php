@@ -137,6 +137,7 @@ use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Validation\Factory as ValidationFactory;
+use InvalidArgumentException;
 
 use function array_keys;
 use function dirname;
@@ -873,8 +874,14 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
         $usage->cacheStore($config->string('tenancy.cache.store'));
 
         // Purge clears every tenant store, even if the app never selects it directly.
-        foreach (TenantExternalStatePurger::tenantCacheStores($config->array('cache.stores')) as $name) {
-            $usage->cacheStore($config->string("cache.stores.{$name}.store"));
+        $stores = $config->array('cache.stores');
+        foreach (TenantExternalStatePurger::tenantCacheStores($stores) as $name) {
+            $backing = $stores[$name]['store'] ?? null;
+            if (! is_string($backing) || $backing === '') {
+                throw new InvalidArgumentException("Tenant cache store [{$name}] must name its backing store.");
+            }
+
+            $usage->cacheStore($backing);
         }
 
         foreach (array_keys($config->array('tenancy.redis.purge_connections')) as $index) {

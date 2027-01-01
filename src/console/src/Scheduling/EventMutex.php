@@ -4,15 +4,34 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\Scheduling;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Cache\Lock;
 
-interface EventMutex
+final readonly class EventMutex
 {
-    /** Returns null if another run holds the lock. */
-    public function acquire(Event $event): ?Lock;
+    public function __construct(private CacheManager $cache)
+    {
+    }
 
-    public function exists(Event $event): bool;
+    public function acquire(Event $event): ?Lock
+    {
+        $lock = $this->lock($event);
 
-    /** Clear the lock regardless of ownership. */
-    public function forceRelease(Event $event): void;
+        return $lock->acquire() ? $lock : null;
+    }
+
+    public function exists(Event $event): bool
+    {
+        return $this->lock($event)->isLocked();
+    }
+
+    public function forceRelease(Event $event): void
+    {
+        $this->lock($event)->forceRelease();
+    }
+
+    private function lock(Event $event): Lock
+    {
+        return $this->cache->coordinationStore()->lock($event->mutexName(), $event->expiresAt * 60);
+    }
 }

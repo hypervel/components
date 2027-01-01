@@ -73,7 +73,7 @@ final class ApplicationKeyIsSet extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         if ($this->keyIsConfigured()) {
             return $this->fixed('configured');

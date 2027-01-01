@@ -11,6 +11,7 @@ use Mockery\MockInterface;
 /**
  * @method static \Hypervel\Cache\CacheManager allowSerializableClassesUsing((\Closure(): array<array-key, class-string>) $resolver)
  * @method static \Hypervel\Contracts\Cache\Repository build(array<string, mixed> $config)
+ * @method static \Hypervel\Contracts\Cache\Repository coordinationStore()
  * @method static \Hypervel\Cache\CacheManager extend(string $driver, \Closure $callback)
  * @method static void handleUnserializableClassUsing(callable|null $callback)
  * @method static \Hypervel\Contracts\Cache\Repository memo(\UnitEnum|string|null $store = null)
@@ -53,7 +54,6 @@ use Mockery\MockInterface;
  * @method static array{TCacheValue, bool} rememberWithWarmth<TCacheValue>(\UnitEnum|string $key, \Closure|\DateInterval|\DateTimeInterface|int|null $ttl, (\Closure(): TCacheValue) $callback)
  * @method static \Hypervel\Contracts\Cache\Lock restoreLock(string $name, string $owner)
  * @method static void setEventDispatcher(\Hypervel\Contracts\Events\Dispatcher $events)
- * @method static \Hypervel\Cache\Repository setStore(\Hypervel\Contracts\Cache\Store $store)
  * @method static TCacheValue staleWhileRevalidate<TCacheValue>(\UnitEnum|string $key, int $freshFor, int $expireAfter, int $lockFor, (\Closure(): TCacheValue) $callback, bool $alwaysDefer = false)
  * @method static TCacheValue staleWhileRevalidateNullable<TCacheValue>(\UnitEnum|string $key, int $freshFor, int $expireAfter, int $lockFor, (\Closure(): TCacheValue) $callback, bool $alwaysDefer = false)
  * @method static string string(\UnitEnum|string $key, null|(\Closure(): (null|string))|string $default = null)

@@ -22,6 +22,7 @@ use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\SentryConfig;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
 use Hypervel\Support\Redactor;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -271,7 +272,7 @@ class FlushLifecycleTest extends TestCase
             });
 
         $feature = new ConsoleSchedulingIntegration(Double::for(Container::class, override: true)->strict()->instance());
-        $event = (new ScheduledEvent(Double::for(EventMutex::class)->strict()))->description('Scheduled task');
+        $event = (new ScheduledEvent(new EventMutex(CoordinationCache::make())))->description('Scheduled task');
         $hub = new Hub($client);
         $storage = new CoroutineRuntimeContextStorage;
         $previousHub = SentrySdk::getCurrentHub();

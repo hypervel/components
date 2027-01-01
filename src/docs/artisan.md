@@ -350,7 +350,7 @@ trait UsesReportWindow
 ### Isolatable Commands
 
 > [!WARNING]
-> `--isolated` requires a default cache store with atomic locks. On one host, use the `file` store or point the `database` store at a shared SQLite file. Across hosts, use the same shared database or Redis store. `array` is local to one coroutine and `null` provides no isolation.
+> `--isolated` takes a lock on the [coordination store](/docs/{{version}}/cache#coordination-store). Use a shared SQLite file or file cache on one host, or the same Redis or database store across hosts.
 
 Sometimes you may wish to ensure that only one instance of a command can run at a time. To accomplish this, you may implement the `Hypervel\Contracts\Console\Isolatable` interface on your command class:
 

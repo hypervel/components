@@ -294,7 +294,7 @@ class Command extends SymfonyCommand
         $isolationLock = null;
 
         if ($this instanceof Isolatable && $this->option('isolated') !== false) {
-            $isolationLock = $this->commandIsolationMutex()->acquire($this);
+            $isolationLock = $this->hypervel->make(CommandMutex::class)->acquire($this);
 
             if ($isolationLock === null) {
                 $this->comment(sprintf(
@@ -434,16 +434,6 @@ class Command extends SymfonyCommand
     protected function normalizeExitCode(int $exitCode): int
     {
         return $exitCode >= 0 && $exitCode <= 255 ? $exitCode : self::INVALID;
-    }
-
-    /**
-     * Get a command isolation mutex instance for the command.
-     */
-    protected function commandIsolationMutex(): CommandMutex
-    {
-        return $this->hypervel->bound(CommandMutex::class)
-            ? $this->hypervel->make(CommandMutex::class)
-            : $this->hypervel->make(CacheCommandMutex::class);
     }
 
     /**

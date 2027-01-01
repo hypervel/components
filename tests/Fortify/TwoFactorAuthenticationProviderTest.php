@@ -7,15 +7,19 @@ namespace Hypervel\Tests\Fortify;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Repository as CacheRepositoryContract;
+use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider as Provider;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\TwoFactorAuthenticationProvider;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Fortify\Fixtures\FixedClock;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
 use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
+use Psr\Clock\ClockInterface;
 use RuntimeException;
 
 use function hash;
@@ -138,6 +142,7 @@ class TwoFactorAuthenticationProviderTest extends TestCase
         $timecode = intdiv(self::TIMESTAMP, TOTPInterface::DEFAULT_PERIOD);
         $ttl = 90;
         $cache = Double::for(CacheRepositoryContract::class)->strict();
+        $cache->allows('getStore')->returns(new ArrayStore);
 
         $this->assertSame($code, $this->codeAt($secondSecret, self::TIMESTAMP));
         $this->assertNotSame($firstKey, $secondKey);
@@ -152,11 +157,23 @@ class TwoFactorAuthenticationProviderTest extends TestCase
 
     public function testRejectsReplayedCodeForSameSecret(): void
     {
-        $provider = $this->provider(cache: $this->cache());
+        $this->app->instance(ClockInterface::class, $this->clock(self::TIMESTAMP));
+        $provider = $this->app->make(Provider::class);
         $code = $this->codeAt(self::SECRET, self::TIMESTAMP);
 
         $this->assertTrue($provider->verify(self::SECRET, $code));
+        $this->app->make('cache')->store()->flush();
         $this->assertFalse($provider->verify(self::SECRET, $code));
+    }
+
+    public function testReplayClaimCannotBeRolledBackAfterVerification(): void
+    {
+        $provider = $this->provider(cache: $this->app->make('cache')->store('database-coordination'));
+        $code = $this->codeAt(self::SECRET, self::TIMESTAMP);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('replay');
+        DB::transaction(fn () => $provider->verify(self::SECRET, $code));
     }
 
     public function testAllowsSameCodeForDifferentSecrets(): void
@@ -177,6 +194,7 @@ class TwoFactorAuthenticationProviderTest extends TestCase
             Features::twoFactorAuthentication(['window' => $window]);
 
             $cache = Double::for(CacheRepositoryContract::class)->strict();
+            $cache->allows('getStore')->returns(new ArrayStore);
             $key = 'fortify.2fa_codes.' . hash('sha256', self::SECRET . '|' . $this->codeAt(self::SECRET, self::TIMESTAMP));
             $timecode = intdiv(self::TIMESTAMP, TOTPInterface::DEFAULT_PERIOD);
 
@@ -190,6 +208,7 @@ class TwoFactorAuthenticationProviderTest extends TestCase
     {
         $exception = new RuntimeException('Cache unavailable');
         $cache = Double::for(CacheRepositoryContract::class)->strict();
+        $cache->allows('getStore')->returns(new ArrayStore);
         $cache->expects('add')->times(1)->throws($exception);
 
         $provider = $this->provider(cache: $cache);
@@ -207,6 +226,7 @@ class TwoFactorAuthenticationProviderTest extends TestCase
     public function testSecretAndCodeAreHiddenFromExceptionTraces(): void
     {
         $cache = Double::for(CacheRepositoryContract::class)->strict();
+        $cache->allows('getStore')->returns(new ArrayStore);
         $cache->expects('add')->times(2)->resolves(fn () => throw new RuntimeException('Cache unavailable'));
 
         $provider = $this->provider(cache: $cache);

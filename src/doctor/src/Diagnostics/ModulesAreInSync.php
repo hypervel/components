@@ -94,7 +94,7 @@ final class ModulesAreInSync extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         try {
             if ($this->artisan->call('module:sync') !== 0) {

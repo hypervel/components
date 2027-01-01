@@ -6,11 +6,12 @@ namespace Hypervel\Queue;
 
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Locker;
+use Hypervel\Support\CarbonImmutable;
 
 use function spl_object_id;
 
 /**
- * Coordinate cleanup for one attempt across its job coroutine and timeout monitor.
+ * Share one attempt marker between the job coroutine and timeout monitor.
  */
 class JobProcessingMarker
 {
@@ -26,6 +27,11 @@ class JobProcessingMarker
         protected readonly string $key,
     ) {
         $this->lockKey = 'queue.processing-marker:' . spl_object_id($this);
+    }
+
+    public function claim(): bool
+    {
+        return $this->cache->add($this->key, true, CarbonImmutable::now()->addDay());
     }
 
     /**

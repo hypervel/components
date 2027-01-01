@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Contracts\Pipeline;
 
 use Closure;
-use UnitEnum;
 
 interface Pipeline
 {
@@ -61,11 +60,4 @@ interface Pipeline
      * @return $this
      */
     public function finally(Closure $callback): static;
-
-    /**
-     * Execute the pipeline within a single database transaction.
-     *
-     * @return $this
-     */
-    public function withinTransaction(string|UnitEnum|false|null $withinTransaction = null): static;
 }

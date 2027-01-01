@@ -6,8 +6,7 @@ namespace Hypervel\Cache;
 
 use Exception;
 use Hypervel\Contracts\Cache\CanFlushLocks;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\CoordinationStore;
 use Hypervel\Contracts\Filesystem\LockTimeoutException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
@@ -31,7 +30,7 @@ use function strlen;
 use function substr;
 use function unserialize;
 
-class FileStore implements CanFlushLocks, LockProvider, Store
+class FileStore implements CanFlushLocks, CoordinationStore
 {
     use InteractsWithTime;
     use RetrievesMultipleKeys;

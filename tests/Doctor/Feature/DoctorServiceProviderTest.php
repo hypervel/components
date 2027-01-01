@@ -56,13 +56,11 @@ use Hypervel\Doctor\Results\Status;
 use Hypervel\Prompts\Elements\Element;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Facades\File;
-use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixableDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixesSharedStateDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\LinkedDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\LocalOnlyFixableDiagnostic;
-use Hypervel\Tests\Doctor\Fixtures\Diagnostics\OptionFixableDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\PackagedNoticeDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\PassingDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\SharedStateWasFixedDiagnostic;
@@ -1017,122 +1015,6 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertSame(0, $exitCode);
     }
 
-    public function testAppliesTheFixOptionSelectedInteractively(): void
-    {
-        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
-
-        $input = (new ConsoleInput)
-            ->choice('Which option should fix the diagnostic?', 'a', [
-                'a' => 'Option A',
-                'b' => 'Option B',
-                '__skip__' => 'Skip — leave unfixed',
-            ]);
-
-        $this->artisan('doctor --only=OptionFixableDiagnostic', input: $input)
-            ->assertOutputContains('The option diagnostic was fixed with [a].')
-            ->assertOutputContains('All diagnostics passed or were fixed.')
-            ->assertExitCode(0);
-
-        $this->assertSame('a', config('doctor-testing.option-fixed'));
-    }
-
-    public function testSkipsTheFixWhenTheInteractiveChoiceDeclinesIt(): void
-    {
-        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
-
-        $input = (new ConsoleInput)
-            ->choice('Which option should fix the diagnostic?', '__skip__', [
-                'a' => 'Option A',
-                'b' => 'Option B',
-                '__skip__' => 'Skip — leave unfixed',
-            ]);
-
-        $this->artisan('doctor --only=OptionFixableDiagnostic', input: $input)
-            ->assertOutputContains('The option diagnostic failed.')
-            ->assertExitCode(1);
-
-        $this->assertNull(config('doctor-testing.option-fixed'));
-    }
-
-    public function testPreservesNumericFixOptionKeys(): void
-    {
-        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
-        config(['doctor-testing.options' => [42 => 'Selected option', 99 => 'Other option']]);
-
-        $input = (new ConsoleInput)
-            ->choice('Which option should fix the diagnostic?', '42', [
-                42 => 'Selected option',
-                99 => 'Other option',
-                '__skip__' => 'Skip — leave unfixed',
-            ]);
-
-        $this->artisan('doctor --only=OptionFixableDiagnostic', input: $input)
-            ->assertSuccessful();
-
-        $this->assertSame('42', config('doctor-testing.option-fixed'));
-    }
-
-    public function testKeepsTheUnreachableCacheStoreWhenItsDeclineEntryIsChosen(): void
-    {
-        // Prompt interception requires the app to stay in the testing environment,
-        // so map it to local mode instead of re-detecting the environment.
-        config(['doctor.environments' => ['local' => ['testing']]]);
-
-        $path = $this->temporaryPath . '/decline';
-
-        mkdir($path, 0775, true);
-
-        config(['cache' => [
-            'default' => 'redis',
-            'prefix' => '',
-            'stores' => [
-                'redis' => ['driver' => 'broken-driver'],
-                'file' => ['driver' => 'file', 'path' => $path],
-            ],
-        ]]);
-
-        $input = (new ConsoleInput)
-            ->choice('Which cache store should the application use?', '__skip__', [
-                'file' => 'File',
-                '__skip__' => 'Keep Redis (repair it manually)',
-            ]);
-
-        $this->artisan('doctor --only=CacheStoreIsReachable', input: $input)
-            ->assertOutputContains('Check CACHE_STORE')
-            ->assertOutputContains('Doctor found failing diagnostics.')
-            ->assertExitCode(1);
-
-        $this->assertSame('redis', config('cache.default'));
-    }
-
-    #[DataProvider('interactionModes')]
-    public function testLeavesFixesThatRequireAChoiceUnfixedUnderFix(bool $interactive): void
-    {
-        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
-
-        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
-
-        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
-            '--only' => 'OptionFixableDiagnostic',
-            '--fix' => true,
-            ...($interactive ? [] : ['--no-interaction' => true]),
-        ], $output);
-
-        $contents = $output->fetch();
-        $this->assertStringContainsString('The option diagnostic failed.', $contents);
-        $this->assertStringContainsString('Apply one of the diagnostic fix options.', $contents);
-        $this->assertNull(config('doctor-testing.option-fixed'));
-        $this->assertSame(1, $exitCode);
-    }
-
-    /**
-     * Provide interactive and noninteractive command inputs.
-     */
-    public static function interactionModes(): array
-    {
-        return [[true], [false]];
-    }
-
     #[DataProvider('interactionModes')]
     public function testPipedInputRequiresAnExplicitFixFlag(bool $fix): void
     {
@@ -1150,7 +1032,6 @@ class DoctorServiceProviderTest extends TestCase
             $app->register(\Hypervel\Doctor\DoctorServiceProvider::class);
             $app->make(\Hypervel\Doctor\Doctor::class)->diagnostics([
                 \Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixesSharedStateDiagnostic::class,
-                \Hypervel\Tests\Doctor\Fixtures\Diagnostics\OptionFixableDiagnostic::class,
             ]);
 
             $status = $kernel->call('doctor', [
@@ -1161,7 +1042,6 @@ class DoctorServiceProviderTest extends TestCase
 
             echo 'FIX_STATE=' . json_encode([
                 'fixed' => config('doctor-testing.shared-state-fixed', false),
-                'option' => config('doctor-testing.option-fixed'),
             ]) . PHP_EOL;
 
             exit($status);
@@ -1178,46 +1058,44 @@ class DoctorServiceProviderTest extends TestCase
         $process->setInput('');
         $process->run();
 
-        $this->assertSame(1, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertSame($fix ? 0 : 1, $process->getExitCode(), $process->getErrorOutput());
         $this->assertStringContainsString(
-            'FIX_STATE=' . json_encode(['fixed' => $fix, 'option' => null]),
+            'FIX_STATE=' . json_encode(['fixed' => $fix]),
             $process->getOutput(),
         );
     }
 
-    public function testExposesFixOptionsInsteadOfTheFixableFlagInAgentOutput(): void
+    /**
+     * Provide interactive and noninteractive command inputs.
+     */
+    public static function interactionModes(): array
     {
-        $this->app->make(Doctor::class)->diagnostics([
-            OptionFixableDiagnostic::class,
-            FixesSharedStateDiagnostic::class,
-        ]);
+        return [[true], [false]];
+    }
+
+    public function testReportsAppliedFixesInAgentOutput(): void
+    {
+        $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
 
         config(['doctor-testing.shared-state-fixed' => false]);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
         $exitCode = $this->app->make(Kernel::class)->call('doctor', [
-            '--only' => ['OptionFixableDiagnostic', 'FixesSharedStateDiagnostic'],
+            '--only' => ['FixesSharedStateDiagnostic'],
             '--format' => 'agent',
             '--fix' => true,
         ], $output);
 
         $payload = json_decode(trim($output->fetch()), true, flags: JSON_THROW_ON_ERROR);
 
-        $this->assertSame([[
-            'name' => 'Testing diagnostic offers fix options',
-            'status' => 'fail',
-            'summary' => 'The option diagnostic failed.',
-            'fix' => 'Apply one of the diagnostic fix options.',
-            'options' => ['a' => 'Option A', 'b' => 'Option B'],
-        ]], $payload['issues']);
+        $this->assertArrayNotHasKey('issues', $payload);
         $this->assertSame([[
             'name' => 'Testing diagnostic fixes shared state',
             'status' => 'pass',
             'summary' => 'The shared state fix ran.',
         ]], $payload['fixes']);
-        $this->assertNull(config('doctor-testing.option-fixed'));
-        $this->assertSame(1, $exitCode);
+        $this->assertSame(0, $exitCode);
     }
 
     public function testValidatesFailOnBeforeRunningDiagnostics(): void

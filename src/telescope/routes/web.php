@@ -87,8 +87,7 @@ Route::get('/telescope-api/monitored-tags', 'MonitoredTagController@index');
 Route::post('/telescope-api/monitored-tags/', 'MonitoredTagController@store');
 Route::post('/telescope-api/monitored-tags/delete', 'MonitoredTagController@destroy');
 
-// Toggle Recording...
-Route::post('/telescope-api/toggle-recording', 'RecordingController@toggle');
+Route::put('/telescope-api/recording', 'RecordingController@update');
 
 // Clear Entries...
 Route::delete('/telescope-api/entries', 'EntriesController@destroy');

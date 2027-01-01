@@ -8,7 +8,7 @@ Run `php artisan doctor` to check an application's environment, configuration an
 - Inside an AI coding agent the command prints one line of JSON by default. Pass `--format` to choose another output.
 - To run Doctor from code, inject `Hypervel\Doctor\Doctor`. One instance serves the whole worker. Each run builds fresh diagnostic instances.
 - Fixes can change deployment files, run migrations and update process-wide configuration. Apply them without concurrent traffic and restart the server afterwards.
-- `--fix` never prompts. It applies every fix that needs no choice and leaves the rest as failures.
+- `--fix` never prompts. It applies every available fix.
 - An environment Doctor does not recognize is judged as production, the strictest mode.
 - Doctor runs after the application starts. Startup guards still reject unsupported runtime settings and an invalid configured timezone before the command can run.
 - **Performance.** A full run connects to each active database, cache, Redis, queue, session and filesystem service and runs Composer. Limit a deployment gate to the checks it needs with `--only`.
@@ -77,7 +77,7 @@ A mistake in a selection stops the command with exit code 1 before any check or 
 
 ## Apply fixes
 
-In an interactive terminal Doctor asks before applying each fix. A fix with several valid repairs shows a list with an entry that declines it. Declining leaves the failure in the report with its remediation text.
+In an interactive terminal Doctor asks before applying each fix. Declining leaves the failure in the report with its remediation text.
 
 ```shell
 php artisan doctor --fix
@@ -85,7 +85,7 @@ php artisan doctor --fix
 
 - Bundled fixes are deterministic local repairs: creating a missing `.env`, generating `APP_KEY`, turning off debug mode in production, ignoring `.env` in Git, creating the public storage link, repairing storage directory permissions, syncing modules and running pending migrations in local mode.
 - Three fixes run Composer or create a database file. In local mode a missing or stale `composer.lock` is repaired with `composer install`, `composer update --lock` or `composer update` for the mismatched packages, which can install or change packages. In any mode an invalid autoloader is rebuilt with `composer dump-autoload`, and a missing SQLite database file is created empty.
-- When the default cache store is unreachable in local mode, Doctor offers the configured `file`, `database` and `redis` stores that work. Choosing a database store whose cache tables are missing also runs all pending migrations, as its label says.
+- Doctor never switches cache stores. It probes the default store and the [coordination store](/docs/{{version}}/cache#coordination-store), including acquiring and releasing a lock where the store supports locks. When a probe fails, check the named store and its backing services.
 - Doctor never untracks files from Git or replaces a conflicting storage link.
 - After any fix is applied, Doctor runs the diagnostics again so the report describes the repaired application.
 
@@ -150,7 +150,6 @@ Doctor detects AI coding agents with [Laravel Agent Detector](https://github.com
 ```
 
 - An issue with `"fixable": true` is repaired by running `php artisan doctor --fix`. The rerun report lists what was applied under `fixes`.
-- An issue with an `options` map needs a choice that `--fix` will not make. Apply the change described in `fix`, or pass the options to a person.
 - `--format=cli` restores the terminal output inside an agent. `AI_AGENT=test php artisan doctor` previews agent output outside one.
 
 ## Run Doctor from code
@@ -180,17 +179,17 @@ final readonly class ReadinessCheck
 
 `hasFailures()` is true when a diagnostic or an applied fix failed or errored, `hasWarnings()` when one warned. `diagnostics()` lists every outcome and `fixes()` the fixes applied.
 
-The `fixUsing()` callback receives each fixable `DiagnosticOutcome`. Return `false` to skip, `true` to apply a fix that takes no option, or one of the result's option values.
+The `fixUsing()` callback receives each fixable `DiagnosticOutcome`. Return `true` to apply the fix or `false` to skip it.
 
 ```php
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 
 $report = $this->doctor
-    ->fixUsing(static fn (DiagnosticOutcome $outcome): bool => ! $outcome->fixRequiresOption())
+    ->fixUsing(static fn (DiagnosticOutcome $outcome): bool => $outcome->diagnostic->group === 'storage')
     ->run();
 ```
 
-Returning `true` for an outcome that requires an option throws `LogicException`. Coroutine cancellation passes through checks and fixes instead of becoming a diagnostic error.
+Coroutine cancellation passes through checks and fixes instead of becoming a diagnostic error.
 
 ## Credits
 

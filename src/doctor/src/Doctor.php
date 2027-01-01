@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
@@ -19,8 +20,8 @@ use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
-use function array_key_exists;
 use function array_values;
+use function func_num_args;
 use function is_subclass_of;
 use function sprintf;
 
@@ -149,7 +150,7 @@ final class Doctor
     /**
      * Begin a run that applies fixes approved by the given callback.
      *
-     * @param Closure(DiagnosticOutcome): (bool|string) $callback
+     * @param Closure(DiagnosticOutcome): bool $callback
      */
     public function fixUsing(Closure $callback): PendingRun
     {
@@ -218,8 +219,12 @@ final class Doctor
     /**
      * Run the fix for a diagnostic outcome.
      */
-    public function fix(DiagnosticOutcome $outcome, ?string $option = null): DiagnosticFixOutcome
+    public function fix(DiagnosticOutcome $outcome): DiagnosticFixOutcome
     {
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Doctor::fix() accepts only the diagnostic outcome.');
+        }
+
         $diagnostic = $outcome->diagnostic;
 
         if (! $diagnostic instanceof Fixable) {
@@ -230,22 +235,8 @@ final class Doctor
             throw new LogicException(sprintf('Diagnostic outcome [%s] is not fixable.', $outcome->result->code ?? $diagnostic::class));
         }
 
-        $options = $outcome->result->fixOptions;
-
-        if ($option === null && $options !== []) {
-            throw new LogicException(sprintf('Diagnostic outcome [%s] requires a fix option.', $outcome->result->code ?? $diagnostic::class));
-        }
-
-        if ($option !== null && $options === []) {
-            throw new LogicException(sprintf('Diagnostic outcome [%s] does not accept a fix option.', $outcome->result->code ?? $diagnostic::class));
-        }
-
-        if ($option !== null && ! array_key_exists($option, $options)) {
-            throw new LogicException(sprintf('Fix option [%s] is not declared for diagnostic outcome [%s].', $option, $outcome->result->code ?? $diagnostic::class));
-        }
-
         try {
-            $result = $diagnostic->fix($outcome->result, $option);
+            $result = $diagnostic->fix($outcome->result);
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;

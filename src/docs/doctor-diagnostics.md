@@ -85,7 +85,7 @@ final class ImportDirectoryExists extends Diagnostic implements Fixable
             ->withContext('path', $path);
     }
 
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         /** @var string $path */
         $path = $result->context['path'];
@@ -205,17 +205,7 @@ Implement `Hypervel\Doctor\Contracts\Fixable` only when the repair is predictabl
 - Pass what the fix needs from the check with `withContext()` and read it from `$result->context`.
 - Let an operation that cannot complete throw. Doctor reports the exception as an error from the fix.
 
-When several repairs are valid and a person must choose, declare them after `fixable()`. The chosen key arrives as `$option`.
-
-```php
-return $this->fail('unreachable')
-    ->fixable(EnvironmentMode::Local)
-    ->fixOptions(['file' => 'File', 'database' => 'Database'], decline: 'Keep Redis and repair it manually');
-```
-
-- Build the options in `check()` from choices that will work: probe each candidate and drop the ones that would fail. With nothing workable, leave the result unfixable and rely on its remediation text.
-- The list always ends with an entry that declines the fix. `decline` replaces its default label.
-- `--fix` never chooses. The failure stays in the report, and agent output lists the options.
+When several repairs are valid and a person must choose, describe the choices in the remediation text and leave the result unfixable.
 
 ## Branch on the environment mode
 
@@ -267,7 +257,7 @@ return $missing === []
 
 ## Report Redis use from a package
 
-Doctor checks the Redis connections that configured features select: the default cache store, cache stores used for locks, maintenance mode, stale tag pruning, password resets and cached users, the default rate limiter and broadcaster, and the default and routed queue connections. A connection that nothing selects is not checked. Implement `Hypervel\Contracts\Redis\ReportsRedisUsage` on your service provider so the shared Redis checks also cover what your package selects.
+Doctor checks the Redis connections that configured features select: the default cache store, the coordination store, the session block store, stale tag pruning, password resets and cached users, the default rate limiter and broadcaster, and the default and routed queue connections. A connection that nothing selects is not checked. Implement `Hypervel\Contracts\Redis\ReportsRedisUsage` on your service provider so the shared Redis checks also cover what your package selects.
 
 ```php
 use Hypervel\Contracts\Config\Repository;

@@ -993,6 +993,8 @@ Please refer to the MySQL manual for [a list of all statements](https://dev.mysq
 <a name="using-multiple-database-connections"></a>
 ### Using Multiple Database Connections
 
+`DB::usingConnection('reports', $callback)` changes the default for queries in the current coroutine while the callback runs. Hypervel restores the previous default even if the callback throws. Database cache and rate limiter stores keep their configured connections.
+
 To use a connection in a service, inject `Hypervel\Database\ConnectionResolverInterface` and call `$this->resolver->connection()` when you run the query. The default connection can change during a request. The container does not inject `Connection` or `ConnectionInterface` automatically, since a shared service would keep the first caller's connection.
 
 If your application defines multiple connections in your `config/database.php` configuration file, you may access each connection via the `connection` method provided by the `DB` facade. The connection name passed to the `connection` method should correspond to one of the connections listed in your `config/database.php` configuration file:
@@ -1162,6 +1164,8 @@ DB::connection()->whenTransactionRunsLongerThan(1000, function (Connection $conn
 
 <a name="database-transactions"></a>
 ## Database Transactions
+
+Wrap only the writes that must commit together. A transaction around a middleware call to `$next` can commit partial writes when the router converts an exception to an error response.
 
 You may use the `transaction` method provided by the `DB` facade to run a set of operations within a database transaction. If an exception is thrown within the transaction closure, the transaction will automatically be rolled back and the exception is re-thrown. If the closure executes successfully, the transaction will automatically be committed. You don't need to worry about manually rolling back or committing while using the `transaction` method:
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Config\Repository;
 use InvalidArgumentException;
 use UnitEnum;
@@ -26,6 +27,7 @@ final readonly class ActiveDrivers
     public function __construct(
         private Repository $config,
         private Configured $configured,
+        private CacheManager $cache,
     ) {
     }
 
@@ -41,27 +43,18 @@ final readonly class ActiveDrivers
             throw new InvalidArgumentException('Circular cache store definition detected: ' . implode(' -> ', [...array_slice($seen, $cycleStart), $store]) . '.');
         }
 
-        if ($store === 'null') {
+        $configuration = $this->cache->getStoreConfig($store);
+        if (($configuration['driver'] ?? null) !== 'stack' || $this->cache->hasCustomCreator('stack')) {
             return [$store];
         }
 
-        $driver = $this->configured->string("cache.stores.{$store}.driver");
-
-        if ($driver !== 'stack') {
-            return [$store];
-        }
-
-        $layers = $this->config->array("cache.stores.{$store}.stores");
+        $layers = $this->cache->childStoreNames($configuration);
         if ($layers === []) {
             throw new InvalidArgumentException("Cache stack [{$store}] requires at least one store layer.");
         }
 
         $active = [];
-        foreach ($layers as $name => $configuration) {
-            $nested = is_array($configuration) ? (string) $name : $configuration;
-            $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
-            $nested ??= $this->config->string('cache.default');
-
+        foreach ($layers as $nested) {
             // The manager builds every layer, but only the bottom one supplies locks.
             $stores = $this->cacheStores($nested, [...$seen, $store], $locksOnly);
             if ($locksOnly) {

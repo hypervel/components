@@ -256,14 +256,14 @@ php artisan migrate --graceful
 
 If you are deploying your application across multiple servers and running migrations as part of your deployment process, you likely do not want two servers attempting to migrate the database at the same time. To avoid this, you may use the `isolated` option when invoking the `migrate` command.
 
-When the `isolated` option is provided, Hypervel will acquire an atomic lock using your application's cache driver before attempting to run your migrations. All other attempts to run the `migrate` command while that lock is held will not execute; however, the command will still exit with a successful exit status code:
+With `--isolated`, Hypervel takes a lock on the [coordination store](/docs/{{version}}/cache#coordination-store) before running migrations. All other attempts to run the `migrate` command while that lock is held will not execute; however, the command will still exit with a successful exit status code:
 
 ```shell
 php artisan migrate --isolated
 ```
 
 > [!WARNING]
-> To utilize this feature, your application must be using the `redis`, `database`, `file`, or `array` cache driver as your application's default cache driver. If migrations may be started from multiple servers or containers, use a shared driver such as `redis` or `database`.
+> A database coordination store needs its lock table before the first isolated migration. For an empty database, use a shared Redis store or, on one host, a file cache.
 
 <a name="forcing-migrations-to-run-in-production"></a>
 #### Forcing Migrations to Run in Production

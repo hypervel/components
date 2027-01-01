@@ -13,6 +13,7 @@ use Hypervel\RateLimiter\Swoole\TableManager;
 use Hypervel\RateLimiter\SwooleStore;
 use Hypervel\RateLimiter\WorkerArrayStore;
 use Hypervel\Support\ClassInvoker;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\RateLimiter as RateLimiterFacade;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
@@ -81,6 +82,20 @@ class RateLimiterTest extends TestCase
         $manager->purge('worker-array');
 
         $this->assertNotSame($first, $manager->store());
+    }
+
+    public function testDatabaseLimitCannotBeResetByChangingTheScopedConnection(): void
+    {
+        config([
+            'database.connections.other' => ['driver' => 'sqlite', 'database' => ':memory:'],
+            'rate-limiter.stores.database.connection' => null,
+        ]);
+        DB::statement('CREATE TABLE rate_limits (key TEXT PRIMARY KEY, value INTEGER, secondary_value INTEGER, expires_at INTEGER)');
+        $policy = Limit::perMinute(1)->by('account');
+        $manager = $this->app->make(RateLimiter::class);
+
+        $this->assertTrue(DB::usingConnection('other', fn () => $manager->store('database')->consume($policy)->allowed()));
+        $this->assertTrue($manager->store('database')->consume($policy)->denied());
     }
 
     public function testManagerForgetsResolvedStores(): void
@@ -248,7 +263,16 @@ class RateLimiterTest extends TestCase
         $store = $this->app->make(RateLimiter::class)->store('database-default')->getStore();
 
         $this->assertInstanceOf(DatabaseStore::class, $store);
-        $this->assertNull((new ClassInvoker($store))->connectionName);
+        $this->assertSame(config()->string('database.default'), (new ClassInvoker($store))->connectionName);
+    }
+
+    public function testMissingDatabaseConnectionNamesTheRequiredDefault(): void
+    {
+        config(['database.default' => '', 'rate-limiter.stores.database.connection' => null]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('database.default');
+        $this->app->make(RateLimiter::class)->store('database');
     }
 
     public function testSwooleStoreMayOmitTheMemoryLimitBuffer(): void

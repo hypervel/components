@@ -86,20 +86,22 @@ class LaravelInteropTest extends TestCase
     {
         $this->assertSame('laravel-queue-overlap:', $this->app->make(WithoutOverlapping::class)->prefix);
         $this->artisan('queue:restart')->assertSuccessful();
-        $this->assertNotNull(Cache::get('illuminate:queue:restart'));
+        $this->assertNotNull($this->app->make('cache')->coordinationStore()->get('illuminate:queue:restart'));
 
         $manager = $this->app->make(QueueManager::class);
         $manager->pause('orders', 'redis');
-        $this->assertTrue(Cache::get('illuminate:queue:paused:redis:orders'));
+        $this->assertTrue($this->app->make('cache')->coordinationStore()->get('illuminate:queue:paused:redis:orders'));
         $this->assertSame(['orders'], $manager->getPausedQueues(['emails', 'orders'], 'redis'));
 
-        Cache::put('illuminate:queues:paused', true, ttl: null);
+        $this->app->make('cache')->coordinationStore()->put('illuminate:queues:paused', true, ttl: null);
         $this->assertTrue($manager->isPaused('emails', 'redis'));
         $manager->resumeAll();
         $this->assertFalse($manager->isPaused('emails', 'redis'));
     }
 
     #[WithConfig('laravel-bridge.queue', true)]
+    #[WithConfig('cache.stores.array', ['driver' => 'worker-array'])]
+    #[WithConfig('cache.coordination_store', 'array')]
     public function testLaravelPayloadRunsWithItsOwnContextAndAFreshNativeHandler(): void
     {
         $resolutions = 0;
@@ -132,12 +134,12 @@ class LaravelInteropTest extends TestCase
         });
 
         $job = new RecordOrder(42);
-        $this->assertTrue((new UniqueLock(Cache::store()))->acquireForDispatch($job));
+        $this->assertTrue((new UniqueLock($this->app->make('cache')))->acquireForDispatch($job));
         $this->app->make('queue')->connection('sync')->push($job);
 
         $name = hash('xxh128', 'orders');
         $this->assertSame('Illuminate\Queue\CallQueuedHandler@call', $payload['job']);
-        $this->assertSame('array', JobContext::hidden($payload, 'laravel_unique_job_cache_store'));
+        $this->assertSame('worker-array', JobContext::hidden($payload, 'laravel_unique_job_cache_store'));
         $this->assertSame("laravel_unique_job:{$name}:42", JobContext::hidden($payload, 'laravel_unique_job_key'));
         $this->assertNotEmpty($job->uniqueLockOwner);
         $this->assertSame(serialize($job->uniqueLockOwner), $payload['illuminate:log:context']['hidden']['laravel_unique_job_lock_owner']);

@@ -163,7 +163,6 @@ class WorkerBlockedLoopRecoveryTest extends TestCase
             $this->app,
             $this->app->make('config'),
             $worker,
-            $this->app->make('cache'),
         );
         $command->setHypervel($this->app);
 

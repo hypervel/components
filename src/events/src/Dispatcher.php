@@ -9,11 +9,11 @@ use Error;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Events\ShouldDispatchAfterCommit;
@@ -1201,7 +1201,7 @@ class Dispatcher implements DispatcherContract
         $resolvedConnection = $connectionName ?? $this->resolveConnectionFromQueueRoute($listener, $queue);
 
         if ($job->shouldBeUnique
-            && ! (new UniqueLock($this->container->make(Cache::class), $resolvedConnection))->acquireForDispatch($job)) {
+            && ! (new UniqueLock($this->container->make(CacheManager::class), $resolvedConnection))->acquireForDispatch($job)) {
             $isUniqueJobSkipped = ($arguments[0] ?? null) instanceof UniqueJobSkipped
                 || (($arguments[0] ?? null) === UniqueJobSkipped::class
                     && is_array($arguments[1] ?? null)
@@ -1224,7 +1224,7 @@ class Dispatcher implements DispatcherContract
             $connection = $this->resolveQueue()->connection($resolvedConnection);
 
             if ($debounceFor !== null) {
-                $debounceLock = new DebounceLock($this->container->make(Cache::class), $resolvedConnection);
+                $debounceLock = new DebounceLock($this->container->make(CacheManager::class), $resolvedConnection);
 
                 $debounce = $debounceLock->acquireForDispatch(
                     $job,

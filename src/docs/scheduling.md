@@ -369,11 +369,7 @@ Set the expiry longer than the longest expected run. After expiry another run ca
 
 Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Give callbacks a nonempty [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`. You cannot clear it while locking is enabled.
 
-`withoutOverlapping()` and `onOneServer()` require a [cache store](/docs/{{version}}/cache) with atomic locks. Set `SCHEDULE_CACHE_STORE` or leave it unset to use the default store. On one host, use the `file` store or point the `database` store at a shared SQLite file. `array` is local to one coroutine and `null` provides no exclusion.
-
-```ini
-SCHEDULE_CACHE_STORE=database
-```
+`withoutOverlapping()`, `onOneServer()`, pause and interrupt signals use the [coordination store](/docs/{{version}}/cache#coordination-store). The default is `database-coordination`. On one host, use a file cache or a database store backed by a shared SQLite file.
 
 <a name="running-tasks-on-one-server"></a>
 ### Running Tasks on One Server
@@ -406,12 +402,6 @@ public function boot(): void
 ```
 
 Scheduled callbacks without a [name](#naming-unique-jobs), including closures and invokable objects, are excluded and will continue to run on every server. The global setting also limits file session and file failed-job cleanup to one server. If each server stores its own files, use `onOneServer()` on individual shared tasks instead.
-
-You may use the `useCache` method to override the configured cache store used by the scheduler to obtain the atomic locks necessary for single-server tasks:
-
-```php
-Schedule::useCache('database');
-```
 
 <a name="naming-unique-jobs"></a>
 #### Naming Single Server Jobs
@@ -535,7 +525,7 @@ Schedule::daily()
 
 Packages register their maintenance commands when you run the scheduler. Use `php artisan schedule:list` to see the tasks enabled for your app. Their times use `app.schedule_timezone`, falling back to `app.timezone` (UTC by default). If the early morning is busy for your app, change the task's `schedule` in its package config. Set its `enabled` option to `false` to manage it yourself.
 
-Database maintenance runs on the configured connections. If your app stores data on other connections selected per request, use a scheduled closure to call the relevant Artisan commands inside `DB::usingConnection()` for each connection.
+Cache and rate limiter maintenance always uses each store’s configured connection. For tasks that follow the application database, such as session cleanup with no explicit connection, schedule the command inside `DB::usingConnection()` for each database.
 
 > [!WARNING]
 > Keep the scheduler running when it owns cleanup. Expired cache rows, stale Redis tag references and expired tokens can continue to accumulate even though the application no longer uses them.

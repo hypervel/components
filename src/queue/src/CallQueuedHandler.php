@@ -12,10 +12,9 @@ use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
@@ -190,7 +189,7 @@ class CallQueuedHandler
         }
 
         if (($command->debounceOwner ?? '') !== '') {
-            (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
+            (new DebounceLock($this->container->make(CacheManager::class), $job->getConnectionName()))->releaseMaxWait($command);
         }
 
         return $this->dispatcher->dispatchNow($command, $this->resolveHandler($job, $command));
@@ -329,17 +328,14 @@ class CallQueuedHandler
                     return;
                 }
 
-                $cache = method_exists($command, 'uniqueVia')
-                    ? ($command->uniqueVia() ?? $this->container->make(Cache::class))
-                    : $this->container->make(Cache::class);
-
+                $cache = UniqueLock::resolveCache($this->container->make(CacheManager::class), $command);
                 UniqueLock::releaseOwned($cache, $key, $owner);
 
                 return;
             }
         }
 
-        (new UniqueLock($this->container->make(Cache::class), $job?->getConnectionName()))->release(
+        (new UniqueLock($this->container->make(CacheManager::class), $job?->getConnectionName()))->release(
             $command,
             $onlyOwned,
             $job === null ? '' : $this->getUniqueJobLockOwner($job, $command),
@@ -357,7 +353,7 @@ class CallQueuedHandler
             return false;
         }
 
-        $lock = new DebounceLock($this->container->make(Cache::class), $job?->getConnectionName());
+        $lock = new DebounceLock($this->container->make(CacheManager::class), $job?->getConnectionName());
         $currentOwner = $lock->getCurrentOwner($command);
 
         // Fail open if the lock was evicted or expired before execution.
@@ -465,7 +461,7 @@ class CallQueuedHandler
 
         if (! is_string($store) || $store === ''
             || ! is_string($key) || $key === ''
-            || ! $this->container->bound(CacheFactory::class)
+            || ! $this->container->bound(CacheManager::class)
         ) {
             return;
         }
@@ -476,7 +472,7 @@ class CallQueuedHandler
             return;
         }
 
-        UniqueLock::releaseOwned($this->container->make(CacheFactory::class)->store($store), $key, $owner);
+        UniqueLock::releaseOwned($this->container->make(CacheManager::class)->store($store), $key, $owner);
     }
 
     /**
@@ -513,9 +509,7 @@ class CallQueuedHandler
      */
     protected function ensureUniqueJobLockIsReleasedViaContext(): void
     {
-        if (! ContextRepository::hasInstance()
-            || ! $this->container->bound(CacheFactory::class)
-        ) {
+        if (! ContextRepository::hasInstance() || ! $this->container->bound(CacheManager::class)) {
             return;
         }
 
@@ -526,15 +520,8 @@ class CallQueuedHandler
         $key = $context->getHidden($protocol->uniqueJobKeyContextKey);
         $owner = $context->getHidden($protocol->uniqueJobLockOwnerContextKey);
 
-        if ($store && $key) {
-            $cache = $this->container->make(CacheFactory::class)->store($store);
-
-            if (is_string($owner) && $owner !== '' && $cache->supportsLocks()) {
-                $cache->restoreLock($key, $owner)->release();
-            } elseif ($owner === null || $owner === '') {
-                $cache->lock($key)
-                    ->forceRelease();
-            }
+        if (is_string($store) && $store !== '' && is_string($key) && $key !== '' && ($owner === null || is_string($owner))) {
+            UniqueLock::releaseOwned($this->container->make(CacheManager::class)->store($store), $key, $owner ?? '');
         }
     }
 

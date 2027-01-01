@@ -130,11 +130,13 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
         $this->assertSame('pass', $this->app->makeTransient(RequiredConfigurationValuesAreSet::class)->check()->status->value);
     }
 
-    public function testDoesNotInferDiskOrQueueCredentialsFromTheConnectionName(): void
+    #[TestWith([[]])]
+    #[TestWith(['local'])]
+    public function testDoesNotInferDiskOrQueueCredentialsFromTheConnectionName(array|string $disk): void
     {
         config([
             'filesystems.default' => 's3',
-            'filesystems.disks.s3' => [],
+            'filesystems.disks.s3' => $disk,
             'queue.default' => 'sqs',
             'queue.connections.sqs' => ['overflow' => ['enabled' => true, 'store' => '']],
         ]);

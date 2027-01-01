@@ -9,9 +9,9 @@ use DateTimeInterface;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Queue\PreparesForDispatch;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
@@ -258,7 +258,7 @@ class PendingDispatch
         }
 
         $container = Container::getInstance();
-        $lockAcquired = (new UniqueLock($container->make(Cache::class), $this->afterResponse ? 'sync' : null))
+        $lockAcquired = (new UniqueLock($container->make(CacheManager::class), $this->afterResponse ? 'sync' : null))
             ->acquireForDispatch($this->job);
 
         if ($lockAcquired) {
@@ -291,7 +291,7 @@ class PendingDispatch
             return;
         }
 
-        $result = (new DebounceLock(Container::getInstance()->make(Cache::class), $this->afterResponse ? 'sync' : null))
+        $result = (new DebounceLock(Container::getInstance()->make(CacheManager::class), $this->afterResponse ? 'sync' : null))
             ->acquireForDispatch($this->job, $debounceFor);
 
         if (is_null($this->job->delay)) {

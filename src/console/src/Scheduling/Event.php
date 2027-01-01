@@ -141,7 +141,7 @@ class Event
      * @param string $command the command string
      */
     public function __construct(
-        public EventMutex $mutex,
+        public readonly EventMutex $mutex,
         ?string $command = null,
         DateTimeZone|string|null $timezone = null,
         bool $isSystem = false
@@ -925,18 +925,6 @@ class Event
     public function getExpression(): string
     {
         return $this->expression;
-    }
-
-    /**
-     * Set the event mutex implementation to be used.
-     *
-     * @return $this
-     */
-    public function preventOverlapsUsing(EventMutex $mutex): static
-    {
-        $this->mutex = $mutex;
-
-        return $this;
     }
 
     public function mutexName(): string

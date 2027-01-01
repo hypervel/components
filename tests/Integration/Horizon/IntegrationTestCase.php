@@ -44,6 +44,7 @@ abstract class IntegrationTestCase extends TestCase
 
         // Horizon snapshots its Redis connection in register(), before the Redis trait runs.
         RedisTestConfiguration::configure($config, $this->parallelTestingToken());
+        $config->set('cache.coordination_store', 'redis');
         $config->set('horizon.prefix', static::HORIZON_PREFIX);
         $config->set('horizon.middleware', [Authenticate::class]);
 

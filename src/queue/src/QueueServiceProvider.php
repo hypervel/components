@@ -10,6 +10,7 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Queue\Concerns\RegistersQueueConnectors;
@@ -224,12 +225,13 @@ class QueueServiceProvider extends ServiceProvider implements ReportsRedisUsage
      */
     protected function registerWorker(): void
     {
-        $this->app->singleton('queue.worker', function ($app) {
+        $this->app->singleton('queue.worker', static function (Application $app): Worker {
             return new Worker(
                 $app->make('queue'),
                 $app->make('events'),
                 $app->make(ExceptionHandler::class),
                 fn () => $app->isDownForMaintenance(),
+                $app->make(CacheManager::class),
             );
         });
     }

@@ -29,7 +29,6 @@ use function array_any;
 use function date_default_timezone_get;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\info;
-use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\task;
 use function Hypervel\Prompts\warning;
@@ -48,11 +47,6 @@ use function ucfirst;
  */
 class DoctorCommand extends Command
 {
-    /**
-     * The select entry that declines a fix requiring a choice.
-     */
-    protected const string SKIP_FIX = '__skip__';
-
     protected ?string $signature = 'doctor
         {--only=* : Run only the specified diagnostic classes, groups, or packages}
         {--except=* : Skip the specified diagnostic classes, groups, or packages}
@@ -222,7 +216,7 @@ class DoctorCommand extends Command
                 ->when($this->shouldUseTasks(), fn (PendingRun $runner) => $runner
                     ->observeUsing($this->taskObserver())
                     ->observeFixesUsing($this->fixObserver()))
-                ->fixUsing(fn (DiagnosticOutcome $outcome): bool|string => $this->fixDecision($outcome))
+                ->fixUsing(fn (DiagnosticOutcome $outcome): bool => $this->fixDecision($outcome))
                 ->beforeRerun(function (): void {
                     $this->restorePrompts();
 
@@ -231,7 +225,7 @@ class DoctorCommand extends Command
         }
 
         if ($format === 'agent' && $this->input()->boolean('fix')) {
-            return $runner->fixUsing(static fn (DiagnosticOutcome $outcome): bool => ! $outcome->fixRequiresOption());
+            return $runner->fixUsing(static fn (): bool => true);
         }
 
         return $runner;
@@ -345,16 +339,12 @@ class DoctorCommand extends Command
     }
 
     /**
-     * Decide whether a fix should be applied and with which option.
+     * Decide whether to apply a fix.
      */
-    protected function fixDecision(DiagnosticOutcome $outcome): bool|string
+    protected function fixDecision(DiagnosticOutcome $outcome): bool
     {
         if ($this->input()->boolean('fix')) {
-            return ! $outcome->fixRequiresOption();
-        }
-
-        if ($outcome->fixRequiresOption()) {
-            return $this->chooseFix($outcome);
+            return true;
         }
 
         $this->restorePrompts();
@@ -366,34 +356,6 @@ class DoctorCommand extends Command
         $this->renderer()->renderFixConfirmation($outcome);
 
         return confirm($this->confirmationPrompt($outcome), default: true);
-    }
-
-    /**
-     * Let the user choose between the fix options or decline the fix.
-     *
-     * Fixes that require a choice are never applied under --fix or without
-     * an interactive terminal; the failure renders with its remediation.
-     */
-    protected function chooseFix(DiagnosticOutcome $outcome): bool|string
-    {
-        $this->restorePrompts();
-
-        if (! $this->input->isInteractive() || ! Prompt::isInteractive()) {
-            return false;
-        }
-
-        $this->renderer()->renderFixConfirmation($outcome);
-
-        $choice = select(
-            label: $this->confirmationPrompt($outcome),
-            options: $outcome->result->fixOptions + [
-                self::SKIP_FIX => $outcome->result->fixDeclineLabel ?? 'Skip — leave unfixed',
-            ],
-        );
-
-        // PHP coerces numeric-string array keys to integers, so restore the
-        // declared string option value before it flows back to the runner.
-        return $choice === self::SKIP_FIX ? false : (string) $choice;
     }
 
     /**
@@ -413,9 +375,7 @@ class DoctorCommand extends Command
     protected function confirmationPrompt(DiagnosticOutcome $outcome): string
     {
         return $outcome->result->confirmation
-            ?? ($outcome->fixRequiresOption()
-                ? sprintf('How should "%s" be fixed?', $outcome->diagnostic->name)
-                : sprintf('Fix "%s"?', $outcome->diagnostic->name));
+            ?? sprintf('Fix "%s"?', $outcome->diagnostic->name);
     }
 
     /**

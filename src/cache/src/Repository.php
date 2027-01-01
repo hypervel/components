@@ -40,7 +40,6 @@ use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
@@ -1065,23 +1064,6 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
     public function getStore(): Store
     {
         return $this->store;
-    }
-
-    /**
-     * Set the cache store implementation.
-     *
-     * Replaces the backing store on the cached repository for the worker
-     * lifetime; per-request use races and every concurrent read/write
-     * through this repository would hit the wrong store.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setStore(Store $store): static
-    {
-        $this->store = $store;
-
-        return $this;
     }
 
     /**

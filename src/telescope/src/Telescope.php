@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Telescope;
 
 use Closure;
-use Exception;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -193,27 +192,40 @@ class Telescope
     /**
      * Start recording entries.
      */
-    public static function startRecording(CacheFactory $cache): void
+    public static function startRecording(CacheManager $cache): void
     {
         if (CoroutineContext::get(static::SHOULD_RECORD_CONTEXT_KEY, null)) {
             return;
         }
 
-        $recordingPaused = false;
+        CoroutineContext::set(static::SHOULD_RECORD_CONTEXT_KEY, ! static::isRecordingPaused($cache));
+        static::getBatchId();
+    }
 
+    public static function isRecordingPaused(CacheManager $cache): bool
+    {
         try {
-            $recordingPaused = static::withoutRecording(
-                static fn () => $cache->store()->get('telescope:pause-recording', false)
+            return static::withoutRecording(
+                static fn (): bool => $cache->coordinationStore()->boolean('telescope:pause-recording', false)
             );
-        } catch (Exception $exception) {
+        } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
-        }
 
-        CoroutineContext::set(static::SHOULD_RECORD_CONTEXT_KEY, ! $recordingPaused);
-        // Ensure batch ID is set when starting recording
-        static::getBatchId();
+            return false;
+        }
+    }
+
+    public static function setRecordingPaused(CacheManager $cache, bool $paused): void
+    {
+        $store = $cache->coordinationStore();
+
+        if ($paused) {
+            $store->put('telescope:pause-recording', true, now()->addDays(30));
+        } else {
+            $store->forget('telescope:pause-recording');
+        }
     }
 
     /**
@@ -226,6 +238,11 @@ class Telescope
 
     /**
      * Execute the given callback without recording Telescope entries.
+     *
+     * @template TResult
+     *
+     * @param callable(): TResult $callback
+     * @return TResult
      */
     public static function withoutRecording(callable $callback): mixed
     {
@@ -234,7 +251,7 @@ class Telescope
         static::stopRecording();
 
         try {
-            return call_user_func($callback);
+            return $callback();
         } finally {
             CoroutineContext::set(static::SHOULD_RECORD_CONTEXT_KEY, $shouldRecord);
         }
@@ -844,7 +861,7 @@ class Telescope
     /**
      * Get the JS for the Telescope dashboard.
      */
-    public static function js(CacheFactory $cache): HtmlString
+    public static function js(CacheManager $cache): HtmlString
     {
         if (($js = @file_get_contents(__DIR__ . '/../dist/app.js')) === false) {
             throw new RuntimeException('Unable to load the Telescope dashboard JavaScript.');
@@ -866,12 +883,12 @@ class Telescope
      *
      * @return array{path: string, timezone: string, recording: bool}
      */
-    public static function scriptVariables(CacheFactory $cache): array
+    public static function scriptVariables(CacheManager $cache): array
     {
         return [
             'path' => config()->string('telescope.path'),
             'timezone' => config()->string('app.timezone'),
-            'recording' => ! $cache->store()->get('telescope:pause-recording'),
+            'recording' => ! static::isRecordingPaused($cache),
         ];
     }
 

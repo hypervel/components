@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\Commands;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Support\Facades\Date;
 
 class ScheduleInterruptCommand extends Command
@@ -25,7 +25,7 @@ class ScheduleInterruptCommand extends Command
      * Create a new schedule interrupt command.
      */
     public function __construct(
-        protected Cache $cache
+        protected CacheManager $cache
     ) {
         parent::__construct();
     }
@@ -41,7 +41,7 @@ class ScheduleInterruptCommand extends Command
             return self::FAILURE;
         }
 
-        $this->cache->put('hypervel:schedule:interrupt', Date::now()->getTimestampMs(), ttl: null);
+        $this->cache->coordinationStore()->put('hypervel:schedule:interrupt', Date::now()->getTimestampMs(), ttl: null);
 
         $this->components->info('Broadcasting schedule interrupt signal.');
 

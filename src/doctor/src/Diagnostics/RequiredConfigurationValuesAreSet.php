@@ -200,11 +200,19 @@ final class RequiredConfigurationValuesAreSet extends Diagnostic
     {
         $disk = $this->configured->string('filesystems.default');
 
-        if ($disk === null || $this->configured->string("filesystems.disks.{$disk}.driver") !== 's3') {
+        $configuration = $disk === null ? null : $this->configured->filesystemDisk($disk);
+        if (($configuration['driver'] ?? null) !== 's3') {
             return [];
         }
 
-        return $this->missingKeys("filesystems.disks.{$disk}", ['bucket', 'region'], 's3 filesystem disk');
+        $missing = [];
+        foreach (['bucket', 'region'] as $key) {
+            if (blank($configuration[$key] ?? null)) {
+                $missing["filesystems.disks.{$disk}.{$key}"] = 's3 filesystem disk';
+            }
+        }
+
+        return $missing;
     }
 
     /**
