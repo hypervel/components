@@ -55,8 +55,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testBasicMigrationsCallMigratorWithProperArguments(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventsDispatcher;
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -72,7 +71,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
     public function testPathOptionWithoutAValueIsRejected(): void
     {
         $command = new MigrateCommand(Double::for(Migrator::class)->strict(), new EventsDispatcher);
-        $command->setHypervel(new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]));
+        $command->setHypervel($this->makeApplication());
 
         $this->expectExceptionObject(new InvalidArgumentException('The --path option requires a value.'));
 
@@ -81,8 +80,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testMigrationsCanBeRunWithStoredSchema(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventFake(new EventsDispatcher);
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -107,8 +105,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testStoredSchemaDoesNotDispatchWithoutListeners(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = Double::for(Dispatcher::class)->strict();
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -132,8 +129,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testMigrationRepositoryCreatedWhenNecessary(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventsDispatcher;
         $params = [$migrator, $dispatcher];
@@ -150,8 +146,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testTheCommandMayBePretended(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventsDispatcher;
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -166,8 +161,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testTheDatabaseMayBeSet(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventsDispatcher;
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -182,8 +176,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testStepMayBeSet(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventsDispatcher;
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -198,8 +191,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testSchemaOnlySkipsMigrations(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventsDispatcher;
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -214,8 +206,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testSchemaOnlyLoadsTheDumpWithoutRunningMigrations(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $dispatcher = new EventFake(new EventsDispatcher);
         $command = new MigrateCommand($migrator, $dispatcher);
@@ -239,7 +230,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testStoredSchemaIsFoundUnderTheNameSchemaDumpWrites(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__ . '/Fixtures']);
+        $app = $this->makeApplication();
         $app->useDatabasePath(__DIR__ . '/Fixtures');
         $migrator = Double::for(Migrator::class)->strict();
         $command = new MigrateCommand($migrator, new EventsDispatcher);
@@ -260,8 +251,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testSchemaOnlyFailsWhenTheDumpIsMissing(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $migrator = Double::for(Migrator::class)->strict();
         $command = new MigrateCommand($migrator, new EventsDispatcher);
         $command->setHypervel($app);
@@ -279,7 +269,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testGracefulReturnsSuccessWhenRunMigrationsThrows(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
+        $app = $this->makeApplication();
         $command = $this->getMockBuilder(MigrateCommand::class)
             ->onlyMethods(['runMigrations'])
             ->setConstructorArgs([$migrator = Double::for(Migrator::class)->strict(), $dispatcher = Double::for(Dispatcher::class)->strict()])
@@ -294,8 +284,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testSeedOptionRunsSeederAfterMigrations(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $command = $this->getMockBuilder(MigrateCommand::class)
             ->onlyMethods(['call'])
             ->setConstructorArgs([$migrator = Double::for(Migrator::class)->strict(), $dispatcher = Double::for(Dispatcher::class)->strict()])
@@ -317,8 +306,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
     #[TestWith([true])]
     public function testSeedFailureHonorsGracefulOption(bool $graceful): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $command = $this->getMockBuilder(MigrateCommand::class)
             ->onlyMethods(['call'])
             ->setConstructorArgs([$migrator = Double::for(Migrator::class)->strict(), Double::for(Dispatcher::class)->strict()])
@@ -352,8 +340,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         // migrate --database=X --seed must forward --database=X to db:seed
         // so the seeder runs on the user's chosen connection rather than
         // silently falling back to database.default.
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $command = $this->getMockBuilder(MigrateCommand::class)
             ->onlyMethods(['call'])
             ->setConstructorArgs([$migrator = Double::for(Migrator::class)->strict(), $dispatcher = Double::for(Dispatcher::class)->strict()])
@@ -381,11 +368,8 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         // mutating config or Context in a way that escapes the command boundary.
         $config = new Repository(['database' => ['default' => 'pgsql']]);
 
-        $app = new ApplicationDatabaseMigrationStub([
-            'path.database' => __DIR__,
-            'config' => $config,
-        ]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
+        $app->instance('config', $config);
 
         $command = $this->getMockBuilder(MigrateCommand::class)
             ->onlyMethods(['call'])
@@ -424,8 +408,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'hypervel-sqlite-');
         unlink($path);
 
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $command = new MigrateCommand($migrator = Double::for(Migrator::class)->strict(), $dispatcher = Double::for(Dispatcher::class)->strict());
         $command->setHypervel($app);
         $paths = [__DIR__ . DIRECTORY_SEPARATOR . 'migrations'];
@@ -575,7 +558,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testMySqlAdminCreationUsesResolvedWriteConfigurationAndQuotesTheCompleteIdentifier(): void
     {
-        $app = new ApplicationDatabaseMigrationStub;
+        $app = $this->makeApplication();
         $factory = new ConnectionFactory($app);
         $app->instance('db.factory', $factory);
         Connection::resolverFor(
@@ -608,7 +591,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testPostgresAdminCreationRemovesConnectViaDatabaseAndDisconnectsAfterFailure(): void
     {
-        $app = new ApplicationDatabaseMigrationStub;
+        $app = $this->makeApplication();
         $factory = new ConnectionFactory($app);
         $app->instance('db.factory', $factory);
         Connection::resolverFor(
@@ -670,10 +653,18 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $migrator->expects('repositoryExists')->times(2)->returns($repositoryExists);
     }
 
+    private function makeApplication(): Application
+    {
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->useDatabasePath(__DIR__);
+
+        return $app;
+    }
+
     private function makeCommandWithMissingSqliteTarget(string $path): TestableMigrateCommand
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
-        $app->useDatabasePath(__DIR__);
+        $app = $this->makeApplication();
         $command = new TestableMigrateCommand($migrator = Double::for(Migrator::class)->strict(), Double::for(Dispatcher::class)->strict());
         $command->setHypervel($app);
         $paths = [__DIR__ . DIRECTORY_SEPARATOR . 'migrations'];
@@ -698,25 +689,6 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         }
 
         return $command->run(new ArrayInput($input), new NullOutput);
-    }
-}
-
-class ApplicationDatabaseMigrationStub extends Application
-{
-    public function __construct(array $data = [])
-    {
-        $this->instance('env', 'development');
-
-        foreach ($data as $abstract => $instance) {
-            $this->instance($abstract, $instance);
-        }
-
-        static::setInstance($this);
-    }
-
-    public function environment(...$environments): bool|string
-    {
-        return 'development';
     }
 }
 

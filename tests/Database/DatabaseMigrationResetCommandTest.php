@@ -14,7 +14,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
-use UnitEnum;
 
 class DatabaseMigrationResetCommandTest extends TestCase
 {
@@ -24,7 +23,8 @@ class DatabaseMigrationResetCommandTest extends TestCase
     {
         $migrator = Double::for(Migrator::class)->strict();
         $command = new ResetCommand($migrator);
-        $app = new ApplicationDatabaseResetStub(['path.database' => __DIR__]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->useDatabasePath(__DIR__);
         $command->setHypervel($app);
         $migrator->expects('paths')->returns([]);
@@ -42,7 +42,8 @@ class DatabaseMigrationResetCommandTest extends TestCase
     {
         $migrator = Double::for(Migrator::class)->strict();
         $command = new ResetCommand($migrator);
-        $app = new ApplicationDatabaseResetStub(['path.database' => __DIR__]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->useDatabasePath(__DIR__);
         $command->setHypervel($app);
         $migrator->expects('paths')->returns([]);
@@ -61,7 +62,8 @@ class DatabaseMigrationResetCommandTest extends TestCase
         $migrator = Double::for(Migrator::class)->strict();
         $command = new ResetCommand($migrator);
 
-        $app = new ApplicationDatabaseResetStub(['path.database' => __DIR__]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->useDatabasePath(__DIR__);
         $command->setHypervel($app);
 
@@ -80,30 +82,5 @@ class DatabaseMigrationResetCommandTest extends TestCase
     protected function runCommand(ResetCommand $command, array $input = []): int
     {
         return $command->run(new ArrayInput($input), new NullOutput);
-    }
-}
-
-class ApplicationDatabaseResetStub extends Application
-{
-    /**
-     * Create a new test application instance.
-     */
-    public function __construct(array $data = [])
-    {
-        $this->instance('env', 'development');
-
-        foreach ($data as $abstract => $instance) {
-            $this->instance($abstract, $instance);
-        }
-
-        static::setInstance($this);
-    }
-
-    /**
-     * Get the application environment.
-     */
-    public function environment(UnitEnum|array|string ...$environments): bool|string
-    {
-        return 'development';
     }
 }

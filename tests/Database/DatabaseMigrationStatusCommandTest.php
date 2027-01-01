@@ -20,7 +20,8 @@ class DatabaseMigrationStatusCommandTest extends TestCase
 
     public function testPendingOptionReturnsConfiguredExitCodeAsInteger(): void
     {
-        $app = new ApplicationDatabaseStatusStub(['path.database' => __DIR__]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->useDatabasePath(__DIR__);
         $command = new StatusCommand($migrator = Double::for(Migrator::class)->strict());
         $command->setHypervel($app);
@@ -47,24 +48,5 @@ class DatabaseMigrationStatusCommandTest extends TestCase
     protected function runCommand($command, array $input = []): int
     {
         return $command->run(new ArrayInput($input), new NullOutput);
-    }
-}
-
-class ApplicationDatabaseStatusStub extends Application
-{
-    public function __construct(array $data = [])
-    {
-        $this->instance('env', 'development');
-
-        foreach ($data as $abstract => $instance) {
-            $this->instance($abstract, $instance);
-        }
-
-        static::setInstance($this);
-    }
-
-    public function environment(...$environments): bool|string
-    {
-        return 'development';
     }
 }
