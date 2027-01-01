@@ -46,6 +46,17 @@ class ListCommandTest extends FeatureTestCase
         $this->assertStringNotContainsString('/b', $output);
     }
 
+    public function testAFilterValueOfZeroIsAppliedInsteadOfDropped(): void
+    {
+        $this->createException(['message' => 'zero family'], ['family_hash' => '0']);
+        $this->createException(['message' => 'other family'], ['family_hash' => 'abc']);
+
+        $output = $this->artisan('telescope:list', ['--family' => '0'])->assertSuccessful()->output();
+
+        $this->assertStringContainsString('zero family', $output);
+        $this->assertStringNotContainsString('other family', $output);
+    }
+
     public function testListFiltersByTag(): void
     {
         $tagged = $this->createRequest(['uri' => '/tagged']);
@@ -91,7 +102,7 @@ class ListCommandTest extends FeatureTestCase
 
         foreach (['abc', '0', '-1'] as $limit) {
             $result = $this->artisan('telescope:list', ['type' => 'request', '--limit' => $limit])->assertExitCode(1);
-            $this->assertStringContainsString('--limit option must be a positive integer', $result->output());
+            $this->assertStringContainsString('The --limit option must be an integer of at least 1.', $result->output());
         }
     }
 
@@ -101,8 +112,17 @@ class ListCommandTest extends FeatureTestCase
 
         foreach (['abc', '0', '-1'] as $before) {
             $result = $this->artisan('telescope:list', ['type' => 'request', '--before' => $before])->assertExitCode(1);
-            $this->assertStringContainsString('--before option must be a positive integer', $result->output());
+            $this->assertStringContainsString('The --before option must be an integer of at least 1.', $result->output());
         }
+    }
+
+    public function testListRejectsABatchThatIsNotAUuid(): void
+    {
+        $this->createRequest();
+
+        $result = $this->artisan('telescope:list', ['--batch' => 'latest'])->assertExitCode(1);
+
+        $this->assertStringContainsString('The --batch option must be a UUID.', $result->output());
     }
 
     public function testListShowsWarningWhenEmpty(): void

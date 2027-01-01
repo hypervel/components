@@ -21,20 +21,15 @@ use function trim;
 trait FormatsOutput
 {
     /**
-     * Verify the given entry types are valid, printing an error if not.
+     * Fail the command when any of the given entry types is not a Telescope entry type.
      */
-    protected function ensureValidEntryTypes(string ...$types): bool
+    protected function ensureValidEntryTypes(string ...$types): void
     {
         $invalid = collect($types)->diff(EntryType::all());
 
-        if ($invalid->isEmpty()) {
-            return true;
+        if ($invalid->isNotEmpty()) {
+            $this->fail('Invalid entry type: ' . $invalid->implode(', ') . '. Valid types: ' . implode(', ', EntryType::all()) . '.');
         }
-
-        $this->error('Invalid entry type: ' . $invalid->implode(', '));
-        $this->line('Valid types: ' . implode(', ', EntryType::all()));
-
-        return false;
     }
 
     /**

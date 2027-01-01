@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Telescope\Console;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Tests\Telescope\FeatureTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function str_repeat;
 use function strpos;
@@ -402,5 +403,16 @@ class ShowCommandTest extends FeatureTestCase
 
         $result = $this->artisan('telescope:show', ['id' => $entry->uuid, '--type' => 'foobar'])->assertExitCode(1);
         $this->assertStringContainsString('Invalid entry type: foobar', $result->output());
+    }
+
+    #[TestWith([['id' => 'latest:']])]
+    #[TestWith([['id' => 'latest', '--type' => 'request,,query']])]
+    #[TestWith([['id' => 'latest', '--type' => '0']])]
+    public function testAnEmptyOrZeroTypeFailsInsteadOfBeingIgnored(array $input): void
+    {
+        $this->createRequest();
+
+        $result = $this->artisan('telescope:show', $input)->assertExitCode(1);
+        $this->assertStringContainsString('Invalid entry type:', $result->output());
     }
 }
