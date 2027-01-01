@@ -41,6 +41,7 @@ use Hypervel\Doctor\Diagnostics\ScheduledTasksRequireScheduler;
 use Hypervel\Doctor\Diagnostics\SessionDriverIsReachable;
 use Hypervel\Doctor\Diagnostics\SqliteDatabaseExists;
 use Hypervel\Doctor\Diagnostics\StorageIsWritable;
+use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Support\ServiceProvider;
 
 class DoctorServiceProvider extends ServiceProvider
@@ -102,6 +103,10 @@ class DoctorServiceProvider extends ServiceProvider
                 DiagnosticMakeCommand::class,
                 DoctorCommand::class,
             ]);
+
+            $this->app->make('events')->listen(PublishingStubs::class, static function (PublishingStubs $event): void {
+                $event->addDirectory(__DIR__ . '/Console/stubs');
+            });
 
             $this->publishes([
                 __DIR__ . '/../config/doctor.php' => config_path('doctor.php'),

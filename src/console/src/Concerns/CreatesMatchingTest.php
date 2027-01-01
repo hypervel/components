@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\Concerns;
 
-use Hypervel\Support\Stringable;
+use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
 trait CreatesMatchingTest
@@ -27,14 +27,14 @@ trait CreatesMatchingTest
     /**
      * Create the matching test case if requested.
      */
-    protected function handleTestCreation(string $path): bool
+    protected function handleTestCreation(string $name): bool
     {
         if (! $this->option('test') && ! $this->option('phpunit')) {
             return false;
         }
 
         return $this->call('make:test', [
-            'name' => (new Stringable($path))->after($this->sourcePath())->beforeLast('.php')->append('Test')->value(),
+            'name' => $this->testNamespacePrefix() . 'Feature\\' . Str::after($name, $this->rootNamespace()) . 'Test',
             '--force' => $this->hasOption('force') && $this->option('force'),
         ]) === 0;
     }

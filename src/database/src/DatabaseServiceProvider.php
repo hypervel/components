@@ -6,8 +6,10 @@ namespace Hypervel\Database;
 
 use Faker\Factory as FakerFactory;
 use Faker\Generator as FakerGenerator;
+use Hypervel\Console\GeneratorPaths;
 use Hypervel\Contracts\Database\ConcurrencyErrorDetector as ConcurrencyErrorDetectorContract;
 use Hypervel\Contracts\Database\LostConnectionDetector as LostConnectionDetectorContract;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\EntityResolver;
 use Hypervel\Core\Events\BeforeServerFork;
 use Hypervel\Core\Events\BeforeWorkerStart;
@@ -76,8 +78,8 @@ class DatabaseServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->singleton('migration.creator', function ($app) {
-            return new MigrationCreator($app->make('files'), $app->basePath('stubs'));
+        $this->app->singleton('migration.creator', static function (Application $app): MigrationCreator {
+            return new MigrationCreator($app->make('files'), $app->make(GeneratorPaths::class)->root . '/stubs');
         });
 
         $this->commands([

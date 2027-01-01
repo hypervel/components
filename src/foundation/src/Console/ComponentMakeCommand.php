@@ -12,11 +12,9 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
 use function array_pop;
-use function dirname;
 use function explode;
-use function file_exists;
 use function is_string;
-use function sprintf;
+use function str_contains;
 use function str_replace;
 use function trim;
 
@@ -39,26 +37,24 @@ class ComponentMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Component';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generatesClass(): bool
     {
-        if ($this->option('view')) {
+        return ! $this->option('view');
+    }
+
+    protected function generate(): void
+    {
+        if (! $this->generatesClass()) {
             $this->writeView();
 
-            return static::SUCCESS;
+            return;
         }
 
-        if (parent::handle() === false && ! $this->option('force')) {
-            return static::SUCCESS;
-        }
+        parent::generate();
 
         if (! $this->option('inline')) {
             $this->writeView();
         }
-
-        return static::SUCCESS;
     }
 
     /**
@@ -66,26 +62,13 @@ class ComponentMakeCommand extends GeneratorCommand
      */
     protected function writeView(): void
     {
-        $path = $this->viewPath(
-            str_replace('.', '/', $this->getView()) . '.blade.php'
-        );
+        $path = $this->viewPath($this->getView()) . '.blade.php';
 
-        $this->files->ensureDirectoryExists(dirname($path), 0777);
-
-        if ($this->files->exists($path) && ! $this->option('force')) {
-            $this->components->error('View already exists.');
-
-            return;
-        }
-
-        $this->replaceFile(
-            $path,
-            '<div>
-    <!-- ' . Inspiring::quotes()->random() . ' -->
-</div>'
-        );
-
-        $this->components->info(sprintf('%s [%s] created successfully.', 'View', $path));
+        $this->queueFile($path, str_replace(
+            '{{ quote }}',
+            Inspiring::quotes()->random(),
+            $this->files->get($this->paths()->stub(__DIR__ . '/stubs/view.stub')),
+        ), 'View', reuse: ! $this->option('view'));
     }
 
     /**
@@ -113,8 +96,9 @@ class ComponentMakeCommand extends GeneratorCommand
      */
     protected function getView(): string
     {
-        $segments = explode('/', str_replace('\\', '/', $this->argument('name')));
-
+        $input = $this->generatesClass() ? $this->relativeClassName() : $this->getNameInput();
+        $prefix = str_contains($input, '::') ? Str::before($input, '::') . '::' : '';
+        $segments = explode('.', str_replace(['\\', '/'], '.', Str::after($input, '::')));
         $name = array_pop($segments);
 
         $path = is_string($this->option('path'))
@@ -126,7 +110,7 @@ class ComponentMakeCommand extends GeneratorCommand
 
         $path[] = $name;
 
-        return (new Collection($path))
+        return $prefix . (new Collection($path))
             ->map(fn ($segment) => Str::kebab($segment))
             ->implode('.');
     }
@@ -137,18 +121,8 @@ class ComponentMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->option('inline')
-            ? $this->resolveStubPath('/stubs/view-component.inline.stub')
-            : $this->resolveStubPath('/stubs/view-component.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/view-component.inline.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/view-component.stub');
     }
 
     /**

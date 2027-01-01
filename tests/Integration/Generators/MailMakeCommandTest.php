@@ -67,7 +67,7 @@ class MailMakeCommandTest extends TestCase
         ], 'resources/views/foo-mail.blade.php');
     }
 
-    public function testErrorsWillBeDisplayedWhenMarkdownsAlreadyExist(): void
+    public function testExistingMarkdownViewIsReused(): void
     {
         $existingMarkdownPath = 'resources/views/existing-markdown.blade.php';
         $this->app->make('files')
@@ -76,7 +76,7 @@ class MailMakeCommandTest extends TestCase
                 '<x-mail::message>My existing markdown</x-mail::message>'
             );
         $this->artisan('make:mail', ['name' => 'FooMail', '--markdown' => 'existing-markdown'])
-            ->assertOutputContains('already exists.')
+            ->assertOutputContains('Using existing View')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -109,7 +109,7 @@ class MailMakeCommandTest extends TestCase
         $this->assertFilenameExists('resources/views/foo-mail.blade.php');
     }
 
-    public function testErrorsWillBeDisplayedWhenViewsAlreadyExist(): void
+    public function testExistingViewIsReused(): void
     {
         $existingViewPath = 'resources/views/existing-template.blade.php';
         $this->app->make('files')
@@ -118,7 +118,7 @@ class MailMakeCommandTest extends TestCase
                 '<div>My existing template</div>'
             );
         $this->artisan('make:mail', ['name' => 'FooMail', '--view' => 'existing-template'])
-            ->assertOutputContains('already exists.')
+            ->assertOutputContains('Using existing View')
             ->assertExitCode(0);
 
         $this->assertFileContains([

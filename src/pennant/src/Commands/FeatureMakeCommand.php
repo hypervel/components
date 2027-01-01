@@ -7,7 +7,7 @@ namespace Hypervel\Pennant\Commands;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputOption;
 
-use function file_exists;
+use function dirname;
 
 class FeatureMakeCommand extends GeneratorCommand
 {
@@ -31,9 +31,7 @@ class FeatureMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return file_exists($customPath = $this->hypervel->basePath('stubs/feature.stub'))
-            ? $customPath
-            : __DIR__ . '/../../stubs/feature.stub';
+        return $this->paths()->stub(dirname(__DIR__, 2) . '/stubs/feature.stub');
     }
 
     /**

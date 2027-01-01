@@ -47,30 +47,32 @@ class MigrationCreator
      */
     public function create(string $name, string $path, ?string $table = null, bool $create = false, ?string $stubPath = null): string
     {
+        return $this->prepare($name, $path, $table, $create, $stubPath)();
+    }
+
+    /**
+     * @internal
+     * @return Closure(): string
+     */
+    public function prepare(string $name, string $path, ?string $table = null, bool $create = false, ?string $stubPath = null): Closure
+    {
         $this->ensureMigrationDoesntAlreadyExist($name, $path);
 
-        // First we will get the stub file for the migration, which serves as a type
-        // of template for the migration. Once we have those we will populate the
-        // various place-holders, save the file, and run the post create event.
         $stub = $stubPath === null
             ? $this->getStub($table, $create)
             : $this->files->get($stubPath);
 
         $path = $this->getCollisionFreePath($name, $path);
 
-        $this->files->ensureDirectoryExists(dirname($path));
+        $contents = $this->populateStub($stub, $table);
 
-        $this->files->replace(
-            $path,
-            $this->populateStub($stub, $table)
-        );
+        return function () use ($path, $contents, $table): string {
+            $this->files->ensureDirectoryExists(dirname($path));
+            $this->files->replace($path, $contents);
+            $this->firePostCreateHooks($table, $path);
 
-        // Next, we will fire any hooks that are supposed to fire after a migration is
-        // created. Once that is done we'll be ready to return the full path to the
-        // migration file so it can be used however it's needed by the developer.
-        $this->firePostCreateHooks($table, $path);
-
-        return $path;
+            return $path;
+        };
     }
 
     /**

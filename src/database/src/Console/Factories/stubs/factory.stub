@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Factories\Factory;
  */
 class {{ factory }}Factory extends Factory
 {
+    protected ?string $model = \{{ namespacedModel }}::class;
+
     /**
      * Define the model's default state.
      *

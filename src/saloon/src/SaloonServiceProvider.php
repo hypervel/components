@@ -14,6 +14,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Doctor\Support\Configured;
+use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Saloon\Cache\Data\CachedResponse;
@@ -152,13 +153,8 @@ class SaloonServiceProvider extends ServiceProvider implements ReportsRedisUsage
             __DIR__ . '/../config/saloon.php' => config_path('saloon.php'),
         ], 'saloon-config');
 
-        $this->publishes([
-            __DIR__ . '/../stubs/saloon.authenticator.stub' => base_path('stubs/saloon.authenticator.stub'),
-            __DIR__ . '/../stubs/saloon.connector.stub' => base_path('stubs/saloon.connector.stub'),
-            __DIR__ . '/../stubs/saloon.oauth-connector.stub' => base_path('stubs/saloon.oauth-connector.stub'),
-            __DIR__ . '/../stubs/saloon.plugin.stub' => base_path('stubs/saloon.plugin.stub'),
-            __DIR__ . '/../stubs/saloon.request.stub' => base_path('stubs/saloon.request.stub'),
-            __DIR__ . '/../stubs/saloon.response.stub' => base_path('stubs/saloon.response.stub'),
-        ], 'saloon-stubs');
+        $this->app->make('events')->listen(PublishingStubs::class, static function (PublishingStubs $event): void {
+            $event->addDirectory(__DIR__ . '/../stubs');
+        });
     }
 }

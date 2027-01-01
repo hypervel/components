@@ -9,9 +9,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function file_exists;
 use function Hypervel\Prompts\confirm;
-use function trim;
 
 class DiagnosticMakeCommand extends GeneratorCommand
 {
@@ -36,18 +34,8 @@ class DiagnosticMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->input()->boolean('fixable')
-            ? $this->resolveStubPath('/stubs/diagnostic.fixable.stub')
-            : $this->resolveStubPath('/stubs/diagnostic.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        $customPath = $this->hypervel->basePath(trim($stub, '/'));
-
-        return file_exists($customPath) ? $customPath : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/diagnostic.fixable.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/diagnostic.stub');
     }
 
     /**

@@ -14,7 +14,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use function array_keys;
 use function array_merge;
 use function array_values;
-use function class_exists;
 use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\select;
@@ -24,7 +23,6 @@ use function is_null;
 use function lcfirst;
 use function preg_match;
 use function str_replace;
-use function trim;
 
 class ControllerMakeCommand extends GeneratorCommand
 {
@@ -76,17 +74,7 @@ class ControllerMakeCommand extends GeneratorCommand
 
         $stub ??= '/stubs/controller.plain.stub';
 
-        return $this->resolveStubPath($stub);
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . $stub);
     }
 
     /**
@@ -147,9 +135,9 @@ class ControllerMakeCommand extends GeneratorCommand
         // @phpstan-ignore argument.type (called only when the option has a value)
         $parentModelClass = $this->parseModel($this->option('parent'));
 
-        if (! class_exists($parentModelClass)
+        if (! $this->classExists($parentModelClass)
             && confirm("A {$parentModelClass} model does not exist. Do you want to generate it?", default: true)) {
-            $this->call('make:model', ['name' => $parentModelClass]);
+            $this->call('make:model', ['name' => '\\' . $parentModelClass]);
         }
 
         return [
@@ -176,8 +164,8 @@ class ControllerMakeCommand extends GeneratorCommand
         // @phpstan-ignore argument.type (called only when the option has a value)
         $modelClass = $this->parseModel($this->option('model'));
 
-        if (! class_exists($modelClass) && confirm("A {$modelClass} model does not exist. Do you want to generate it?", default: true)) {
-            $this->call('make:model', ['name' => $modelClass]);
+        if (! $this->classExists($modelClass) && confirm("A {$modelClass} model does not exist. Do you want to generate it?", default: true)) {
+            $this->call('make:model', ['name' => '\\' . $modelClass]);
         }
 
         $replace = $this->buildFormRequestReplacements($replace, $modelClass);
@@ -224,11 +212,7 @@ class ControllerMakeCommand extends GeneratorCommand
         if ($this->option('requests')) {
             $namespace = $this->rootNamespace() . 'Http\Requests';
 
-            [$storeRequestClass, $updateRequestClass] = $this->generateFormRequests(
-                $modelClass,
-                $storeRequestClass,
-                $updateRequestClass
-            );
+            [$storeRequestClass, $updateRequestClass] = $this->generateFormRequests($modelClass);
         }
 
         $namespacedRequests = $namespace . '\\' . $storeRequestClass . ';';
@@ -256,7 +240,7 @@ class ControllerMakeCommand extends GeneratorCommand
      *
      * @return array{string, string}
      */
-    protected function generateFormRequests(string $modelClass, string $storeRequestClass, string $updateRequestClass): array
+    protected function generateFormRequests(string $modelClass): array
     {
         $storeRequestClass = 'Store' . class_basename($modelClass) . 'Request';
 

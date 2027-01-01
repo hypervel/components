@@ -9,6 +9,7 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\CommandMutex;
+use Hypervel\Console\GeneratorCommand;
 use Hypervel\Console\MigrationGeneratorCommand;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -33,6 +34,11 @@ use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Console\Kernel;
+use Hypervel\Foundation\Console\MailMakeCommand;
+use Hypervel\Foundation\Console\ModuleMakeCommand;
+use Hypervel\Foundation\Console\NotificationMakeCommand;
+use Hypervel\Foundation\Console\ProviderMakeCommand;
+use Hypervel\Foundation\Console\ViewMakeCommand;
 use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
@@ -51,6 +57,8 @@ use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
 use Hypervel\Mail\Mailable;
+use Hypervel\Mcp\Console\Commands\MakeAppResourceCommand;
+use Hypervel\Mcp\Console\Commands\MakeSkillCommand;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Pipeline\Pipeline;
@@ -157,6 +165,24 @@ class RemovedMethodRule implements Rule
         'apiprefix' => [[RouteServiceProvider::class], 'Inject Routing and read $routing->apiPrefix.'],
         'getrootcontrollernamespace' => [[UrlGenerator::class, URL::class], 'Use a fully qualified controller class in action().'],
         'setrootcontrollernamespace' => [[UrlGenerator::class, URL::class], 'Use a fully qualified controller class in action().'],
+        'addpathandnamespaceoptions' => [[GeneratorCommand::class], 'Pass a mapped class name or --module.'],
+        'alreadyexists' => [[GeneratorCommand::class], 'Use queueFile() to check for collisions before writing.'],
+        'databasepath' => [[GeneratorCommand::class], 'Use $this->paths()->migrationDirectory($this->localModule()) for migrations.'],
+        'testspath' => [[GeneratorCommand::class], 'Resolve the test class with $this->paths()->classPath().'],
+        'resolvestubpath' => [[GeneratorCommand::class, ModuleMakeCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'resolvestub' => [[MakeAppResourceCommand::class, MakeSkillCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'registermoduleprovider' => [[ProviderMakeCommand::class], 'Run make:provider with --module.'],
+        'writemarkdowntemplate' => [[MailMakeCommand::class, NotificationMakeCommand::class], 'Use queueFile() in generate().'],
+        'writeview' => [[MailMakeCommand::class], 'Use queueFile() in generate().'],
+        'createbladeview' => [[MakeAppResourceCommand::class], 'Use queueFile() in generate().'],
+        'getviewstub' => [[MakeAppResourceCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'getviewpath' => [[MakeAppResourceCommand::class], 'Call viewPath() with the view name.'],
+        'gettestpath' => [[ViewMakeCommand::class], 'Resolve the test class with $this->paths()->classPath().'],
+        'testnamespace' => [[ViewMakeCommand::class], 'Use testNamespacePrefix() and the view name.'],
+        'testclassname' => [[ViewMakeCommand::class], 'Use make:view with --test.'],
+        'testclassfullyqualifiedname' => [[ViewMakeCommand::class], 'Use make:view with --test.'],
+        'getteststub' => [[ViewMakeCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'testviewname' => [[ViewMakeCommand::class], 'Call qualifyView() with the view name.'],
         'matchingmigrationfiles' => [[MigrationGeneratorCommand::class], 'Use $this->files->glob($pattern).'],
         'matchingfiles' => [[MigrationCreator::class], 'Use $this->files->glob($pattern).'],
         'setpath' => [self::BLADE, 'Pass the source path to compile().'],

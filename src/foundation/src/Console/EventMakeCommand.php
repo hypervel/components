@@ -6,10 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 
-use function class_exists;
-use function file_exists;
-use function trim;
-
 class EventMakeCommand extends GeneratorCommand
 {
     /**
@@ -30,30 +26,11 @@ class EventMakeCommand extends GeneratorCommand
     protected string $type = 'Event';
 
     /**
-     * Determine if the class already exists.
-     */
-    protected function alreadyExists(string $rawName): bool
-    {
-        return class_exists($rawName)
-            || $this->files->exists($this->getPath($this->qualifyClass($rawName)));
-    }
-
-    /**
      * Get the stub file for the generator.
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath('/stubs/event.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/event.stub');
     }
 
     /**

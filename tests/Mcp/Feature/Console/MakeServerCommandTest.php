@@ -21,10 +21,7 @@ class MakeServerCommandTest extends TestCase
 
     public function testMayPublishACustomStub(): void
     {
-        $this->artisan('vendor:publish', [
-            '--tag' => 'mcp-stubs',
-            '--force' => true,
-        ])->assertExitCode(0);
+        $this->artisan('stub:publish')->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-server.stub'));
     }

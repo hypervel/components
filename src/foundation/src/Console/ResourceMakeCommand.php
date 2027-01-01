@@ -6,9 +6,7 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 
-use function file_exists;
 use function str_ends_with;
-use function trim;
 
 class ResourceMakeCommand extends GeneratorCommand
 {
@@ -31,16 +29,13 @@ class ResourceMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Resource';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generate(): void
     {
         if ($this->collection()) {
             $this->type = 'Resource collection';
         }
 
-        return parent::handle();
+        parent::generate();
     }
 
     /**
@@ -49,9 +44,9 @@ class ResourceMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return match (true) {
-            $this->collection() => $this->resolveStubPath('/stubs/resource-collection.stub'),
-            $this->option('json-api') => $this->resolveStubPath('/stubs/resource-json-api.stub'),
-            default => $this->resolveStubPath('/stubs/resource.stub'),
+            $this->collection() => $this->paths()->stub(__DIR__ . '/stubs/resource-collection.stub'),
+            $this->option('json-api') => $this->paths()->stub(__DIR__ . '/stubs/resource-json-api.stub'),
+            default => $this->paths()->stub(__DIR__ . '/stubs/resource.stub'),
         };
     }
 
@@ -62,16 +57,6 @@ class ResourceMakeCommand extends GeneratorCommand
     {
         return $this->option('collection')
             || str_ends_with($this->argument('name'), 'Collection');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
     }
 
     /**

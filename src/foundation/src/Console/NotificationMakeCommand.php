@@ -12,13 +12,9 @@ use Override;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function dirname;
-use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\text;
-use function sprintf;
 use function str_replace;
-use function trim;
 
 class NotificationMakeCommand extends GeneratorCommand
 {
@@ -52,42 +48,14 @@ class NotificationMakeCommand extends GeneratorCommand
         $this->getDefinition()->getOption('markdown')->setDefault(false);
     }
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        if (parent::handle() === false && ! $this->option('force')) {
-            return static::SUCCESS;
-        }
+        parent::generate();
 
         if ($this->option('markdown') !== false) {
-            $this->writeMarkdownTemplate();
+            $path = $this->viewPath($this->getView()) . '.blade.php';
+            $this->queueFile($path, $this->files->get($this->paths()->stub(__DIR__ . '/stubs/markdown.stub')), 'View', reuse: true);
         }
-
-        return static::SUCCESS;
-    }
-
-    /**
-     * Write the Markdown template for the notification.
-     */
-    protected function writeMarkdownTemplate(): void
-    {
-        $path = $this->viewPath(
-            str_replace('.', '/', $this->getView()) . '.blade.php'
-        );
-
-        if ($this->files->exists($path)) {
-            $this->components->error(sprintf('%s [%s] already exists.', 'Markdown view', $path));
-
-            return;
-        }
-
-        $this->files->ensureDirectoryExists(dirname($path));
-
-        $this->replaceFile($path, $this->files->get(__DIR__ . '/stubs/markdown.stub'));
-
-        $this->components->info(sprintf('%s [%s] created successfully.', 'Markdown', $path));
     }
 
     /**
@@ -110,18 +78,8 @@ class NotificationMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->option('markdown') !== false
-            ? $this->resolveStubPath('/stubs/markdown-notification.stub')
-            : $this->resolveStubPath('/stubs/notification.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/markdown-notification.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/notification.stub');
     }
 
     /**
@@ -159,7 +117,7 @@ class NotificationMakeCommand extends GeneratorCommand
             return $view;
         }
 
-        return (new Stringable($this->argument('name')))->replace('\\', '/')->explode('/')
+        return (new Stringable($this->relativeClassName()))->replace('\\', '/')->explode('/')
             ->map(fn (string $path): string => Str::kebab($path))
             ->prepend('mail')
             ->implode('.');

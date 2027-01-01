@@ -7,21 +7,19 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
+use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
-use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_filter;
 use function array_keys;
 use function array_values;
-use function file_exists;
-use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\multiselect;
 use function is_dir;
+use function sprintf;
 use function str_replace;
-use function trim;
 
 class ModelMakeCommand extends GeneratorCommand
 {
@@ -55,17 +53,9 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Model';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        if (parent::handle() === false && ! $this->option('force')) {
-            if (! confirm('Do you want to generate additional components for the model?')) {
-                return false;
-            }
-            $this->afterPromptingForMissingArguments($this->input, $this->output);
-        }
+        parent::generate();
 
         if ($this->option('all')) {
             $this->input->setOption('factory', true);
@@ -97,8 +87,6 @@ class ModelMakeCommand extends GeneratorCommand
         if ($this->option('policy')) {
             $this->createPolicy();
         }
-
-        return static::SUCCESS;
     }
 
     /**
@@ -106,7 +94,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function createFactory(): void
     {
-        $factory = Str::studly($this->argument('name'));
+        $factory = $this->databaseNamespace() . 'Factories\\' . $this->relativeClassName();
 
         $this->call('make:factory', [
             'name' => "{$factory}Factory",
@@ -125,10 +113,11 @@ class ModelMakeCommand extends GeneratorCommand
             $table = Str::singular($table);
         }
 
-        $this->call('make:migration', [
-            'name' => "create_{$table}_table",
-            '--create' => $table,
-        ]);
+        $directory = $this->paths()->migrationDirectory($this->localModule());
+        $write = $this->hypervel->make(MigrationCreator::class)->prepare("create_{$table}_table", $directory, $table, true);
+        $this->pending[] = function () use ($write): void {
+            $this->components->info(sprintf('Migration [%s] created successfully.', $write()));
+        };
     }
 
     /**
@@ -196,24 +185,14 @@ class ModelMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         if ($this->option('pivot')) {
-            return $this->resolveStubPath('/stubs/model.pivot.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/model.pivot.stub');
         }
 
         if ($this->option('morph-pivot')) {
-            return $this->resolveStubPath('/stubs/model.morph-pivot.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/model.morph-pivot.stub');
         }
 
-        return $this->resolveStubPath('/stubs/model.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/model.stub');
     }
 
     /**
@@ -250,11 +229,10 @@ class ModelMakeCommand extends GeneratorCommand
         $replacements = [];
 
         if ($this->option('factory') || $this->option('all')) {
-            $modelPath = (new Stringable($this->argument('name')))->studly()->replace('/', '\\')->toString();
+            $modelPath = $this->relativeClassName();
 
-            $factoryNamespace = ($module = $this->localModule())
-                ? '\\' . $module->namespace() . 'Database\Factories\\' . $modelPath . 'Factory'
-                : '\Database\Factories\\' . $modelPath . 'Factory';
+            $factoryNamespace = '\\' . $this->databaseNamespace() . 'Factories\\' . $modelPath . 'Factory';
+            $replacements['{{ factoryAttribute }}'] = "#[UseFactory({$factoryNamespace}::class)]\n";
 
             $factoryCode = <<<EOT
             /** @use HasFactory<{$factoryNamespace}> */
@@ -262,8 +240,9 @@ class ModelMakeCommand extends GeneratorCommand
             EOT;
 
             $replacements['{{ factory }}'] = $factoryCode;
-            $replacements['{{ factoryImport }}'] = 'use Hypervel\Database\Eloquent\Factories\HasFactory;';
+            $replacements['{{ factoryImport }}'] = "use Hypervel\\Database\\Eloquent\\Attributes\\UseFactory;\nuse Hypervel\\Database\\Eloquent\\Factories\\HasFactory;";
         } else {
+            $replacements['{{ factoryAttribute }}'] = '';
             $replacements['{{ factory }}'] = '//';
             $replacements["{{ factoryImport }}\n"] = '';
             $replacements["{{ factoryImport }}\r\n"] = '';

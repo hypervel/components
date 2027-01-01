@@ -4,25 +4,24 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Events;
 
+use function basename;
+use function Hypervel\Filesystem\glob_paths;
+use function Hypervel\Filesystem\glob_quote;
+
 class PublishingStubs
 {
     use Dispatchable;
 
-    /**
-     * The stubs being published.
-     *
-     * @var array<string, string>
-     */
-    public array $stubs = [];
-
-    /**
-     * Create a new event instance.
-     *
-     * @param array<string, string> $stubs
-     */
-    public function __construct(array $stubs)
+    /** @param array<string, string> $stubs */
+    public function __construct(public array $stubs = [])
     {
-        $this->stubs = $stubs;
+    }
+
+    public function addDirectory(string $directory): void
+    {
+        foreach (glob_paths(glob_quote($directory) . '/*.stub') as $path) {
+            $this->add($path, basename($path));
+        }
     }
 
     /**

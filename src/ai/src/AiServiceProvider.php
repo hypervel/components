@@ -23,6 +23,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Doctor\Support\Configured;
+use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
@@ -276,12 +277,9 @@ class AiServiceProvider extends ServiceProvider implements ReportsRedisUsage
             __DIR__ . '/../config/ai.php' => config_path('ai.php'),
         ], ['ai', 'ai-config']);
 
-        $this->publishes([
-            __DIR__ . '/../stubs/agent.stub' => base_path('stubs/agent.stub'),
-            __DIR__ . '/../stubs/structured-agent.stub' => base_path('stubs/structured-agent.stub'),
-            __DIR__ . '/../stubs/tool.stub' => base_path('stubs/tool.stub'),
-            __DIR__ . '/../stubs/agent-middleware.stub' => base_path('stubs/agent-middleware.stub'),
-        ], 'ai-stubs');
+        $this->app->make('events')->listen(PublishingStubs::class, static function (PublishingStubs $event): void {
+            $event->addDirectory(__DIR__ . '/../stubs');
+        });
 
         $this->publishesMigrations([
             __DIR__ . '/../database/migrations' => database_path('migrations'),

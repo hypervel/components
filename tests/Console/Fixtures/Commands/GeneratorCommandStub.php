@@ -12,8 +12,6 @@ class GeneratorCommandStub extends GeneratorCommand
 {
     use CreatesMatchingTest;
 
-    public bool $matchingTestCreationHandled = false;
-
     protected ?string $name = 'make:test-stub';
 
     protected string $description = 'Test stub command';
@@ -56,14 +54,6 @@ class GeneratorCommandStub extends GeneratorCommand
     public function exposedSortImports(string $stub): string
     {
         return $this->sortImports($stub);
-    }
-
-    /**
-     * Expose rootNamespace() for testing.
-     */
-    public function exposedRootNamespace(): string
-    {
-        return $this->rootNamespace();
     }
 
     /**
@@ -112,15 +102,5 @@ class GeneratorCommandStub extends GeneratorCommand
     protected function getDefaultNamespace(string $rootNamespace): string
     {
         return 'App';
-    }
-
-    /**
-     * Record matching test creation.
-     */
-    protected function handleTestCreation(string $path): bool
-    {
-        $this->matchingTestCreationHandled = true;
-
-        return true;
     }
 }

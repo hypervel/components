@@ -50,4 +50,10 @@ class ConsoleCalls extends TestCase
         DiscoverEvents::flushState();
         URL::setRootControllerNamespace('App');
     }
+
+    public function generators(\Hypervel\Console\GeneratorCommand $command): void
+    {
+        $command->alreadyExists('Example');
+        $command->resolveStubPath('example.stub');
+    }
 }

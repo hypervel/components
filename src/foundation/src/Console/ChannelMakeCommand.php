@@ -52,7 +52,7 @@ class ChannelMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return __DIR__ . '/stubs/channel.stub';
+        return $this->paths()->stub(__DIR__ . '/stubs/channel.stub');
     }
 
     /**

@@ -9,9 +9,11 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
 use function dirname;
-use function file_exists;
+use function str_repeat;
 use function str_replace;
 use function strlen;
+use function substr;
+use function substr_count;
 
 class MakeSkillCommand extends GeneratorCommand
 {
@@ -24,7 +26,7 @@ class MakeSkillCommand extends GeneratorCommand
     /**
      * Generate the skill class and its SKILL.md file.
      */
-    public function handle(): bool|int
+    protected function generate(): void
     {
         $skillName = $this->skillName();
 
@@ -36,15 +38,9 @@ class MakeSkillCommand extends GeneratorCommand
             $this->fail("The skill name [{$skillName}] must not be longer than 64 characters.");
         }
 
-        $result = parent::handle();
-
-        if ($result === false) {
-            return false;
-        }
+        parent::generate();
 
         $this->createSkillFile();
-
-        return $result;
     }
 
     /**
@@ -53,24 +49,13 @@ class MakeSkillCommand extends GeneratorCommand
     protected function createSkillFile(): void
     {
         $name = $this->skillName();
-        $path = ($module = $this->localModule())
-            ? $module->path("resources/skills/{$name}/SKILL.md")
-            : resource_path("skills/{$name}/SKILL.md");
+        $path = ($this->localModule()?->path() ?? $this->paths()->root) . "/resources/skills/{$name}/SKILL.md";
 
-        if ($this->files->exists($path) && ! $this->option('force')) {
-            $this->components->warn("Skill file [{$path}] already exists.");
-
-            return;
-        }
-
-        $this->files->ensureDirectoryExists(dirname($path));
-        $this->files->put($path, str_replace(
+        $this->queueFile($path, str_replace(
             ['{{ name }}', '{{ title }}'],
             [$name, Str::headline(class_basename($this->getNameInput()))],
-            $this->files->get($this->resolveStub('mcp-skill.md.stub')),
-        ));
-
-        $this->components->info("Skill file [{$path}] created successfully.");
+            $this->files->get($this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-skill.md.stub')),
+        ), 'Skill file', reuse: true);
     }
 
     /**
@@ -78,7 +63,7 @@ class MakeSkillCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStub('mcp-skill.stub');
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-skill.stub');
     }
 
     /**
@@ -94,7 +79,17 @@ class MakeSkillCommand extends GeneratorCommand
      */
     protected function buildClass(string $name): string
     {
-        return str_replace('{{ path }}', "skills/{$this->skillName()}", parent::buildClass($name));
+        $path = "skills/{$this->skillName()}";
+        if ($this->paths()->package && ! $this->localModule()) {
+            $directory = dirname($this->getPath($name));
+            $levels = substr_count(substr($directory, strlen($this->paths()->root)), '/');
+
+            $expression = "__DIR__ . '/" . str_repeat('../', $levels) . "resources/{$path}'";
+        } else {
+            $expression = "'{$path}'";
+        }
+
+        return str_replace('{{ path }}', $expression, parent::buildClass($name));
     }
 
     /**
@@ -103,16 +98,6 @@ class MakeSkillCommand extends GeneratorCommand
     protected function skillName(): string
     {
         return Str::slug(Str::kebab(class_basename($this->getNameInput())));
-    }
-
-    /**
-     * Resolve a published or package stub.
-     */
-    protected function resolveStub(string $stub): string
-    {
-        return file_exists($customPath = $this->getHypervel()->basePath("stubs/{$stub}"))
-            ? $customPath
-            : __DIR__ . "/../../../stubs/{$stub}";
     }
 
     /**

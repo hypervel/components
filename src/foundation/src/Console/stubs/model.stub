@@ -7,7 +7,7 @@ namespace {{ namespace }};
 {{ factoryImport }}
 use Hypervel\Database\Eloquent\Model;
 
-class {{ class }} extends Model
+{{ factoryAttribute }}class {{ class }} extends Model
 {
     {{ factory }}
 }

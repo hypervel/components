@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Date;
-use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
 use function glob;
@@ -210,9 +209,7 @@ class ModelMakeCommandTest extends TestCase
 
     public function testItGeneratesModelWithHasFactoryTraitWhenUsingAllOption(): void
     {
-        $input = (new ConsoleInput)->confirm('A App\Models\Foo model does not exist. Do you want to generate it?', false);
-
-        $this->artisan('make:model', ['name' => 'Foo', '--all' => true], input: $input)
+        $this->artisan('make:model', ['name' => 'Foo', '--all' => true])
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -334,17 +331,45 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameExists('tests/Feature/Http/Controllers/FooControllerTest.php');
     }
 
-    public function testItAsksForAdditionalComponentsForExistingModel(): void
+    public function testExistingModelStopsCompanionGeneration(): void
     {
-        $this->artisan('make:model', ['name' => 'Foo'])
-            ->assertExitCode(0);
+        $this->artisan('make:model', ['name' => 'Foo'])->assertSuccessful();
 
-        $input = (new ConsoleInput)
-            ->confirm('Do you want to generate additional components for the model?', true)
-            ->answer('Would you like any of the following?', []);
+        $this->artisan('make:model', ['name' => 'Foo', '--factory' => true])->assertFailed();
+        $this->assertFilenameNotExists('database/factories/FooFactory.php');
+    }
 
-        $this->artisan('make:model', ['name' => 'Foo'], input: $input)
-            ->assertExitCode(0);
+    public function testCompanionCollisionLeavesNoPartialOutput(): void
+    {
+        $this->artisan('make:policy', ['name' => 'FooPolicy'])->assertSuccessful();
+
+        $this->artisan('make:model', ['name' => 'Foo', '--all' => true, '--test' => true])->assertFailed();
+
+        $this->assertFilenameNotExists('app/Models/Foo.php');
+        $this->assertFilenameNotExists('tests/Feature/Models/FooTest.php');
+        $this->assertSame([], glob($this->app->databasePath('migrations/*_create_foos_table.php')));
+    }
+
+    public function testQualifiedModelSelectsTheModuleForItsCompanions(): void
+    {
+        $module = $this->createTemporaryModule();
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+
+        $this->artisan('make:model', [
+            'name' => 'Modules\Shop\Models\Orders\Invoice',
+            '--factory' => true,
+            '--test' => true,
+        ])->assertExitCode(0);
+
+        $this->assertStringContainsString(
+            'HasFactory<\Modules\Shop\Database\Factories\Orders\InvoiceFactory>',
+            file_get_contents($module->sourcePath('Models/Orders/Invoice.php')),
+        );
+        $this->assertStringContainsString(
+            'namespace Modules\Shop\Database\Factories\Orders;',
+            file_get_contents($module->path('database/factories/Orders/InvoiceFactory.php')),
+        );
+        $this->assertFileExists($module->path('tests/Feature/Models/Orders/InvoiceTest.php'));
     }
 
     public function testItCanGenerateModelAndCompanionFilesForAModule(): void
@@ -366,7 +391,7 @@ class ModelMakeCommandTest extends TestCase
             '--all' => true,
             '--test' => true,
             '--module' => $module->name,
-        ], input: (new ConsoleInput)->confirm('A Modules\Shop\Models\Post model does not exist. Do you want to generate it?', false))
+        ])
             ->assertExitCode(0);
 
         $modelContents = file_get_contents($module->sourcePath('Models/Post.php'));

@@ -78,7 +78,7 @@ class NotificationMakeCommandTest extends TestCase
         ], 'resources/views/mail/foo-notification.blade.php');
     }
 
-    public function testErrorsWillBeDisplayedWhenMarkdownsAlreadyExist(): void
+    public function testExistingMarkdownViewIsReused(): void
     {
         $existingMarkdownPath = 'resources/views/mail/foo-notification.blade.php';
         $files = $this->app->make('files');
@@ -89,7 +89,7 @@ class NotificationMakeCommandTest extends TestCase
         );
 
         $this->artisan('make:notification', ['name' => 'FooNotification', '--markdown' => null])
-            ->assertOutputContains('already exists.')
+            ->assertOutputContains('Using existing View')
             ->assertExitCode(0);
 
         $this->assertFileContains([

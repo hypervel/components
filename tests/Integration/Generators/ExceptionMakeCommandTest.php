@@ -27,6 +27,14 @@ class ExceptionMakeCommandTest extends TestCase
         ], 'app/Exceptions/FooException.php');
     }
 
+    public function testQualifiedNameCannotOverwriteAnExistingException(): void
+    {
+        $this->artisan('make:exception', ['name' => 'FooException', '--report' => true])->assertSuccessful();
+        $this->artisan('make:exception', ['name' => 'App\Exceptions\FooException'])->assertFailed();
+
+        $this->assertFileContains(['public function report()'], 'app/Exceptions/FooException.php');
+    }
+
     public function testItCanGenerateExceptionFileWithReportOption(): void
     {
         $this->artisan('make:exception', ['name' => 'FooException', '--report' => true])

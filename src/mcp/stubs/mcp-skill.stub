@@ -13,6 +13,6 @@ class {{ class }} extends Skill
      */
     public function path(): string
     {
-        return '{{ path }}';
+        return {{ path }};
     }
 }

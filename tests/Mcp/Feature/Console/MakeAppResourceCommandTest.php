@@ -79,10 +79,7 @@ class MakeAppResourceCommandTest extends TestCase
 
     public function testMayPublishCustomStubs(): void
     {
-        $this->artisan('vendor:publish', [
-            '--tag' => 'mcp-stubs',
-            '--force' => true,
-        ])->assertExitCode(0);
+        $this->artisan('stub:publish')->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-app-resource.stub'));
         $this->assertFileExists(base_path('stubs/mcp-app-resource.view.stub'));

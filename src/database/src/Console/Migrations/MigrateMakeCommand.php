@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console\Migrations;
 
 use Hypervel\Console\Concerns\InteractsWithModules;
+use Hypervel\Console\GeneratorPaths;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Support\Str;
 
-use function is_null;
-use function is_string;
+use function ltrim;
 use function sprintf;
 use function trim;
 
@@ -53,29 +53,19 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
      */
     public function handle(): void
     {
-        // It's possible for the developer to specify the tables to modify in this
-        // schema operation. The developer may also specify if this table needs
-        // to be freshly created so we can create the appropriate migrations.
-        $name = Str::snake(trim($this->input->getArgument('name')));
+        $name = Str::snake(trim($this->argument('name')));
+        $table = $this->option('table');
+        $createTable = $this->option('create');
 
-        $table = $this->input->getOption('table');
-
-        $create = $this->input->getOption('create') ?: false;
-
-        // If no table was given as an option but a create option is given then we
-        // will use the "create" option as the table name. This allows the devs
-        // to pass a table name into this option as a short-cut for creating.
-        if (! $table && is_string($create)) {
-            $table = $create;
-
-            $create = true;
+        if ($createTable !== null && $table !== null) {
+            $this->fail('Use --create for a new table or --table for an existing one.');
         }
 
-        // Next, we will attempt to guess the table name if this the migration has
-        // "create" in the name. This will allow us to provide a convenient way
-        // of creating migrations that create new tables for the application.
-        if (! $table) {
+        if ($createTable === null && $table === null) {
             [$table, $create] = TableGuesser::guess($name) ?? [null, false];
+        } else {
+            $table ??= $createTable;
+            $create = $createTable !== null;
         }
 
         $this->writeMigration($name, $table, $create);
@@ -101,13 +91,20 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
      */
     protected function getMigrationPath(): string
     {
-        if (! is_null($targetPath = $this->input->getOption('path'))) {
-            return ! $this->usingRealPath()
-                ? $this->hypervel->projectPath($targetPath)
-                : $targetPath;
+        $paths = $this->hypervel->make(GeneratorPaths::class);
+        $target = $this->option('path');
+        if ($target === null) {
+            return $paths->migrationDirectory($this->localModule());
         }
 
-        return $this->localModule()?->path('database/migrations') ?? parent::getMigrationPath();
+        if ($this->option('module') !== null) {
+            $this->fail('Choose either --module or --path for the migration directory.');
+        }
+
+        $path = $this->usingRealPath() ? $target : $paths->root . '/' . ltrim($target, '/');
+        $paths->ensureDestination($path);
+
+        return $path;
     }
 
     /**

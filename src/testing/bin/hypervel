@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use Hypervel\Console\Application as ConsoleApplication;
+use Hypervel\Console\GeneratorPaths;
 use Hypervel\Foundation\Configuration\ApplicationEntry;
 use Hypervel\Support\Env;
 use Hypervel\Testing\PackageRuntime;
@@ -30,7 +31,8 @@ if (in_array(ConsoleApplication::resolveCommandName($input), ['serve', 'watch'],
 
 define('ARTISAN_BINARY', isset($_composer_bin_dir) && is_string($_composer_bin_dir) ? $_composer_bin_dir . '/hypervel' : __FILE__);
 // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (test workers pass their runtime to child commands before bootstrap)
-$runtimePath = Env::get('HYPERVEL_PACKAGE_RUNTIME', $entry->root . '/.cache/hypervel/cli');
+$inheritedRuntime = Env::get('HYPERVEL_PACKAGE_RUNTIME');
+$runtimePath = $inheritedRuntime ?? $entry->root . '/.cache/hypervel/cli';
 $runtimePath = is_string($runtimePath) ? rtrim($runtimePath, '/') : '';
 if (! str_starts_with($runtimePath, '/')) {
     throw new RuntimeException('HYPERVEL_PACKAGE_RUNTIME must be an absolute directory path.');
@@ -39,4 +41,9 @@ if (! str_starts_with($runtimePath, '/')) {
 PackageRuntime::prepare($runtimePath);
 define('BASE_PATH', $runtimePath);
 
-exit($entry->create($runtimePath, refreshPackages: true)->handleCommand($input));
+$app = $entry->create($runtimePath, refreshPackages: true);
+if ($inheritedRuntime === null) {
+    $app->singleton(GeneratorPaths::class, static fn () => new GeneratorPaths($app, $app->make('files'), package: true));
+}
+
+exit($app->handleCommand($input));

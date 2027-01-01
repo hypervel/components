@@ -7,7 +7,7 @@ namespace Hypervel\Mcp\Console\Commands;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputOption;
 
-use function file_exists;
+use function dirname;
 
 class MakeResourceCommand extends GeneratorCommand
 {
@@ -22,9 +22,7 @@ class MakeResourceCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return file_exists($customPath = $this->getHypervel()->basePath('stubs/mcp-resource.stub'))
-            ? $customPath
-            : __DIR__ . '/../../../stubs/mcp-resource.stub';
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-resource.stub');
     }
 
     /**

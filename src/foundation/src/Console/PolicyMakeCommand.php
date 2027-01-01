@@ -13,7 +13,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_keys;
 use function array_values;
-use function file_exists;
 use function Hypervel\Prompts\suggest;
 use function is_null;
 use function preg_last_error_msg;
@@ -149,18 +148,8 @@ class PolicyMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->option('model')
-            ? $this->resolveStubPath('/stubs/policy.stub')
-            : $this->resolveStubPath('/stubs/policy.plain.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/policy.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/policy.plain.stub');
     }
 
     /**

@@ -38,7 +38,7 @@ class MakeSkillCommandTest extends TestCase
         unlink(app_path('Mcp/Skills/ReleaseChecklist.php'));
 
         $this->artisan('make:mcp-skill', ['name' => 'ReleaseChecklist'])
-            ->assertOutputContains('already exists')
+            ->assertOutputContains('Using existing Skill file')
             ->assertExitCode(0);
 
         $this->assertSame('edited', file_get_contents(resource_path('skills/release-checklist/SKILL.md')));
@@ -50,10 +50,7 @@ class MakeSkillCommandTest extends TestCase
 
     public function testMayPublishCustomStubs(): void
     {
-        $this->artisan('vendor:publish', [
-            '--tag' => 'mcp-stubs',
-            '--force' => true,
-        ])->assertExitCode(0);
+        $this->artisan('stub:publish')->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-skill.stub'));
         $this->assertFileExists(base_path('stubs/mcp-skill.md.stub'));

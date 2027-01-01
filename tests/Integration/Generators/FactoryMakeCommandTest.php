@@ -14,6 +14,8 @@ class FactoryMakeCommandTest extends TestCase
     protected array $files = [
         'database/factories/FooFactory.php',
         'database/factories/PlantFactory.php',
+        'database/factories/Carbon/CarbonFactory.php',
+        'app/Billing/ReceiptFactory.php',
     ];
 
     public function testItCanGenerateFactoryFile(): void
@@ -24,10 +26,29 @@ class FactoryMakeCommandTest extends TestCase
         $this->assertFileContains([
             'namespace Database\Factories;',
             'use Hypervel\Database\Eloquent\Factories\Factory;',
-            '@extends Factory<\App\Models\Model>',
+            '@extends Factory<\App\Models\Foo>',
+            'protected ?string $model = \App\Models\Foo::class;',
             'class FooFactory extends Factory',
             'public function definition()',
         ], 'database/factories/FooFactory.php');
+    }
+
+    public function testRelativeFactoryNameUsesTheLocalModelEvenWhenTheDependencyClassExists(): void
+    {
+        $this->artisan('make:factory', ['name' => 'Carbon/Carbon'])->assertSuccessful();
+
+        $this->assertFileContains([
+            'protected ?string $model = \App\Models\Carbon\Carbon::class;',
+        ], 'database/factories/Carbon/CarbonFactory.php');
+    }
+
+    public function testFactoryOutsideTheDefaultDirectoryUsesTheModelRelativeToTheAppNamespace(): void
+    {
+        $this->artisan('make:factory', ['name' => 'App/Billing/ReceiptFactory'])->assertSuccessful();
+
+        $this->assertFileContains([
+            'protected ?string $model = \App\Models\Billing\Receipt::class;',
+        ], 'app/Billing/ReceiptFactory.php');
     }
 
     public function testItCanGenerateFactoryFileForModelsNamedLikeFactoryClasses(): void

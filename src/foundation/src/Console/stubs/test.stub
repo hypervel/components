@@ -6,7 +6,7 @@ namespace {{ namespace }};
 
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\WithFaker;
-use Tests\TestCase;
+use {{ testCase }};
 
 class {{ class }} extends TestCase
 {

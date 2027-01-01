@@ -53,7 +53,7 @@ class Module
         public readonly string $package,
         public readonly ?string $version,
         protected readonly string $path,
-        array $namespaces,
+        public readonly array $namespaces,
         public readonly array $requires = [],
         public readonly array $devRequires = [],
         public readonly array $providers = [],

@@ -16,6 +16,7 @@ class ControllerMakeCommandTest extends TestCase
         'app/Http/Controllers/Controller.php',
         'app/Http/Controllers/FooController.php',
         'app/Models/Bar.php',
+        'app/Models/Carbon/Missing.php',
         'app/Models/Foo.php',
         'tests/Feature/Http/Controllers/FooControllerTest.php',
     ];
@@ -106,6 +107,21 @@ class ControllerMakeCommandTest extends TestCase
             'public function update(Request $request, Foo $foo)',
             'public function destroy(Foo $foo)',
         ], 'app/Http/Controllers/FooController.php');
+    }
+
+    public function testMissingExternalModelCannotBeGeneratedInTheAppNamespace(): void
+    {
+        foreach (['--model', '--parent'] as $option) {
+            $this->artisan('make:controller', [
+                'name' => 'FooController',
+                $option => '\Carbon\Missing',
+            ], input: (new ConsoleInput)->confirm('A Carbon\Missing model does not exist. Do you want to generate it?', true))
+                ->assertExitCode(1)
+                ->assertOutputContains('must use a local PSR-4 mapping');
+
+            $this->assertFilenameNotExists('app/Models/Carbon/Missing.php');
+            $this->assertFilenameNotExists('app/Http/Controllers/FooController.php');
+        }
     }
 
     public function testItCanGenerateControllerFileWithModelAndParentOption(): void

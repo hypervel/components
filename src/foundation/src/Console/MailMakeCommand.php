@@ -13,12 +13,8 @@ use Override;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function dirname;
-use function file_exists;
 use function Hypervel\Prompts\select;
-use function sprintf;
 use function str_replace;
-use function trim;
 
 class MailMakeCommand extends GeneratorCommand
 {
@@ -56,74 +52,20 @@ class MailMakeCommand extends GeneratorCommand
         $this->getDefinition()->getOption('view')->setDefault(false);
     }
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        if (parent::handle() === false && ! $this->option('force')) {
-            return static::SUCCESS;
+        parent::generate();
+
+        $markdown = $this->option('markdown') !== false;
+        if ($markdown || $this->option('view') !== false) {
+            $path = $this->viewPath($this->getView()) . '.blade.php';
+            $stub = $this->paths()->stub(__DIR__ . ($markdown ? '/stubs/markdown.stub' : '/stubs/view.stub'));
+            $contents = $this->files->get($stub);
+            if (! $markdown) {
+                $contents = str_replace('{{ quote }}', Inspiring::quotes()->random(), $contents);
+            }
+            $this->queueFile($path, $contents, 'View', reuse: true);
         }
-
-        if ($this->option('markdown') !== false) {
-            $this->writeMarkdownTemplate();
-        }
-
-        if ($this->option('view') !== false) {
-            $this->writeView();
-        }
-
-        return static::SUCCESS;
-    }
-
-    /**
-     * Write the Markdown template for the mailable.
-     */
-    protected function writeMarkdownTemplate(): void
-    {
-        $path = $this->viewPath(
-            str_replace('.', '/', $this->getView()) . '.blade.php'
-        );
-
-        if ($this->files->exists($path)) {
-            $this->components->error(sprintf('%s [%s] already exists.', 'Markdown view', $path));
-
-            return;
-        }
-
-        $this->files->ensureDirectoryExists(dirname($path));
-
-        $this->replaceFile($path, $this->files->get(__DIR__ . '/stubs/markdown.stub'));
-
-        $this->components->info(sprintf('%s [%s] created successfully.', 'Markdown view', $path));
-    }
-
-    /**
-     * Write the Blade template for the mailable.
-     */
-    protected function writeView(): void
-    {
-        $path = $this->viewPath(
-            str_replace('.', '/', $this->getView()) . '.blade.php'
-        );
-
-        if ($this->files->exists($path)) {
-            $this->components->error(sprintf('%s [%s] already exists.', 'View', $path));
-
-            return;
-        }
-
-        $this->files->ensureDirectoryExists(dirname($path));
-
-        $stub = str_replace(
-            '{{ quote }}',
-            Inspiring::quotes()->random(),
-            $this->files->get(__DIR__ . '/stubs/view.stub')
-        );
-
-        $this->replaceFile($path, $stub);
-
-        $this->components->info(sprintf('%s [%s] created successfully.', 'View', $path));
     }
 
     /**
@@ -152,7 +94,7 @@ class MailMakeCommand extends GeneratorCommand
         $view = $this->option('markdown') ?: $this->option('view');
 
         if (! $view) {
-            $name = str_replace('\\', '/', $this->argument('name'));
+            $name = str_replace('\\', '/', $this->relativeClassName());
 
             $view = 'mail.' . (new Stringable($name))->explode('/')
                 ->map(fn ($part) => Str::kebab($part))
@@ -168,24 +110,14 @@ class MailMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         if ($this->option('markdown') !== false) {
-            return $this->resolveStubPath('/stubs/markdown-mail.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/markdown-mail.stub');
         }
 
         if ($this->option('view') !== false) {
-            return $this->resolveStubPath('/stubs/view-mail.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/view-mail.stub');
         }
 
-        return $this->resolveStubPath('/stubs/mail.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/mail.stub');
     }
 
     /**

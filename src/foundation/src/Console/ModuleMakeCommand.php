@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Console\GeneratorPaths;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
@@ -14,7 +15,6 @@ use Hypervel\Support\Str;
 use function array_keys;
 use function array_values;
 use function dirname;
-use function file_exists;
 use function in_array;
 use function preg_match;
 use function str_replace;
@@ -35,7 +35,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
     /**
      * Execute the console command.
      */
-    public function handle(Filesystem $files, ModuleRegistry $registry): int
+    public function handle(Filesystem $files, ModuleRegistry $registry, GeneratorPaths $paths): int
     {
         $rawName = trim((string) $this->argument('name'));
 
@@ -62,6 +62,8 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
         $baseNamespace = trim($config->string('modules.namespace'), '\\');
         $directory = $this->hypervel->projectPath("{$modulesPath}/{$name}");
 
+        $paths->ensureDestination($directory);
+
         if ($registry->has($name)) {
             $this->components->error("Module [{$name}] already exists.");
 
@@ -81,7 +83,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
 
         $this->writeStub(
             $files,
-            $this->resolveStubPath('module.composer.stub', __DIR__ . '/stubs/module.composer.stub'),
+            $paths->stub(__DIR__ . '/stubs/module.composer.stub'),
             "{$directory}/composer.json",
             [
                 '{{ package }}' => $package,
@@ -94,7 +96,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
 
         $this->writeStub(
             $files,
-            $this->resolveStubPath('provider.stub', __DIR__ . '/stubs/provider.stub'),
+            $paths->stub(__DIR__ . '/stubs/provider.stub'),
             "{$directory}/src/Providers/{$providerClass}.php",
             [
                 '{{ namespace }}' => "{$namespace}\\Providers",
@@ -108,7 +110,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
 
         $this->writeStub(
             $files,
-            $this->resolveStubPath('module.routes.stub', __DIR__ . '/stubs/module.routes.stub'),
+            $paths->stub(__DIR__ . '/stubs/module.routes.stub'),
             "{$directory}/routes/web.php",
             [
                 '{{ package }}' => $package,
@@ -121,7 +123,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
 
         $this->writeStub(
             $files,
-            $this->resolveStubPath('seeder.stub', __DIR__ . '/../../../database/src/Console/Seeds/stubs/seeder.stub'),
+            $paths->stub(__DIR__ . '/../../../database/src/Console/Seeds/stubs/seeder.stub'),
             "{$directory}/database/seeders/DatabaseSeeder.php",
             [
                 '{{ namespace }}' => "{$namespace}\\Database\\Seeders",
@@ -147,16 +149,6 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
         $this->components->info("Module [{$name}] created successfully.");
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Resolve the stub path, preferring a published stub in the application.
-     */
-    protected function resolveStubPath(string $name, string $default): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath("stubs/{$name}"))
-            ? $customPath
-            : $default;
     }
 
     /**

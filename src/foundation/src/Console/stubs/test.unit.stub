@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace {{ namespace }};
 
 use Hypervel\Foundation\Testing\Attributes\UnitTest;
-use Tests\TestCase;
+use {{ testCase }};
 
 class {{ class }} extends TestCase
 {

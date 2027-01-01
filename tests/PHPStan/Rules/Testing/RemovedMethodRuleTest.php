@@ -39,6 +39,8 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['beforeLoadingRoutes() was removed. Inject Routing and call beforeLoadingRoutes().', 48],
             ['flushState() was removed. Create a fresh application. Bootstrap settings belong to the application.', 50],
             ['setRootControllerNamespace() was removed. Use a fully qualified controller class in action().', 51],
+            ['alreadyExists() was removed. Use queueFile() to check for collisions before writing.', 56],
+            ['resolveStubPath() was removed. Pass the shipped file to $paths->stub().', 57],
         ]);
     }
 

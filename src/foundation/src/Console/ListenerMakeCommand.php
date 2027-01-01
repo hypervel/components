@@ -6,15 +6,11 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function class_exists;
-use function file_exists;
 use function Hypervel\Prompts\suggest;
 use function str_replace;
-use function trim;
 
 class ListenerMakeCommand extends GeneratorCommand
 {
@@ -45,13 +41,8 @@ class ListenerMakeCommand extends GeneratorCommand
     protected function buildClass(string $name): string
     {
         $event = $this->option('event') ?? '';
-
-        if (! Str::startsWith($event, [
-            $this->rootNamespace(),
-            'Hypervel',
-            '\\',
-        ])) {
-            $event = $this->rootNamespace() . 'Events\\' . str_replace('/', '\\', $event);
+        if ($event !== '') {
+            $event = $this->qualifyReference($event, $this->rootNamespace() . 'Events\\');
         }
 
         $stub = str_replace(
@@ -62,19 +53,9 @@ class ListenerMakeCommand extends GeneratorCommand
 
         return str_replace(
             ['DummyFullEvent', '{{ eventNamespace }}'],
-            trim($event, '\\'),
+            $event,
             $stub
         );
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
     }
 
     /**
@@ -84,21 +65,13 @@ class ListenerMakeCommand extends GeneratorCommand
     {
         if ($this->option('queued')) {
             return $this->option('event')
-                ? $this->resolveStubPath('/stubs/listener.typed.queued.stub')
-                : $this->resolveStubPath('/stubs/listener.queued.stub');
+                ? $this->paths()->stub(__DIR__ . '/stubs/listener.typed.queued.stub')
+                : $this->paths()->stub(__DIR__ . '/stubs/listener.queued.stub');
         }
 
         return $this->option('event')
-            ? $this->resolveStubPath('/stubs/listener.typed.stub')
-            : $this->resolveStubPath('/stubs/listener.stub');
-    }
-
-    /**
-     * Determine if the class already exists.
-     */
-    protected function alreadyExists(string $rawName): bool
-    {
-        return class_exists($this->qualifyClass($rawName));
+            ? $this->paths()->stub(__DIR__ . '/stubs/listener.typed.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/listener.stub');
     }
 
     /**

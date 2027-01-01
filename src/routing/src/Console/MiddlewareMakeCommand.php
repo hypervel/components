@@ -7,9 +7,6 @@ namespace Hypervel\Routing\Console;
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 
-use function file_exists;
-use function trim;
-
 class MiddlewareMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;
@@ -34,17 +31,7 @@ class MiddlewareMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath('/stubs/middleware.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/middleware.stub');
     }
 
     /**

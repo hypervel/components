@@ -7,9 +7,6 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 
-use function file_exists;
-use function trim;
-
 class JobMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;
@@ -39,22 +36,12 @@ class JobMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         if ($this->option('batched')) {
-            return $this->resolveStubPath('/stubs/job.batched.queued.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/job.batched.queued.stub');
         }
 
         return $this->option('sync')
-            ? $this->resolveStubPath('/stubs/job.stub')
-            : $this->resolveStubPath('/stubs/job.queued.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/job.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/job.queued.stub');
     }
 
     /**

@@ -5,15 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function file_exists;
 use function Hypervel\Prompts\select;
-use function rtrim;
 use function str_replace;
-use function trim;
 
 class TestMakeCommand extends GeneratorCommand
 {
@@ -41,27 +37,12 @@ class TestMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath($this->option('unit') ? '/stubs/test.unit.stub' : '/stubs/test.stub');
+        return $this->paths()->stub(__DIR__ . ($this->option('unit') ? '/stubs/test.unit.stub' : '/stubs/test.stub'));
     }
 
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
+    protected function buildClass(string $name): string
     {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
-    }
-
-    /**
-     * Get the destination class path.
-     */
-    protected function getPath(string $name): string
-    {
-        $name = Str::replaceFirst($this->rootNamespace(), '', $name);
-
-        return $this->testsPath(str_replace('\\', '/', $name) . '.php');
+        return str_replace('{{ testCase }}', $this->testCase($this->rootNamespace()), parent::buildClass($name));
     }
 
     /**
@@ -81,11 +62,7 @@ class TestMakeCommand extends GeneratorCommand
      */
     protected function rootNamespace(): string
     {
-        if ($module = $this->localModule()) {
-            return rtrim($module->namespace(), '\\') . '\Tests';
-        }
-
-        return 'Tests';
+        return $this->testNamespacePrefix();
     }
 
     /**

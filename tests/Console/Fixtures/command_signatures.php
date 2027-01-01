@@ -1032,7 +1032,7 @@ return [
                 'isArray' => true,
                 'acceptValue' => true,
                 'default' => [],
-                'description' => 'Path(s) to directories where models are located, relative to the base path',
+                'description' => 'Path(s) to directories where models are located, relative to the project root',
             ],
             [
                 'name' => 'chunk',

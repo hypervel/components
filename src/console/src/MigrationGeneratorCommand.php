@@ -57,8 +57,6 @@ abstract class MigrationGeneratorCommand extends Command
 
         $this->createBaseMigration($table);
 
-        $this->components->info('Migration created successfully.');
-
         return self::SUCCESS;
     }
 
@@ -89,13 +87,17 @@ abstract class MigrationGeneratorCommand extends Command
      */
     protected function createBaseMigration(string $table, ?string $stubPath = null): string
     {
-        return $this->hypervel->make('migration.creator')->create(
+        $path = $this->hypervel->make('migration.creator')->create(
             'create_' . $table . '_table',
             $this->migrationPath(),
             $table,
             true,
             $stubPath ?? $this->migrationStubFile(),
         );
+
+        $this->components->info("Migration [{$path}] created successfully.");
+
+        return $path;
     }
 
     /**
@@ -113,7 +115,10 @@ abstract class MigrationGeneratorCommand extends Command
      */
     protected function migrationPath(): string
     {
-        return $this->localModule()?->path('database/migrations')
-            ?? $this->hypervel->databasePath('migrations');
+        if ($module = $this->localModule()) {
+            return $this->hypervel->make(GeneratorPaths::class)->migrationDirectory($module);
+        }
+
+        return $this->hypervel->databasePath('migrations');
     }
 }

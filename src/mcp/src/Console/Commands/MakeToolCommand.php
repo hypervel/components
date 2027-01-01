@@ -9,7 +9,7 @@ use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
-use function file_exists;
+use function dirname;
 use function str_replace;
 
 class MakeToolCommand extends GeneratorCommand
@@ -25,9 +25,7 @@ class MakeToolCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return file_exists($customPath = $this->getHypervel()->basePath('stubs/mcp-tool.stub'))
-            ? $customPath
-            : __DIR__ . '/../../../stubs/mcp-tool.stub';
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-tool.stub');
     }
 
     /**

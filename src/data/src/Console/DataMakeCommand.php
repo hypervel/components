@@ -9,7 +9,6 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
 use function dirname;
-use function file_exists;
 use function trim;
 
 class DataMakeCommand extends GeneratorCommand
@@ -34,17 +33,7 @@ class DataMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath('/stubs/data.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : dirname(__DIR__, 2) . $stub;
+        return $this->paths()->stub(dirname(__DIR__, 2) . '/stubs/data.stub');
     }
 
     /**
@@ -52,7 +41,6 @@ class DataMakeCommand extends GeneratorCommand
      */
     protected function getDefaultNamespace(string $rootNamespace): string
     {
-        // Hypervel's generators already provide --target-namespace for a one-off namespace.
         $namespace = trim(config()->string('data.commands.make.namespace'), '\\');
 
         return trim($rootNamespace . '\\' . $namespace, '\\');

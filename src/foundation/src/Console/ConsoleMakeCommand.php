@@ -8,9 +8,7 @@ use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Stringable;
 
-use function file_exists;
 use function str_replace;
-use function trim;
 
 class ConsoleMakeCommand extends GeneratorCommand
 {
@@ -53,11 +51,7 @@ class ConsoleMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        $relativePath = '/stubs/console.stub';
-
-        return file_exists($customPath = $this->hypervel->basePath(trim($relativePath, '/')))
-            ? $customPath
-            : __DIR__ . $relativePath;
+        return $this->paths()->stub(__DIR__ . '/stubs/console.stub');
     }
 
     /**

@@ -5,14 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Support\Composer;
-use Hypervel\Support\Modules\Module;
 use Hypervel\Support\ServiceProvider;
 
-use function file_exists;
 use function in_array;
-use function trim;
 
 class ProviderMakeCommand extends GeneratorCommand
 {
@@ -33,39 +29,30 @@ class ProviderMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Provider';
 
-    /**
-     * Execute the console command.
-     *
-     * @throws FileNotFoundException
-     */
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        $result = parent::handle();
-
-        if ($result === false) {
-            return $result;
-        }
+        parent::generate();
 
         $provider = $this->qualifyClass($this->getNameInput());
+        $module = $this->localModule();
+        $this->pending[] = function () use ($module, $provider): void {
+            if ($module === null && ! $this->paths()->package) {
+                ServiceProvider::addProviderToBootstrapFile($provider, $this->hypervel->getBootstrapProvidersPath());
 
-        if ($module = $this->localModule()) {
-            return $this->registerModuleProvider($module, $provider);
-        }
+                return;
+            }
 
-        ServiceProvider::addProviderToBootstrapFile(
-            $provider,
-            $this->hypervel->getBootstrapProvidersPath(),
-        );
+            $this->registerProvider($module?->path() ?? $this->hypervel->projectPath(), $provider);
 
-        return $result;
+            if ($module && $module->path() !== $this->paths()->root) {
+                $this->call('module:sync');
+            }
+        };
     }
 
-    /**
-     * Add the provider to the module's composer.json and sync Composer metadata.
-     */
-    protected function registerModuleProvider(Module $module, string $provider): int
+    private function registerProvider(string $root, string $provider): void
     {
-        (new Composer($this->files, $module->path()))->modify(function (array $composer) use ($provider): array {
+        (new Composer($this->files, $root))->modify(function (array $composer) use ($provider): array {
             $providers = $composer['extra']['hypervel']['providers'] ?? [];
 
             if (! in_array($provider, $providers, true)) {
@@ -76,8 +63,6 @@ class ProviderMakeCommand extends GeneratorCommand
 
             return $composer;
         });
-
-        return $this->call('module:sync');
     }
 
     /**
@@ -85,17 +70,7 @@ class ProviderMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath('/stubs/provider.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/provider.stub');
     }
 
     /**
