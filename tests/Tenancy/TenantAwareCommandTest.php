@@ -31,9 +31,9 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Attributes\WithEnv;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
 use Laravel\SerializableClosure\SerializableClosure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -266,9 +266,9 @@ class TenantAwareCommandTest extends TestCase
         $this->app->instance(TenancyManager::class, $manager);
         $command = new IsolatedTenantAwareCommandFixture;
         $command->setHypervel($this->app);
-        $mutex = Double::for(CommandMutex::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-        $mutex->expects('acquire')->with(Argument::same($command))->returns($lock);
+        $mutex = new CommandMutex(CoordinationCache::withLock($lock));
+        $lock->expects('acquire')->returns(true);
         $lock->expects('release')->returns(true);
         $this->app->instance(CommandMutex::class, $mutex);
         $events = [

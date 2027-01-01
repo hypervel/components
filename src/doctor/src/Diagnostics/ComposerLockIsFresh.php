@@ -117,7 +117,7 @@ class ComposerLockIsFresh extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         $arguments = match ($result->code) {
             'composer-lock-is-fresh.lock-missing' => ['install'],

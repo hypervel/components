@@ -6,6 +6,7 @@ namespace Hypervel\Console\Commands;
 
 use Carbon\CarbonInterface;
 use Closure;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\ScheduledBackgroundTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskCanceled;
@@ -19,7 +20,6 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Console\Scheduling\ScheduledTaskSkipReason;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Concurrent;
@@ -78,10 +78,7 @@ class ScheduleRunCommand extends Command
      */
     protected Dispatcher $dispatcher;
 
-    /**
-     * The cache repository implementation.
-     */
-    protected Cache $cache;
+    protected CacheManager $cache;
 
     /**
      * The exception handler.
@@ -153,7 +150,7 @@ class ScheduleRunCommand extends Command
     public function handle(
         Schedule $schedule,
         Dispatcher $dispatcher,
-        Cache $cache,
+        CacheManager $cache,
         ExceptionHandler $handler,
     ): void {
         $this->startedAt = Date::now();
@@ -633,7 +630,7 @@ class ScheduleRunCommand extends Command
 
         $this->pausedLastChecked = Date::now();
 
-        return $this->paused = (bool) $this->cache->get('hypervel:schedule:paused', false);
+        return $this->paused = (bool) $this->cache->coordinationStore()->get('hypervel:schedule:paused', false);
     }
 
     /**

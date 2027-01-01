@@ -25,6 +25,7 @@ use Hypervel\Queue\SyncQueue;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Testing\Fakes\QueueFake;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -246,7 +247,7 @@ class OutboxFastPathTest extends TestCase
         $outer = new FailoverQueue($manager, $this->app->make('events'), ['inner']);
         $outer->setContainer($this->app)->setConnectionName('outer');
         $job = (new UniqueOutboxLocalJob)->onOutboxDatabase('secondary')->afterCommit();
-        $lock = new UniqueLock(new Repository(new ArrayStore));
+        $lock = new UniqueLock(CoordinationCache::using(new Repository(new ArrayStore)));
         $this->assertTrue($lock->acquireForDispatch($job));
         $this->app->make('events')->listen(JobQueueing::class, function (JobQueueing $event) use ($job, $lock): void {
             $this->assertSame($job, $event->job);

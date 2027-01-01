@@ -83,7 +83,7 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         $process = Process::path(base_path())->forever()->run([
             ...Composer::command(),

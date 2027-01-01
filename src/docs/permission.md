@@ -1857,7 +1857,7 @@ For the role-permission table, override the `permissions` method of a [custom ro
 <a name="deleting-models"></a>
 ### Deleting Models
 
-When you hard delete a model that uses `HasRoles` or `HasPermissions`, the package removes its assignments after the model's row is deleted. When the model and the permission tables use the same connection, the row and its assignments are deleted in one transaction. If a transaction is already open on that connection, the delete uses a savepoint, so a failure while removing the assignments rolls back only that delete. When they use different connections, the assignments are deleted after the model's transaction commits.
+When you hard delete a model that uses `HasRoles` or `HasPermissions`, the package removes its assignments after the model's row is deleted. When the model and the permission tables use the same connection, the row and its assignments are deleted in one transaction. If a transaction is already open on that connection, the delete uses a savepoint, so a failure while removing the assignments rolls back only that delete. When they use different database sessions, the assignments are deleted after the model's transaction commits. This includes a separate `::write` session on the same database.
 
 If your model defines its own `delete` method, it replaces the transaction the trait adds. Keep the model's deletion and its events inside one transaction so the row and its assignments cannot be deleted separately.
 

@@ -11,12 +11,12 @@ use DateTimeInterface;
 use DateTimeZone;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Events\ScheduledTaskFailed;
 use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -46,7 +46,6 @@ use function is_a;
 use function is_array;
 use function is_float;
 use function is_int;
-use function is_null;
 use function is_numeric;
 use function is_string;
 use function method_exists;
@@ -94,12 +93,12 @@ class Schedule
     /**
      * The event mutex implementation.
      */
-    protected EventMutex $eventMutex;
+    private readonly EventMutex $eventMutex;
 
     /**
      * The scheduling mutex implementation.
      */
-    protected SchedulingMutex $schedulingMutex;
+    private readonly SchedulingMutex $schedulingMutex;
 
     /**
      * The job dispatcher implementation.
@@ -151,17 +150,11 @@ class Schedule
      * @param null|DateTimeZone|string $timezone the timezone the date should be evaluated on
      */
     public function __construct(
+        private readonly CacheManager $cache,
         protected DateTimeZone|string|null $timezone = null
     ) {
-        $container = Container::getInstance();
-
-        $this->eventMutex = $container->bound(EventMutex::class)
-            ? $container->make(EventMutex::class)
-            : $container->make(CacheEventMutex::class);
-
-        $this->schedulingMutex = $container->bound(SchedulingMutex::class)
-            ? $container->make(SchedulingMutex::class)
-            : $container->make(CacheSchedulingMutex::class);
+        $this->eventMutex = new EventMutex($cache);
+        $this->schedulingMutex = new SchedulingMutex($cache);
     }
 
     /**
@@ -280,19 +273,13 @@ class Schedule
 
     /**
      * Dispatch the given unique job to the queue.
-     *
-     * @throws RuntimeException
      */
     protected function dispatchUniqueJobToQueue(object $job, ?string $queue, ?string $connection): void
     {
-        if (! Container::getInstance()->has(Cache::class)) {
-            throw new RuntimeException('Cache driver not available. Scheduling unique jobs not supported.');
-        }
-
         // @phpstan-ignore method.notFound (queued jobs use the Queueable trait)
         $job = $job->onConnection($connection)->onQueue($queue);
 
-        $lock = new UniqueLock(Container::getInstance()->make(Cache::class));
+        $lock = new UniqueLock($this->cache);
 
         if (! $lock->acquireForDispatch($job)) {
             if (Container::getInstance()->bound(EventDispatcher::class)) {
@@ -514,34 +501,6 @@ class Schedule
     }
 
     /**
-     * Specify the cache store that should be used to store mutexes.
-     *
-     * Mutates the shared mutex instances used by this worker's schedule;
-     * per-request use races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly]
-    public function useCache(UnitEnum|string|null $store): static
-    {
-        if (is_null($store)) {
-            return $this;
-        }
-
-        $store = $store instanceof UnitEnum ? (string) enum_value($store) : $store;
-
-        if ($this->eventMutex instanceof CacheAware) {
-            $this->eventMutex->useStore($store);
-        }
-
-        if ($this->schedulingMutex instanceof CacheAware) {
-            $this->schedulingMutex->useStore($store);
-        }
-
-        return $this;
-    }
-
-    /**
      * Get the job dispatcher, if available.
      *
      * @throws RuntimeException
@@ -566,8 +525,6 @@ class Schedule
     /**
      * Indicate that the scheduler should not poll for pause or interrupt signals.
      *
-     * This prevents the scheduler from hitting the application cache to determine if it needs to pause or interrupt.
-     *
      * Mutates process-global scheduler flags; runtime use changes pause and
      * interrupt behavior for every concurrent scheduler run.
      */
@@ -587,7 +544,7 @@ class Schedule
             return false;
         }
 
-        $interruptedAt = Container::getInstance()->make(Cache::class)->get('hypervel:schedule:interrupt');
+        $interruptedAt = $this->cache->coordinationStore()->get('hypervel:schedule:interrupt');
 
         return is_numeric($interruptedAt) && (int) $interruptedAt >= Date::instance($time)->getTimestampMs();
     }

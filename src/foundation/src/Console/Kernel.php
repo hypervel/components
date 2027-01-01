@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Console;
 use Carbon\CarbonInterval;
 use Closure;
 use DateTimeInterface;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Events\CommandFinished;
 use Hypervel\Console\Events\CommandStarting;
@@ -384,9 +385,10 @@ class Kernel implements KernelContract
      */
     public function resolveConsoleSchedule(): Schedule
     {
-        return tap(new Schedule($this->scheduleTimezone()), function ($schedule) {
-            $this->schedule($schedule->useCache($this->scheduleCache()));
-        });
+        $schedule = new Schedule($this->app->make(CacheManager::class), $this->scheduleTimezone());
+        $this->schedule($schedule);
+
+        return $schedule;
     }
 
     /**
@@ -397,14 +399,6 @@ class Kernel implements KernelContract
         $config = $this->app->make('config');
 
         return $config->nullableString('app.schedule_timezone', $config->string('app.timezone'));
-    }
-
-    /**
-     * Get the name of the cache store that should manage scheduling mutexes.
-     */
-    protected function scheduleCache(): ?string
-    {
-        return $this->app->make('config')->nullableString('cache.schedule_store');
     }
 
     /**

@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Auth\StatefulGuard;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Config\Repository as Config;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Hypervel\Fortify\Console\InstallCommand;
 use Hypervel\Fortify\Contracts\EmailVerificationNotificationSentResponse as EmailVerificationNotificationSentResponseContract;
@@ -76,10 +77,10 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configurePasskeys();
         $this->registerResponseBindings();
 
-        $this->app->singleton(TwoFactorAuthenticationProviderContract::class, function ($app): TwoFactorAuthenticationProvider {
+        $this->app->singleton(TwoFactorAuthenticationProviderContract::class, static function (Container $app): TwoFactorAuthenticationProvider {
             return new TwoFactorAuthenticationProvider(
                 $app->make(ClockInterface::class),
-                $app->make(Repository::class),
+                $app->make(CacheManager::class)->coordinationStore(),
             );
         });
 

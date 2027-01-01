@@ -9,7 +9,7 @@ use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 
 class CallbackEventTest extends TestCase
 {
@@ -22,7 +22,7 @@ class CallbackEventTest extends TestCase
     {
         parent::setUp();
 
-        $this->mutex = new FakeEventMutex;
+        $this->mutex = new EventMutex(CoordinationCache::make());
     }
 
     public function testDefaultResultIsSuccess(): void

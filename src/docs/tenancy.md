@@ -1401,8 +1401,9 @@ classes within the same tenant. Jobs implementing `NotTenantAware` or routed to
 a central connection use global locks instead.
 
 When a tenant-scoped job needs to serialize access to a shared platform
-resource across all tenants, call `globally()` on `WithoutOverlapping` (using
-a shared cache store rather than a `tenant`-driver store):
+resource across all tenants, call `globally()` on `WithoutOverlapping`.
+It uses the shared [coordination store](/docs/{{version}}/cache#coordination-store).
+If you override it with `store()`, choose a store shared across tenants.
 
 ```php
 use Hypervel\Queue\Middleware\WithoutOverlapping;

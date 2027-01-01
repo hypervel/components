@@ -16,7 +16,7 @@ class ConfigFileTest extends TestCase
         $config = $this->withEnvironmentValues([
             'TELESCOPE_BATCH_WATCHER' => '0',
             'TELESCOPE_HTTP_CLIENT_TRUNCATE_OVERSIZED' => '1',
-            'TELESCOPE_DUMP_WATCHER_ALWAYS' => '1',
+            'TELESCOPE_DUMP_WATCHER' => 'off',
             'TELESCOPE_EXCEPTION_WATCHER' => '0',
             'TELESCOPE_JOB_WATCHER' => '0',
             'TELESCOPE_MAIL_WATCHER' => '0',
@@ -31,7 +31,7 @@ class ConfigFileTest extends TestCase
 
         $this->assertFalse($config['watchers'][Watchers\BatchWatcher::class]);
         $this->assertTrue($config['watchers'][Watchers\ClientRequestWatcher::class]['truncate_oversized']);
-        $this->assertTrue($config['watchers'][Watchers\DumpWatcher::class]['always']);
+        $this->assertFalse($config['watchers'][Watchers\DumpWatcher::class]);
         $this->assertFalse($config['watchers'][Watchers\ExceptionWatcher::class]);
         $this->assertFalse($config['watchers'][Watchers\JobWatcher::class]);
         $this->assertFalse($config['watchers'][Watchers\MailWatcher::class]);

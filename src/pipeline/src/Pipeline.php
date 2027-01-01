@@ -12,7 +12,6 @@ use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use RuntimeException;
 use Throwable;
-use UnitEnum;
 
 use function array_push;
 use function array_reduce;
@@ -59,11 +58,6 @@ class Pipeline implements PipelineContract, Transient
      * The final callback to be executed after the pipeline ends regardless of the outcome.
      */
     protected ?Closure $finally = null;
-
-    /**
-     * Indicates whether to wrap the pipeline in a database transaction.
-     */
-    protected string|UnitEnum|false|null $withinTransaction = false;
 
     /**
      * Create a new class instance.
@@ -134,7 +128,7 @@ class Pipeline implements PipelineContract, Transient
      *
      * Class middleware resolves inside each call using its container lifetime.
      * Supplied middleware objects and captured closure state remain shared.
-     * Transaction and finally callbacks are applied per invocation.
+     * The finally callback runs on each invocation.
      * Keep this pipeline's configuration unchanged while using the closure.
      */
     public function toClosure(Closure $destination): Closure
@@ -145,19 +139,16 @@ class Pipeline implements PipelineContract, Transient
             $this->prepareDestination($destination)
         );
 
-        if ($this->withinTransaction === false && $this->finally === null) {
+        $finally = $this->finally;
+        if ($finally === null) {
             return $pipeline;
         }
 
-        return function (mixed $passable) use ($pipeline): mixed {
+        return static function (mixed $passable) use ($pipeline, $finally): mixed {
             try {
-                return $this->withinTransaction !== false
-                    ? $this->getContainer()->make('db')->connection($this->withinTransaction)->transaction(fn () => $pipeline($passable))
-                    : $pipeline($passable);
+                return $pipeline($passable);
             } finally {
-                if ($this->finally) {
-                    ($this->finally)($passable);
-                }
+                $finally($passable);
             }
         };
     }
@@ -199,13 +190,13 @@ class Pipeline implements PipelineContract, Transient
     }
 
     /**
-     * Get a Closure that represents a slice of the application onion.
+     * @return Closure(Closure, mixed): Closure
      */
     protected function carry(): Closure
     {
         $carryHandler = $this->carryHandler();
 
-        return function ($stack, $pipe) use ($carryHandler) {
+        return function (Closure $stack, mixed $pipe) use ($carryHandler): Closure {
             $method = $this->method;
             $parameters = [];
 
@@ -284,18 +275,6 @@ class Pipeline implements PipelineContract, Transient
     protected function pipes(): array
     {
         return $this->pipes;
-    }
-
-    /**
-     * Execute each pipeline step within a database transaction.
-     *
-     * @return $this
-     */
-    public function withinTransaction(string|UnitEnum|false|null $withinTransaction = null): static
-    {
-        $this->withinTransaction = $withinTransaction;
-
-        return $this;
     }
 
     /**

@@ -3636,18 +3636,20 @@ $user = Pipeline::send($user)
     ->thenReturn();
 ```
 
-The `withinTransaction` method may be invoked on the pipeline to automatically wrap all steps of the pipeline within a single database transaction:
+To commit several writes together, wrap the operation in a [database transaction](/docs/{{version}}/database#database-transactions). Use `DB::connection($name)->transaction(...)` for a specific connection. Make the writes on that connection.
 
 ```php
-$user = Pipeline::send($user)
-    ->withinTransaction()
-    ->through([
-        ProcessOrder::class,
-        TransferFunds::class,
-        UpdateInventory::class,
-    ])
-    ->thenReturn();
+use App\Pipes\ReserveStock;
+use App\Pipes\SaveOrder;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Pipeline;
+
+$order = DB::transaction(fn () => Pipeline::send($order)
+    ->through([ReserveStock::class, SaveOrder::class])
+    ->thenReturn());
 ```
+
+The pipeline’s `finally` callback runs inside the transaction. For cleanup after commit or rollback, wrap the transaction call in PHP’s `try` and `finally`.
 
 #### Reusing a Pipeline
 
@@ -3668,9 +3670,9 @@ foreach ($records as $record) {
 }
 ```
 
-Class middleware is resolved when each invocation reaches it, using its normal [container lifetime](/docs/{{version}}/container). Scoped middleware is resolved once per coroutine. Bindings and class lifetime rules decide whether other middleware is shared or fresh; ordinary unbound classes are shared by default. Shared middleware, supplied middleware objects, and state captured by closures must not retain invocation-specific values when the closure is used concurrently. Transaction and `finally` behavior applies separately to each invocation.
+Class middleware is resolved when each invocation reaches it, using its normal [container lifetime](/docs/{{version}}/container). Scoped middleware is resolved once per coroutine. Bindings and class lifetime rules decide whether other middleware is shared or fresh; ordinary unbound classes are shared by default. Shared middleware, supplied middleware objects, and state captured by closures must not retain invocation-specific values when the closure is used concurrently. The `finally` callback runs on each invocation. To transact each record separately, call `DB::transaction(fn () => $process($record))` inside the loop.
 
-Configure the pipeline before calling `toClosure` and leave that pipeline's configuration unchanged while using the returned closure. Each invocation receives its own input, but the closure still uses the pipeline's container, method, transaction, and `finally` settings.
+Configure the pipeline before calling `toClosure` and leave that pipeline's configuration unchanged while using the returned closure. Each invocation receives its own input and uses the same container, method and `finally` callback.
 
 <a name="sleep"></a>
 ### Sleep

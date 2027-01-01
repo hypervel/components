@@ -27,6 +27,7 @@
         "php": "^8.5",
         "hypervel/attributes": "^0.4",
         "hypervel/bus": "^0.4",
+        "hypervel/cache": "^0.4",
         "hypervel/collections": "^0.4",
         "hypervel/connection-pool": "^0.4",
         "hypervel/container": "^0.4",

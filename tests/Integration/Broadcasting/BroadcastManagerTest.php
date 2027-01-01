@@ -22,6 +22,7 @@ use Hypervel\Broadcasting\Mercure\Hub as MercureHub;
 use Hypervel\Broadcasting\UniqueBroadcastEvent;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
@@ -66,6 +67,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Testing\Fakes\QueueFake;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Broadcasting\Fixtures\RedisBroadcasterConnection;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -256,7 +258,7 @@ class BroadcastManagerTest extends TestCase
         $store->allows('supportsLocks')->returns(true);
         $store->allows('lock')->with($lockKey, 0, null)->returns($lock);
         $cache = new CacheRepository($store);
-        $this->app->singleton(Cache::class, fn () => $cache);
+        $this->app->instance(CacheManager::class, CoordinationCache::using($cache));
 
         Broadcast::queue(new TestEventUnique);
 
@@ -277,7 +279,7 @@ class BroadcastManagerTest extends TestCase
         $store->allows('supportsLocks')->returns(true);
         $store->allows('lock')->with($lockKey, 0, null)->returns($lock);
         $cache = new CacheRepository($store);
-        $this->app->singleton(Cache::class, fn () => $cache);
+        $this->app->instance(CacheManager::class, CoordinationCache::using($cache));
 
         Broadcast::queue(TestEventUniqueEnum::Created);
 
@@ -301,7 +303,7 @@ class BroadcastManagerTest extends TestCase
         $store->allows('supportsLocks')->returns(true);
         $store->allows('lock')->with($lockKey, 0, null)->returns($lock);
         $cache = new CacheRepository($store);
-        $this->app->singleton(Cache::class, fn () => $cache);
+        $this->app->instance(CacheManager::class, CoordinationCache::using($cache));
 
         Broadcast::queue(new CloneCountingUniqueBroadcastEvent);
 
@@ -320,7 +322,7 @@ class BroadcastManagerTest extends TestCase
         Queue::assertPushed(UniqueBroadcastEvent::class);
 
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueWithIdProperty::class) . ':unique-id-property';
-        $this->assertFalse($this->app->get(Cache::class)->lock($lockKey, 10)->get());
+        $this->assertFalse($this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->get());
     }
 
     public function testUniqueEventsCanBeBroadcastWithUniqueIdFromMethod(): void
@@ -334,7 +336,7 @@ class BroadcastManagerTest extends TestCase
         Queue::assertPushed(UniqueBroadcastEvent::class);
 
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueWithIdMethod::class) . ':unique-id-method';
-        $this->assertFalse($this->app->get(Cache::class)->lock($lockKey, 10)->get());
+        $this->assertFalse($this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->get());
     }
 
     public function testUniqueEventsUseInheritedUniqueForAttribute(): void
@@ -398,7 +400,7 @@ class BroadcastManagerTest extends TestCase
         if ($phase === 'lock') {
             $store = Double::for(new ArrayStore)->passthru();
             $store->expects('lock')->throws($failure);
-            $this->app->instance(Cache::class, new CacheRepository($store));
+            $this->app->instance(CacheManager::class, CoordinationCache::using(new CacheRepository($store)));
         } else {
             Broadcast::queue($event);
             Event::listen(UniqueJobSkipped::class, static fn () => throw $failure);
@@ -429,12 +431,11 @@ class BroadcastManagerTest extends TestCase
 
     public function testUniqueEventLockIsReleasedWhenQueueResolutionFails(): void
     {
-        $cache = new CacheRepository(new ArrayStore);
+        $cache = $this->app->make(CacheManager::class)->coordinationStore();
         $queue = Double::for(QueueFactory::class)->strict();
         $failure = new Exception('Queue unavailable.');
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUnique::class) . ':';
 
-        $this->app->instance(Cache::class, $cache);
         $this->app->instance(QueueFactory::class, $queue);
         $queue->expects('connection')->throws($failure);
 
@@ -453,11 +454,10 @@ class BroadcastManagerTest extends TestCase
 
     public function testRescuedUniqueEventPublicationFailureReleasesItsLock(): void
     {
-        $cache = new CacheRepository(new ArrayStore);
+        $cache = $this->app->make(CacheManager::class)->coordinationStore();
         $queue = Double::for(QueueFactory::class)->strict();
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueRescue::class) . ':';
 
-        $this->app->instance(Cache::class, $cache);
         $this->app->instance(QueueFactory::class, $queue);
         $queue->expects('connection')->throws(new Exception('Queue unavailable.'));
 
@@ -511,7 +511,7 @@ class BroadcastManagerTest extends TestCase
         $factory = Double::for(QueueFactory::class)->strict();
         $factory->allows('connection')->returns($queue);
         $this->app->instance(QueueFactory::class, $factory);
-        $lock = $this->app->make(Cache::class)->lock('hypervel:queue:unique:' . hash('xxh128', TestDeferredRescuedBroadcast::class) . ':');
+        $lock = $this->app->make(CacheManager::class)->coordinationStore()->lock('hypervel:queue:unique:' . hash('xxh128', TestDeferredRescuedBroadcast::class) . ':');
 
         $transactions->begin('first', 1);
         $transactions->begin('second', 1);
@@ -533,7 +533,7 @@ class BroadcastManagerTest extends TestCase
         $this->assertFalse($lock->isLocked());
     }
 
-    public function testUniqueEventWithNullableCacheResolverUsesDefaultCache(): void
+    public function testUniqueEventWithNullableCacheResolverUsesCoordinationStore(): void
     {
         Queue::fake();
 
@@ -543,7 +543,7 @@ class BroadcastManagerTest extends TestCase
         Queue::assertPushed(UniqueBroadcastEvent::class);
 
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueWithNullableCache::class) . ':';
-        $this->assertFalse($this->app->get(Cache::class)->lock($lockKey, 10)->get());
+        $this->assertFalse($this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->get());
     }
 
     public function testThrowExceptionWhenUnknownStoreIsUsed(): void
@@ -1273,7 +1273,7 @@ class BroadcastManagerTest extends TestCase
 
         DB::beginTransaction();
         $manager->queue(new TestRescuedMercureEvent(true));
-        $lock = $this->app->make(Cache::class)->lock('hypervel:queue:unique:' . hash('xxh128', TestRescuedMercureEvent::class) . ':');
+        $lock = $this->app->make(CacheManager::class)->coordinationStore()->lock('hypervel:queue:unique:' . hash('xxh128', TestRescuedMercureEvent::class) . ':');
         $this->assertTrue($lock->isLocked());
         $phase === 'rollback cleanup' ? DB::rollBack() : DB::commit();
         $this->assertSame($phase === 'rollback cleanup' ? 0 : 1, $published);

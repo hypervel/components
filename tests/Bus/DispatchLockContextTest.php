@@ -23,6 +23,7 @@ use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\BackgroundQueue;
 use Hypervel\Queue\DeferredQueue;
 use Hypervel\Queue\SyncQueue;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -71,7 +72,7 @@ class DispatchLockContextTest extends TestCase
         $registered = new DispatchLockContextJob('registered');
         $other = new DispatchLockContextJob('other');
 
-        $this->assertTrue((new UniqueLock($cache))->acquireForDispatch($registered));
+        $this->assertTrue((new UniqueLock(CoordinationCache::using($cache)))->acquireForDispatch($registered));
 
         $this->assertNull(DispatchLockContext::peekPayloadMetadata($other));
         $metadata = DispatchLockContext::peekPayloadMetadata($registered);
@@ -121,7 +122,7 @@ class DispatchLockContextTest extends TestCase
             return [];
         });
 
-        $this->assertTrue((new UniqueLock($defaultCache))->acquireForDispatch($job));
+        $this->assertTrue((new UniqueLock(CoordinationCache::using($defaultCache)))->acquireForDispatch($job));
         $queue->push($job);
 
         $this->assertIsArray($metadata);
@@ -166,7 +167,7 @@ class DispatchLockContextTest extends TestCase
     public function testStaleDispatchReleaseCannotRemoveNewerOwnersLock(): void
     {
         $cache = new Repository(new WorkerArrayStore, ['store' => 'unique']);
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock(CoordinationCache::using($cache));
         $first = new DispatchLockContextDefaultCacheJob('shared');
         $second = new DispatchLockContextDefaultCacheJob('shared');
         $key = UniqueLock::getKey($first);
@@ -286,7 +287,7 @@ class DispatchLockContextTest extends TestCase
 
         $cache = new Repository(new WorkerArrayStore);
         $job = new DispatchLockContextDefaultCacheJob('failed-reacquisition');
-        $this->assertTrue((new UniqueLock($cache))->acquireForDispatch($job));
+        $this->assertTrue((new UniqueLock(CoordinationCache::using($cache)))->acquireForDispatch($job));
         $lock = $cache->lock(UniqueLock::getKey($job));
         $queue->setAfterCommitDispatcher(static fn () => throw $failure);
 

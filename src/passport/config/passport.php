@@ -184,8 +184,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | JWT client assertions and replay-protected DPoP proofs require a shared
-    | Redis or database cache store. Null uses the default store. Redis must
-    | use noeviction; replay entries must remain until they expire.
+    | Redis or database cache store. Null uses the coordination store.
+    | Redis needs noeviction so claims survive until they expire.
     |
     | A database store cannot share an active application transaction. Use a
     | separate cache connection when your application wraps requests in

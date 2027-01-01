@@ -17,6 +17,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Queue\DatabaseQueue;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -38,7 +39,8 @@ class DatabaseQueueRollbackTest extends TestCase
         $queue = $this->queue();
         $database = $queue->getDatabase();
         $cache = new Repository(new WorkerArrayStore);
-        $lock = $kind === 'unique' ? new UniqueLock($cache) : new DebounceLock($cache);
+        $manager = CoordinationCache::using($cache);
+        $lock = $kind === 'unique' ? new UniqueLock($manager) : new DebounceLock($manager);
         $job = (object) ['debounceFor' => 10];
         $lock->acquireForDispatch($job);
         $database->beginTransaction();
@@ -78,7 +80,7 @@ class DatabaseQueueRollbackTest extends TestCase
         $database = $queue->getDatabase();
         $cache = new Repository(new WorkerArrayStore);
         $jobs = array_map(static fn (int $id): object => (object) ['uniqueId' => $id], range(1, 3));
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock(CoordinationCache::using($cache));
 
         foreach ($jobs as $job) {
             $this->assertTrue($lock->acquireForDispatch($job));
@@ -102,7 +104,7 @@ class DatabaseQueueRollbackTest extends TestCase
     {
         $queue = $this->queue();
         $cache = new Repository(new WorkerArrayStore);
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock(CoordinationCache::using($cache));
         $attempts = 0;
         $job = new stdClass;
 
@@ -130,7 +132,7 @@ class DatabaseQueueRollbackTest extends TestCase
         $other->beginTransaction();
         $cache = new Repository(new WorkerArrayStore);
         $job = new stdClass;
-        $this->assertTrue((new UniqueLock($cache))->acquireForDispatch($job));
+        $this->assertTrue((new UniqueLock(CoordinationCache::using($cache)))->acquireForDispatch($job));
 
         $queue->push($job);
         $other->rollBack();

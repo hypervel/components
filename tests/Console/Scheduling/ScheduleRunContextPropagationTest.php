@@ -22,6 +22,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionMethod;
@@ -142,7 +143,7 @@ class ScheduleRunContextPropagationTest extends TestCase
         ContextRepository::getInstance()->add('parent_key', 'original');
         $childValues = [];
 
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = new EventMutex(CoordinationCache::make());
 
         $event = new CallbackEvent($eventMutex, function () use (&$childValues) {
             $context = ContextRepository::getInstance();
@@ -174,7 +175,7 @@ class ScheduleRunContextPropagationTest extends TestCase
             ->addHidden('token', 'secret');
 
         $context = null;
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'printf %s "$__HYPERVEL_CONTEXT"', isSystem: true);
+        $event = new Event(new EventMutex(CoordinationCache::make()), 'printf %s "$__HYPERVEL_CONTEXT"', isSystem: true);
         $event->thenWithOutput(static function (Stringable $output) use (&$context): void {
             $context = (string) $output;
         });
@@ -194,7 +195,7 @@ class ScheduleRunContextPropagationTest extends TestCase
      */
     protected function makeBackgroundEvent(callable $callback): Event
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
+        $eventMutex = new EventMutex(CoordinationCache::make());
 
         $event = Double::for(new Event($eventMutex, 'test:context', null, false))->passthru();
         $event->expects('run')->resolves(function () use ($callback) {
@@ -236,7 +237,7 @@ class ScheduleRunContextPropagationTest extends TestCase
         $cache->allows('get')
             ->with('hypervel:schedule:paused', false)
             ->returns(false);
-        (new ReflectionProperty($command, 'cache'))->setValue($command, $cache);
+        (new ReflectionProperty($command, 'cache'))->setValue($command, CoordinationCache::using($cache));
         (new ReflectionProperty($command, 'handler'))->setValue($command, $this->handler);
 
         return $command;

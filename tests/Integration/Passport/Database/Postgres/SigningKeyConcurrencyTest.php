@@ -45,7 +45,7 @@ class SigningKeyConcurrencyTest extends TestCase
             'passport.key_store' => 'database',
             'passport.key_activation_delay' => 120,
             'database.connections.pgsql.pool.testing_enabled' => true,
-            'cache.default' => 'passport-key-locks',
+            'cache.coordination_store' => 'passport-key-locks',
             'cache.stores.passport-key-locks' => [
                 'driver' => 'file', 'path' => $app->storagePath('framework/cache/data/passport-key-locks'),
             ],
@@ -109,7 +109,7 @@ class SigningKeyConcurrencyTest extends TestCase
         $this->assertCount(1, array_filter([$first, $second]));
         $this->assertSame(1, SigningKey::count());
         $this->assertNull($repository->create(2048));
-        $this->assertFalse($this->app->make('cache')->store()->getStore()->lock('passport:signing-keys:default')->isLocked());
+        $this->assertFalse($this->app->make('cache')->coordinationStore()->lock('passport:signing-keys:default')->isLocked());
     }
 
     public function testImportWaitsForRotationAndPublishesAfterItsWaitingKey(): void

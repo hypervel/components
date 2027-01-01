@@ -8,6 +8,7 @@ use Hypervel\Auth\Authenticatable;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
@@ -57,6 +58,8 @@ use Webauthn\PublicKeyCredentialRequestOptions;
 
 use function array_any;
 use function in_array;
+use function json_decode;
+use function json_encode;
 use function random_bytes;
 
 #[WithConfig('database.default', 'testing')]
@@ -554,6 +557,50 @@ class PasskeysTenancyIntegrationTest extends TestCase
         $this->assertDatabaseHas('passkeys', ['id' => $passkeyB->getKey(), 'deleted_at' => null]);
     }
 
+    public function testBinaryOwnerKeysSurvivePruningAndResumeTenantCleanupAsText(): void
+    {
+        Schema::create('passkey_binary_users', static function (Blueprint $table): void {
+            $table->binary('id', length: 16, fixed: true)->primary();
+            $table->tenantUuid();
+            $table->string('name');
+            $table->string('email');
+            $table->softDeletes();
+        });
+        config([
+            'auth.providers' => ['tenant' => ['driver' => 'custom', 'model' => BinaryPasskeyOwner::class]],
+            'tenancy.data_operations.chunk_size' => 1,
+            'tenancy.data_operations.chunks_per_delivery' => 1,
+        ]);
+
+        $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
+        $tenantB = Tenant::factory()->create(['slug' => 'beta']);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $register = function (string $name): BinaryPasskeyOwner {
+            $owner = BinaryPasskeyOwner::create(['name' => $name, 'email' => "{$name}@example.test"]);
+            $this->createPasskey($owner, $name);
+
+            return $owner;
+        };
+        $tenancy->forTenant($tenantA, static fn () => [$register('first'), $register('second')]);
+        $otherOwner = $tenancy->forTenant($tenantB, static fn () => $register('other'));
+
+        $this->assertSame([], $this->app->make(PruneOrphanedPasskeys::class)());
+
+        $purger = $this->app->make(TenantPasskeyPurger::class);
+        $cursor = [];
+        foreach ([2, 1] as $remaining) {
+            $result = $purger->clean($tenantA, $cursor);
+            $this->assertFalse($result->completed);
+            $this->assertDatabaseCount('passkeys', $remaining);
+            $cursor = json_decode(json_encode($result->cursor, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        }
+        $this->assertTrue($purger->clean($tenantA, $cursor)->completed);
+        $this->assertDatabaseHas('passkeys', ['user_id' => $otherOwner->getKey()]);
+
+        $tenancy->forTenant($tenantB, $otherOwner->forceDelete(...));
+        $this->assertDatabaseCount('passkeys', 0);
+    }
+
     public function testCentralOrphanPrunerRejectsActiveTenantAndPreservesLiveOwnersAcrossTenants(): void
     {
         $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
@@ -687,6 +734,16 @@ class PasskeyTenantScopedUser extends Model implements AuthenticatableContract, 
     public function getRememberTokenName(): string
     {
         return '';
+    }
+}
+
+final class BinaryPasskeyOwner extends PasskeyTenantScopedUser
+{
+    protected ?string $table = 'passkey_binary_users';
+
+    protected function casts(): array
+    {
+        return ['id' => AsBinary::uuid()];
     }
 }
 

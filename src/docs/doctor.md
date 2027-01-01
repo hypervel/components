@@ -50,7 +50,7 @@ Storage is writable: The application cannot write to every required storage dire
  Make the storage directories writable? (yes/no) [yes]
 ```
 
-Some fixes offer a choice of repairs instead of a yes/no confirmation. When the default cache store is unreachable on a developer machine, for example, Doctor checks the configured `file`, `database`, and `redis` alternatives. It offers usable stores and eligible database stores whose default cache tables can be created. Declining the switch leaves the failure in the report with its remediation text. The database creation option also runs all pending migrations, as its label explains.
+Doctor probes the default cache and the [coordination store](/docs/{{version}}/cache#coordination-store), including lock acquisition and release where supported. If a probe fails, check the named store and its backing services. Doctor leaves store selection to you.
 
 To run available fixes without prompting, pass the `--fix` option:
 
@@ -58,7 +58,7 @@ To run available fixes without prompting, pass the `--fix` option:
 php artisan doctor --fix
 ```
 
-First-party fixes cover deterministic local repairs such as creating a missing `.env`, generating `APP_KEY`, disabling production debug mode, adding `.env` to `.gitignore`, creating the public storage link, and repairing writable storage directories. Because `--fix` never prompts, it applies every fix that does not require a choice; fixes that need one are reported as ordinary failures with their remediation text.
+First-party fixes cover deterministic local repairs such as creating a missing `.env`, generating `APP_KEY`, disabling production debug mode, adding `.env` to `.gitignore`, creating the public storage link, and repairing writable storage directories.
 
 Environment-file checks use the file selected by your application. A missing environment file is skipped in production, where deployment variables may be supplied externally. Doctor does not untrack files from Git or replace conflicting storage links automatically.
 
@@ -291,7 +291,7 @@ class ReportDirectoryExists extends Diagnostic implements Fixable
     /**
      * Create the report directory.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         File::ensureDirectoryExists(storage_path('app/reports'));
 
@@ -335,28 +335,7 @@ Reserve tokens for short identifying values such as versions, paths, and counts.
 
 If the check gathers state the fix will need, store it with `withContext()` on the result. Mark only outcomes the fix can handle with `fixable()`, and only implement `Fixable` when the repair is predictable and safe. Scope a fix to `EnvironmentMode::Local` to limit fixes to a development environment.
 
-When a failure has several valid repairs and the right one is a human decision, declare the choices with `fixOptions()` after `fixable()`. The interactive CLI renders them as a select list using the result's confirmation text as the prompt label, and the chosen option value is passed to `fix()`:
-
-```php
-return $this->fail('unreachable')
-    ->fixable(EnvironmentMode::Local)
-    ->fixOptions(['file' => 'File', 'redis' => 'Redis']);
-```
-
-```php
-public function fix(DiagnosticResult $result, ?string $option = null): FixResult
-{
-    // $option is one of the declared option values...
-}
-```
-
-Compute the options in `check()` and filter them to choices that will actually succeed — probe candidate services, verify client packages, and drop anything that would fail — so the select list only offers working repairs. A result with no viable options should stay non-fixable and rely on its remediation text.
-
-Every select list ends with an entry that declines the fix, `Skip — leave unfixed` by default. Pass a `decline` label when naming the current selection reads better, such as `Keep Redis (repair it manually)` — choosing it applies nothing, so the failure renders with its remediation:
-
-```php
-->fixOptions(['file' => 'File'], decline: 'Keep Redis (repair it manually)');
-```
+If a repair requires a choice, explain the options in the remediation text and leave the decision to the operator.
 
 <a name="diagnostic-helpers"></a>
 ### Diagnostic Helpers
@@ -395,7 +374,7 @@ public function check(): DiagnosticResult
 
 #### Active Drivers
 
-Default configuration values often point at wrapper drivers: the default log channel may be a `stack`, and a default mailer may be a `failover` or `roundrobin` transport. The `ActiveDrivers` helper finds the concrete services in use:
+Default configuration values often point at wrapper drivers: the default log channel may be a `stack`, and a default mailer may be a `failover` or `roundrobin` transport. The `ActiveDrivers` helper finds the concrete services in use. Inject `Hypervel\Cache\CacheManager` as `$cache`.
 
 ```php
 use Hypervel\Doctor\Support\ActiveDrivers;
@@ -407,7 +386,7 @@ $channels = $channel === null ? [] : ActiveDrivers::logChannels($channel);
 $mailer = Configured::string('mail.default');
 $mailers = $mailer === null ? [] : ActiveDrivers::mailers($mailer);
 
-$stores = ActiveDrivers::cacheStores(config()->string('cache.default'));
+$stores = ActiveDrivers::cacheStores($cache, config()->string('cache.default'));
 
 $connections = ActiveDrivers::queueConnections(config()->string('queue.default'));
 
@@ -489,7 +468,7 @@ class ReportsServiceProvider extends ServiceProvider implements ReportsRedisUsag
 
 Use `connectionSetting($key)` for a required string setting. Pass `required: false` when a missing or null value selects the default connection. Use `connection('reports', 'Report exports')` for a fixed connection with a label for errors.
 
-Report named caches with `cacheStore($store)` and named queues with `queueConnection($connection)`. Use `cacheLockStore($store)` when the feature only acquires locks. If another feature uses the same store for data, Doctor checks both uses. Doctor already checks the default cache and queue.
+Report named caches with `cacheStore($store)` and named queues with `queueConnection($connection)`. Use `cacheLockStore($store)` when the feature only acquires locks. If another feature uses the same store for data, Doctor checks both uses. Doctor already checks the default cache, coordination store and default queue.
 
 <a name="running-doctor-programmatically"></a>
 ## Running Doctor Programmatically
@@ -516,17 +495,15 @@ $report = Doctor::only('security')
 
 Repeated `only` calls intersect, so each call narrows the run within the previous constraints.
 
-To apply fixes as part of a run, configure the run with `fixUsing`. The callback receives each failing diagnostic that offers a fix and decides what to do: return `false` to skip the fix, `true` to apply a plain fix, or one of the result's fix option values to apply the fix with that choice. When any fixes are applied, Doctor re-runs the diagnostics so the report reflects the repaired application:
+Use `fixUsing` to select repairs. Return `true` to approve a fix or `false` to skip it. Doctor checks the application again after applying fixes.
 
 ```php
 $report = Doctor::fixUsing(
-    fn ($outcome) => $outcome->fixRequiresOption() ? false : true,
+    fn ($outcome): bool => $outcome->diagnostic->group === 'storage',
 )->run();
 
 $report->fixes();
 ```
-
-Returning `true` for an outcome whose result declares fix options throws a `LogicException` — a choice-based fix never runs without a choice.
 
 Use programmatic repairs only during maintenance without concurrent traffic, just as with `doctor --fix`. Coroutine cancellation propagates through checks and repairs instead of becoming a diagnostic failure.
 
@@ -549,7 +526,7 @@ When Doctor detects that it is running inside an AI coding agent such as Claude 
 {"tool":"doctor","result":"failed","diagnostics":27,"failed":1,"warnings":0,"notices":0,"passed":20,"skipped":6,"issues":[{"name":".env file exists","status":"fail","summary":"The selected environment file [/var/www/app/.env] does not exist.","fix":"Copy [/var/www/app/.env.example] to [/var/www/app/.env], then review the copied values.","fixable":true,"links":{"Configuration documentation":"https://hypervel.org/docs/configuration#environment-configuration"}}]}
 ```
 
-Issues marked `fixable` may be fixed by re-running Doctor with `--fix`, which applies every available deterministic fix, re-runs the diagnostics, and appends the fix outcomes to the payload. Issues that carry an `options` map instead of the `fixable` flag require a choice `--fix` will not make: the agent should apply the change itself following the issue's `fix` remediation, or escalate the shortlist of options to a human.
+Issues marked `fixable` may be fixed by re-running Doctor with `--fix`, which applies every available deterministic fix, re-runs the diagnostics, and appends the fix outcomes to the payload.
 
 An explicit `--format` option always overrides detection, and the agent format may also be requested directly:
 

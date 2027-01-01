@@ -92,7 +92,7 @@ class UniqueJobSchedulingTest extends TestCase
 
         config()->set('queue.connections.failing', ['driver' => 'failing']);
 
-        $event = (new Schedule)->job(UniqueTestJob::class, null, 'failing')->name('')->everyMinute();
+        $event = (new Schedule($this->app->make('cache')))->job(UniqueTestJob::class, null, 'failing')->name('')->everyMinute();
         $caught = null;
 
         try {
@@ -168,7 +168,7 @@ class UniqueJobSchedulingTest extends TestCase
 
     private function dispatchJobs(string ...$jobs): void
     {
-        $scheduler = new Schedule;
+        $scheduler = new Schedule($this->app->make('cache'));
         foreach ($jobs as $job) {
             $scheduler->job($job)->name('')->everyMinute();
         }
@@ -180,7 +180,7 @@ class UniqueJobSchedulingTest extends TestCase
 
     private function scheduleUniqueJobs(int $count): Schedule
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->app->make('cache'));
 
         for ($index = 0; $index < $count; ++$index) {
             $schedule->job(UniqueTestJob::class)->name('')->everyMinute();

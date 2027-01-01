@@ -9,9 +9,7 @@ use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
-use Hypervel\Cache\Repository;
-use Hypervel\Cache\WorkerArrayStore;
-use Hypervel\Contracts\Cache\Repository as CacheContract;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldQueue;
@@ -28,6 +26,7 @@ use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\QueueRoutes;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Testing\Fakes\QueueFake;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -554,11 +553,11 @@ class SupportTestingQueueFakeTest extends TestCase
     public function testFakedUniqueJobAcceptsDispatchOwnershipUntilFakeCleanup(): void
     {
         $application = new Application;
-        $cache = new Repository(new WorkerArrayStore);
-        $application->instance(CacheContract::class, $cache);
+        $manager = CoordinationCache::make();
+        $application->instance(CacheManager::class, $manager);
         $fake = new QueueFake($application);
         $job = new QueueFakeUniqueJobStub;
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock($manager);
 
         $this->assertTrue($lock->acquireForDispatch($job));
         $metadata = DispatchLockContext::peekPayloadMetadata($job);
@@ -577,10 +576,10 @@ class SupportTestingQueueFakeTest extends TestCase
     public function testDirectPushDoesNotReleaseAnotherDispatchesUniqueLock(): void
     {
         $application = new Application;
-        $cache = new Repository(new WorkerArrayStore);
-        $application->instance(CacheContract::class, $cache);
+        $manager = CoordinationCache::make();
+        $application->instance(CacheManager::class, $manager);
         $fake = new QueueFake($application);
-        $lock = new UniqueLock($cache);
+        $lock = new UniqueLock($manager);
 
         $this->assertTrue($lock->acquire(new QueueFakeUniqueJobStub));
 

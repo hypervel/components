@@ -30,6 +30,7 @@ class UniqueUntilProcessingJobTest extends QueueTestCase
 
         $config = $app->make('config');
         $config->set('queue.default', 'database');
+        $config->set('cache.coordination_store', 'database');
         $config->set('cache.default', 'database');
     }
 

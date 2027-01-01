@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -21,6 +22,7 @@ use function dirname;
 use function implode;
 use function in_array;
 use function is_dir;
+use function is_string;
 use function sprintf;
 use function str_replace;
 use function uniqid;
@@ -30,6 +32,11 @@ class StorageIsWritable extends Diagnostic implements Fixable
     public string $name = 'Storage is writable';
 
     public string $group = 'storage';
+
+    public function __construct(private readonly CacheManager $cache)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -68,7 +75,7 @@ class StorageIsWritable extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         $changed = [];
 
@@ -132,13 +139,26 @@ class StorageIsWritable extends Diagnostic implements Fixable
             $paths[] = $path;
         }
 
-        $default = Configured::string('cache.default');
+        $roots = [Configured::string('cache.default'), Configured::string('cache.coordination_store')];
+        foreach (array_unique($roots) as $root) {
+            if ($root === null || $this->cache->hasCustomCreator('file')) {
+                continue;
+            }
 
-        foreach ($default === null ? [] : ActiveDrivers::cacheStores($default) as $store) {
-            if ($store !== 'null' && Configured::string("cache.stores.{$store}.driver") === 'file'
-                && ($path = Configured::string("cache.stores.{$store}.path")) !== null) {
-                $paths[] = $path;
-                $paths[] = Configured::string("cache.stores.{$store}.lock_path") ?? $path;
+            foreach (ActiveDrivers::cacheStores($this->cache, $root) as $store) {
+                $configuration = $this->cache->getStoreConfig($store);
+                if (($configuration['driver'] ?? null) !== 'file') {
+                    continue;
+                }
+
+                $path = $configuration['path'] ?? null;
+                if (is_string($path) && $path !== '') {
+                    $paths[] = $path;
+                }
+                $lockPath = $configuration['lock_path'] ?? null;
+                if (is_string($lockPath) && $lockPath !== '') {
+                    $paths[] = $lockPath;
+                }
             }
         }
 

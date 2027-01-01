@@ -6,15 +6,16 @@ namespace Hypervel\Tests\Bus;
 
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\Queueable;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Queue\PreparesForDispatch;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Queue\Attributes\DebounceFor;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -229,7 +230,7 @@ class BusPendingDispatchTest extends TestCase
         Container::setInstance($container = new Container);
 
         $cache = new CacheRepository(new WorkerArrayStore, ['store' => 'unique']);
-        $container->instance(CacheContract::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $job = new UniquePendingDispatchJob($cache);
         $deferredJob = null;

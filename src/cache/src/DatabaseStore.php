@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\CanFlushLocks;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\CoordinationStore;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
@@ -42,7 +41,7 @@ use function strtr;
 use function substr;
 use function unserialize;
 
-class DatabaseStore implements CanFlushLocks, LockProvider, Store
+class DatabaseStore implements CanFlushLocks, CoordinationStore
 {
     use InteractsWithTime;
 

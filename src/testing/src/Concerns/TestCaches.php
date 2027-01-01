@@ -7,6 +7,8 @@ namespace Hypervel\Testing\Concerns;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Facades\ParallelTesting;
 
+use function is_array;
+use function is_string;
 use function str_ends_with;
 
 trait TestCaches
@@ -23,8 +25,15 @@ trait TestCaches
 
             $this->switchToCachePrefix($this->parallelSafeCachePrefix());
 
-            // The limiter has its own store prefix. without_cache controls isolation for both stores.
             $config = $this->app->make('config');
+            $stores = $config->array('cache.stores', []);
+            foreach ($stores as $name => $store) {
+                if (is_array($store) && is_string($store['prefix'] ?? null)) {
+                    $stores[$name]['prefix'] = $this->parallelSafePrefix($store['prefix']);
+                }
+            }
+            $config->set('cache.stores', $stores);
+
             $config->set('rate-limiter.prefix', $this->parallelSafePrefix($config->string('rate-limiter.prefix')));
         };
 

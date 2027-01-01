@@ -4,20 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Watchers;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\Watchers\DumpWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
-use JMac\Testing\Double;
-use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
-use RuntimeException;
-use Swoole\Coroutine\CanceledException;
 use Symfony\Component\VarDumper\VarDumper;
-use Throwable;
 
 #[WithConfig('telescope.watchers', [
     DumpWatcher::class => true,
@@ -28,8 +21,7 @@ class DumpWatcherTest extends FeatureTestCase
     {
         $delegated = [];
         $this->installWatcher(
-            $this->app->make(CacheFactory::class),
-            previous: function (mixed $value, ?string $label = null) use (&$delegated): void {
+            function (mixed $value, ?string $label = null) use (&$delegated): void {
                 $delegated[] = [$value, $label];
             },
         );
@@ -44,32 +36,12 @@ class DumpWatcherTest extends FeatureTestCase
         $this->assertStringContainsString('recorded-label', $entry->content['dump']);
     }
 
-    public function testInactiveDumpWatcherDelegatesWithLabel(): void
-    {
-        $this->app->make(CacheFactory::class)->store()->forget('telescope:dump-watcher');
-        $delegated = [];
-        $this->installWatcher(
-            $this->app->make(CacheFactory::class),
-            previous: function (mixed $value, ?string $label = null) use (&$delegated): void {
-                $delegated[] = [$value, $label];
-            },
-        );
-
-        VarDumper::dump('delegated-value', 'delegated-label');
-
-        $this->assertSame([['delegated-value', 'delegated-label']], $delegated);
-        $this->assertCount(0, $this->loadTelescopeEntries());
-    }
-
-    public function testDumpDelegatesWithoutResolvingCacheWhenTelescopeIsNotRecording(): void
+    public function testPausedRecordingDelegatesWithLabel(): void
     {
         Telescope::stopRecording();
-        $cache = Double::for(CacheFactory::class)->strict();
-        $cache->expects('store')->never();
         $delegated = [];
         $this->installWatcher(
-            $cache,
-            previous: function (mixed $value, ?string $label = null) use (&$delegated): void {
+            function (mixed $value, ?string $label = null) use (&$delegated): void {
                 $delegated[] = [$value, $label];
             },
         );
@@ -78,61 +50,6 @@ class DumpWatcherTest extends FeatureTestCase
 
         $this->assertSame([['not-recording', 'not-recording-label']], $delegated);
         $this->assertSame([], Telescope::getEntriesQueue());
-    }
-
-    #[TestWith([false], 'ordinary cache failure')]
-    #[TestWith([true], 'wrapped cancellation')]
-    public function testCacheFailureDelegatesTheDumpUnlessCanceled(bool $canceled): void
-    {
-        $failure = new RuntimeException('Cache unavailable.', previous: $canceled ? new CanceledException : null);
-        $cache = Double::for(CacheFactory::class)->strict();
-        $repository = Double::for(CacheRepository::class)->strict();
-        $cache->expects('store')
-            ->returns($repository);
-        $repository->expects('get')
-            ->with('telescope:dump-watcher')
-            ->throws($failure);
-        $delegated = [];
-        $this->installWatcher(
-            $cache,
-            previous: function (mixed $value, ?string $label = null) use (&$delegated): void {
-                $delegated[] = [$value, $label];
-            },
-        );
-
-        $caught = null;
-
-        try {
-            VarDumper::dump('cache-failure', 'failure-label');
-        } catch (Throwable $exception) {
-            $caught = $exception;
-        }
-
-        $this->assertSame($canceled ? $failure : null, $caught);
-        $this->assertSame($canceled ? [] : [['cache-failure', 'failure-label']], $delegated);
-        $this->assertCount(0, $this->loadTelescopeEntries());
-    }
-
-    public function testAlwaysOptionRecordsWithoutResolvingCache(): void
-    {
-        $cache = Double::for(CacheFactory::class)->strict();
-        $cache->expects('store')->never();
-        $delegated = [];
-        $this->installWatcher(
-            $cache,
-            ['always' => true],
-            function (mixed $value, ?string $label = null) use (&$delegated): void {
-                $delegated[] = [$value, $label];
-            },
-        );
-
-        VarDumper::dump('always-recorded', 'always-label');
-
-        $entry = $this->loadTelescopeEntries()->first();
-
-        $this->assertSame([], $delegated);
-        $this->assertStringContainsString('always-recorded', $entry->content['dump']);
-        $this->assertStringContainsString('always-label', $entry->content['dump']);
     }
 
     public function testExplicitEnvironmentOwnerIsPreserved(): void
@@ -169,8 +86,7 @@ class DumpWatcherTest extends FeatureTestCase
     public function testWatcherDoesNotStackHandlers(): void
     {
         $watcher = $this->installWatcher(
-            $this->app->make(CacheFactory::class),
-            previous: static function (): void {
+            static function (): void {
             },
         );
         $handler = $this->varDumperHandler();
@@ -187,8 +103,7 @@ class DumpWatcherTest extends FeatureTestCase
     public function testFlushStateDropsThePriorApplicationHandlerAndAllowsReregistration(): void
     {
         $this->installWatcher(
-            $this->app->make(CacheFactory::class),
-            previous: static function (): void {
+            static function (): void {
             },
         );
         $firstHandler = $this->varDumperHandler();
@@ -199,8 +114,7 @@ class DumpWatcherTest extends FeatureTestCase
         $this->assertFalse($this->watcherInstalled());
 
         $this->installWatcher(
-            $this->app->make(CacheFactory::class),
-            previous: static function (): void {
+            static function (): void {
             },
         );
 
@@ -211,15 +125,12 @@ class DumpWatcherTest extends FeatureTestCase
     /**
      * Install a fresh dump watcher around the given owner.
      */
-    protected function installWatcher(
-        CacheFactory $cache,
-        array $options = [],
-        ?callable $previous = null,
-    ): DumpWatcher {
+    protected function installWatcher(callable $previous): DumpWatcher
+    {
         DumpWatcher::flushState();
         VarDumper::setHandler($previous);
 
-        $watcher = $this->app->make(DumpWatcher::class, ['cache' => $cache, 'options' => $options]);
+        $watcher = $this->app->makeTransient(DumpWatcher::class);
         $watcher->register($this->app);
 
         return $watcher;

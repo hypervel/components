@@ -79,7 +79,7 @@ class EnvironmentFileExists extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         $target = app()->environmentFilePath();
         $example = app()->environmentPath() . '/.env.example';

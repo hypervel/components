@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\Commands;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\ScheduleResumed;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Events\Dispatcher;
 
 class ScheduleResumeCommand extends Command
@@ -28,9 +28,9 @@ class ScheduleResumeCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(Cache $cache, Dispatcher $dispatcher): int
+    public function handle(CacheManager $cache, Dispatcher $dispatcher): int
     {
-        $cache->forget('hypervel:schedule:paused');
+        $cache->coordinationStore()->forget('hypervel:schedule:paused');
 
         if ($dispatcher->hasListeners(ScheduleResumed::class)) {
             $dispatcher->dispatch(new ScheduleResumed);

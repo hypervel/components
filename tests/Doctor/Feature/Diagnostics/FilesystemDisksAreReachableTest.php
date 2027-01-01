@@ -69,7 +69,8 @@ class FilesystemDisksAreReachableTest extends TestCase
 
     #[TestWith([null])]
     #[TestWith([[]])]
-    public function testReportsADefaultDiskWithoutADriver(?array $record): void
+    #[TestWith(['local'])]
+    public function testReportsADefaultDiskWithoutADriver(array|string|null $record): void
     {
         config(['filesystems.default' => 'missing', 'filesystems.disks' => $record === null ? [] : ['missing' => $record]]);
 

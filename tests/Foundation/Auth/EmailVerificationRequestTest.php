@@ -37,7 +37,7 @@ class EmailVerificationRequestTest extends TestCase
     {
         $user = $this->mockUser(123, 'user@example.com');
         $user->allows('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified');
+        $user->expects('markEmailAsVerified')->returns(true);
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
@@ -74,13 +74,28 @@ class EmailVerificationRequestTest extends TestCase
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified');
+        $user->expects('markEmailAsVerified')->returns(true);
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
             ->assertOk();
 
         Event::assertDispatched(Verified::class);
+    }
+
+    public function testRejectedVerificationDoesNotReportSuccess(): void
+    {
+        Event::fake([Verified::class]);
+
+        $user = $this->mockUser(123, 'user@example.com');
+        $user->expects('hasVerifiedEmail')->returns(false);
+        $user->expects('markEmailAsVerified')->returns(false);
+
+        $this->actingAs($user)
+            ->get('/email/verify/123/' . sha1('user@example.com'))
+            ->assertServerError();
+
+        Event::assertNotDispatched(Verified::class);
     }
 
     public function testFulfillDispatchesEventForUserUsingOnlyTheVerificationTrait(): void
@@ -115,7 +130,7 @@ class EmailVerificationRequestTest extends TestCase
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified');
+        $user->expects('markEmailAsVerified')->returns(true);
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))

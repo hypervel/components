@@ -11,6 +11,7 @@ use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock;
@@ -34,6 +35,7 @@ use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\QueueRoutes;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Testing\Fakes\QueueFake;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -560,7 +562,7 @@ class QueuedEventsTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $cache->expects('supportsLocks')->returns(true);
         $cache->allows('getName')->returns(null);
@@ -592,7 +594,7 @@ class QueuedEventsTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $cache->expects('supportsLocks')->returns(true);
         $cache->allows('getName')->returns(null);
@@ -612,7 +614,7 @@ class QueuedEventsTest extends TestCase
     public function testUniqueJobSkippedEventIsDispatchedWhenUniqueListenerIsSkipped(): void
     {
         $container = new Container;
-        $container->instance(Cache::class, new Repository(new ArrayStore));
+        $container->instance(CacheManager::class, CoordinationCache::using(new Repository(new ArrayStore)));
 
         $queue = new QueueFake($container);
         $dispatcher = new Dispatcher($container);
@@ -646,7 +648,7 @@ class QueuedEventsTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $cache->expects('supportsLocks')->returns(true);
         $cache->allows('getName')->returns(null);
@@ -676,7 +678,7 @@ class QueuedEventsTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $cache->expects('supportsLocks')->returns(true);
         $cache->allows('getName')->returns(null);
@@ -718,7 +720,7 @@ class QueuedEventsTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $expectedKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
 
@@ -750,7 +752,7 @@ class QueuedEventsTest extends TestCase
         $uniqueCache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $defaultCache);
+        $container->instance(CacheManager::class, CoordinationCache::using($defaultCache));
 
         $defaultCache->expects('lock')->never();
 
@@ -782,7 +784,7 @@ class QueuedEventsTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $container->instance(BusDispatcher::class, new BusDispatcher($container));
 
         $listener = new CallQueuedListener(TestDispatcherShouldBeUnique::class, 'handle', ['foo', 'bar']);
@@ -811,7 +813,7 @@ class QueuedEventsTest extends TestCase
         $cache = new Repository(new ArrayStore);
         $expectedKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUniqueUntilProcessing::class) . ':until-processing-id';
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $container->instance(BusDispatcher::class, new BusDispatcher($container));
 
         TestDispatcherShouldBeUniqueUntilProcessing::$lockReleasedBeforeHandling = null;
@@ -844,7 +846,7 @@ class QueuedEventsTest extends TestCase
         $queue = new QueueFake($container);
         $cache = new Repository(new ArrayStore);
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $dispatcher->setQueueResolver(fn () => $queue);
 
         $dispatcher->listen('some.event', TestDispatcherDebouncedHandler::class . '@handle');
@@ -869,7 +871,7 @@ class QueuedEventsTest extends TestCase
         $queue = Double::for(Queue::class)->strict();
         $cache = new Repository(new ArrayStore);
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $factory->expects('connection')->with(null)->returns($queue);
         $queue->expects('laterOn')->with(null, 20, Argument::satisfies(function (CallQueuedListener $job) use ($cache): bool {
@@ -894,7 +896,7 @@ class QueuedEventsTest extends TestCase
         $queue = Double::for(Queue::class)->strict();
         $cache = new Repository(new ArrayStore);
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
 
         $factory->expects('connection')->times(2)->with(null)->returns($queue);
         $queue->expects('laterOn')->with(null, 30, Argument::satisfies(function (CallQueuedListener $job): bool {
@@ -928,7 +930,7 @@ class QueuedEventsTest extends TestCase
         $defaultCache = new Repository(new ArrayStore);
         $debounceCache = new Repository(new ArrayStore);
 
-        $container->instance(Cache::class, $defaultCache);
+        $container->instance(CacheManager::class, CoordinationCache::using($defaultCache));
         Container::setInstance($container);
         TestDispatcherDebouncedHandlerWithCustomCache::$cache = ['event-123' => $debounceCache];
 
@@ -953,7 +955,7 @@ class QueuedEventsTest extends TestCase
         $cache->expects('put')->never();
         $cache->expects('lock')->never();
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $dispatcher->setQueueResolver(fn () => $queue);
         $dispatcher->listen('some.event', TestDispatcherDebouncedAndUniqueHandler::class . '@handle');
 
@@ -972,7 +974,7 @@ class QueuedEventsTest extends TestCase
         $failure = new Exception('Queue unavailable.');
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $factory->expects('connection')->throws($failure);
         $dispatcher->setQueueResolver(fn () => $factory);
         $dispatcher->listen('some.event', TestDispatcherShouldBeUnique::class . '@handle');
@@ -1000,7 +1002,7 @@ class QueuedEventsTest extends TestCase
         $failure = new Exception('Queue unavailable.');
         $lockKey = 'hypervel:queue:debounce:' . hash('xxh128', TestDispatcherDebouncedHandlerWithMaxWait::class) . ':event-123';
 
-        $container->instance(Cache::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $factory->expects('connection')->with(null)->returns($queue);
         $queue->expects('laterOn')->throws($failure);
         $dispatcher->setQueueResolver(fn () => $factory);

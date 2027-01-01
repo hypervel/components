@@ -23,7 +23,7 @@ use Hypervel\Cache\Redis\Operations\Touch;
 use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Contracts\Cache\CanFlushLocks;
-use Hypervel\Contracts\Cache\LockProvider;
+use Hypervel\Contracts\Cache\CoordinationStore;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Redis\Operations\FlushByPattern;
 use Hypervel\Redis\RedisConfig;
@@ -40,7 +40,7 @@ use function func_get_args;
 use function is_array;
 use function str_starts_with;
 
-class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
+class RedisStore extends TaggableStore implements CanFlushLocks, CoordinationStore
 {
     protected Redis $redis;
 
