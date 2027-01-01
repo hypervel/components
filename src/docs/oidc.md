@@ -15,6 +15,7 @@
 
 OpenID Connect adds user identity to OAuth authorization. This package builds on [Passport](/docs/{{version}}/passport) and uses its clients, credentials, signing keys and consent. Applications supply their login experience, profile data and authentication policy.
 
+<a name="installation"></a>
 ## Installation
 
 Install the package alongside Passport, then publish its configuration and migrations:
@@ -41,6 +42,7 @@ The `oidc.middleware` list applies to every OIDC route, including discovery. Use
 
 For browser-based relying parties, include the UserInfo and discovery paths in the application's `config/cors.php` paths, alongside Passport's token and key endpoints. Use the framework's CORS middleware and configure the permitted origins, methods and headers for your clients; OIDC does not maintain a second CORS policy.
 
+<a name="authorization-and-id-tokens"></a>
 ## Authorization and ID Tokens
 
 Clients request `openid` through Passport's authorization code flow, normally with PKCE. Additional scopes such as `profile` and `email` request profile claims. The token response includes an RS256 `id_token` addressed to the client ID used at authorization, including a stateless identifier or resolver URL. Refreshed ID tokens retain that audience. Use the access token when calling APIs. ID tokens expire after `oidc.id_token_lifetime` seconds, independently of access tokens and browser sessions.
@@ -55,6 +57,7 @@ Request `offline_access` and `prompt=consent` when the client needs a refresh to
 
 Passport's device flow also returns identity tokens when the user approves `openid`. The approving browser's nonce and session are not the device's identity context. Device tokens have no browser `sid`, and signing out of that browser does not revoke the device's offline grant.
 
+<a name="user-identity"></a>
 ## User Identity
 
 Your user model implements `OidcAuthenticatable` alongside Passport's `HasApiTokens` trait. The `HasOidcIdentity` trait supplies stable subject identifiers and a default profile:
@@ -76,6 +79,7 @@ A subject identifies the user to a client. The default subject hashes the approv
 
 You may override `getOidcSubject(string $provider): string` when your application already has durable user identifiers. Return a nonempty ASCII string of at most 255 characters. Do not use an email address or another field that can change. The default hash is not intended to hide small, guessable numeric identifiers.
 
+<a name="profile-claims"></a>
 ## Profile Claims
 
 `getOidcClaims(Token $token): array` returns the profile data your application can release. The default implementation reads already-loaded name and email attributes. It returns `email_verified` only when the user implements the framework's `MustVerifyEmail` contract. It does not load relationships or expose arbitrary attributes.
@@ -99,6 +103,7 @@ Only access relationships your requested claims need. Returning a value does not
 
 Configure available profile data through `oidc.scope_claims`. Standard defaults include `profile`, `email`, `address` and `phone`. Requested claim values are constraints: a value that does not match is omitted. Values are compared as the JSON the client receives, so an object never matches a list. Optional `auth_time` and `amr` follow these constraints; when `max_age`, an essential request or client policy requires `auth_time`, the actual authentication timestamp is returned. Ordinary claims marked essential may still be omitted; required subject or authentication-assurance constraints have separate protocol checks.
 
+<a name="pairwise-subjects"></a>
 ## Pairwise Subjects
 
 Public subjects are stable across clients. Pairwise subjects provide a different identifier for each client sector. Clients sharing a validated sector share the same pairwise subject for a user under the same issuer.
@@ -107,6 +112,7 @@ Set `OIDC_PAIRWISE_SECRET` to a durable random secret of at least 32 bytes befor
 
 A pairwise client without `sector_identifier_uri` must have one hostname across its redirect URIs. Clients with different redirect hosts, or native callbacks without a host, register an HTTPS sector document containing every registered redirect URI. The document is fetched and validated during registration or metadata updates, not during ordinary authentication requests.
 
+<a name="authentication-evidence"></a>
 ## Authentication Evidence
 
 The package tracks actual authentication time separately from the lifetime of a browser session. An authenticated test fake or a restored session does not by itself establish when the user last proved their identity.
@@ -128,6 +134,7 @@ Inject `AuthenticationContext` into the class performing this work. Fortify and 
 
 `authenticationTime($guard)` returns the recorded Unix timestamp or `null` when no evidence matches the current user and provider. `requestedAcrValues()` and `loginHint()` expose validated authorization-request preferences to your login UI across redirects. Browser authorization replaces these session values, and approval clears them; PAR submission does not write them. With multiple tabs, the most recent preferences may be displayed, but the package enforces each interaction's own saved authorization and assurance requirements. A login hint may help display or route the request, but never authenticates the user.
 
+<a name="client-metadata"></a>
 ## Client Metadata
 
 Clients using `private_key_jwt` must use the exact server issuer as their only assertion audience (`aud`), rather than the token endpoint URL recommended by OIDC Core §9. See Passport's [JWT client assertions](/docs/{{version}}/passport#jwt-client-assertions) for registration and signing requirements.
@@ -144,6 +151,7 @@ The identity fields include subject type, sector URI, ID-token signing algorithm
 
 Post-logout callbacks use Passport's HTTPS and native-application URI rules. Back-channel logout destinations require HTTPS and cannot contain a fragment; query parameters are preserved. Server-to-server destinations use Passport's destination policy, including its restrictions on private addresses.
 
+<a name="models-and-storage"></a>
 ## Models and Storage
 
 The service provider installs OIDC credential and client subclasses when the application still uses Passport's defaults. When [Tenancy](/docs/{{version}}/tenancy#openid-connect) is enabled, OIDC automatically selects its combined tenant-aware credential, client and session models unless you register custom overrides. It preserves explicitly configured application models. Custom client models use `HasOidcClientMetadata`; custom auth-code, device-code, access-token, refresh-token and refresh-family models use `HasOidcContext`. These concerns preserve the existing casts.
@@ -152,6 +160,7 @@ The identity migrations add client metadata, nullable credential context and `oi
 
 Custom relying-party session models extend `ClientSession` and are registered with `Oidc::useClientSessionModel()`. Register boot-time model choices in your application's service provider. Do not change them during requests.
 
+<a name="userinfo"></a>
 ## UserInfo
 
 Send the access token to the named `oidc.userinfo` endpoint using its returned Bearer or DPoP token type. DPoP-bound tokens also require a fresh proof for that request. The endpoint returns `sub` and currently permitted, originally approved profile claims. It requires an actual OpenID user grant; a browser login, machine token or wildcard scope cannot substitute for one. GET and POST responses are not cached.
@@ -169,6 +178,7 @@ Request `resource=https://auth.example.com/oidc/userinfo` when obtaining the Use
 
 UserInfo loads the token's recorded user through its configured provider and resolves claims there. Enable Passport's credential cache and your user-provider cache for high-volume deployments, using shared stores with reliable invalidation. Cold or cache-disabled requests remain supported; OIDC does not add profile queries to ordinary API authentication.
 
+<a name="browser-sessions-and-logout"></a>
 ## Browser Sessions and Logout
 
 The package keeps an encrypted, HttpOnly `oidc_session_*` cookie for each approving guard. Keep these cookies under the web middleware's encryption; do not add them to encryption exclusions. They use the application's login-cookie domain and path, SameSite=Lax, and Secure in production. Sharing a cookie across subdomains is an explicit application choice.
@@ -201,6 +211,7 @@ After application-session expiry, a valid hint matching the unexpired OP cookie 
 
 Ordinary application logout and other-device logout also end the relevant RP participation. Logout does not revoke consent or offline grants. Revoke them explicitly when your application's policy requires it. Without an approved redirect, the default response says “You have been logged out.” You may replace the `LoggedOutResponse` contract through a container binding.
 
+<a name="back-channel-delivery"></a>
 ### Back-Channel Delivery
 
 Clients register an HTTPS `backchannel_logout_uri`. Notifications are queued after the transaction commits and contain a fresh, short-lived signed `logout_token` with the original issuer, client audience, subject and session identifier. No private keys are serialized into jobs. Deliveries have bounded time and response size, do not follow redirects, and retry connection failures, HTTP 408/429 and server errors with a limited backoff. Permanent client errors are not retried.
@@ -209,6 +220,7 @@ Set `oidc.logout_connection` and `oidc.logout_queue` to your queue settings and 
 
 The scheduler runs `oidc:prune` every minute to end expired participation in batches and queue logout notifications for the affected relying parties. Change `pruning.schedule` in `config/oidc.php` to choose another interval. If you disable `pruning.enabled`, run the command regularly yourself so expired sessions are removed and notifications are sent.
 
+<a name="signing-key-retention"></a>
 ## Signing Key Retention
 
 An expired ID token may still identify a live browser session during logout. Database signing keys are retained for the longer of the ID-token lifetime and that session's remaining lifetime. Refresh preserves the original session deadline; it does not extend the browser session or the ID token's short expiry. Reducing `oidc.session_lifetime` affects new sessions, while existing sessions keep their original expiry.

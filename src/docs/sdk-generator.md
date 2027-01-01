@@ -34,6 +34,7 @@
 - [Pagination](#pagination)
 - [Testing](#testing)
 
+<a name="introduction"></a>
 ## Introduction
 
 The SDK generator creates Hypervel Saloon SDKs from OpenAPI descriptions and a
@@ -54,6 +55,7 @@ Generation reports unsupported features in selected operations and the schemas
 they use. It does not validate an entire description against an OpenAPI
 meta-schema or turn schema validation rules into a runtime validator.
 
+<a name="generating-an-sdk"></a>
 ## Generating An SDK
 
 Install the generator as a development dependency:
@@ -126,6 +128,7 @@ You may pass several definitions or directories containing `sdk.php`. With no
 arguments, the command uses `sdk.php` in the current directory. No Artisan
 application is needed.
 
+<a name="reviewing-the-generated-sdk"></a>
 ### Reviewing The Generated SDK
 
 Review every generated file before publishing the SDK. Check names, resource
@@ -143,6 +146,7 @@ Keep non-obvious correction reasons in patch descriptions or brief `sdk.php`
 comments. Use a Notes section in `SOURCE.md` for supporting evidence, links and
 update caveats. Keep these notes current rather than retaining audit history.
 
+<a name="generating-an-sdk-with-a-coding-agent"></a>
 ### Generating An SDK With A Coding Agent
 
 When asking a coding agent to build or update a provider SDK, give it one SDK to complete and the following steps.
@@ -154,6 +158,7 @@ When asking a coding agent to build or update a provider SDK, give it one SDK to
 5. **Tune the API and regenerate.** Address findings that improve correctness or make a specific workflow easier. Preserve meaningful provider terminology. Apply naming, grouping and type changes in the definition, use class customizers where needed, and keep handwritten support in `src/`. Regeneration replaces `generated/`. If a defect belongs to the generator, report it with a minimal example or contribute a fix with a focused regression test. Regenerate and inspect the diff for each affected SDK.
 6. **Verify the finished package.** Update examples and focused tests for changed behavior, repeat the baseline checks and review the final diff. For a new SDK or changed dependencies or autoloading, verify installation in a clean Composer project. Keep correction reasons in `sdk.php`, supporting evidence and update caveats in `SOURCE.md`, and caller-facing limitations in the provider guide.
 
+<a name="openapi-sources"></a>
 ## OpenAPI Sources
 
 Keep a pinned provider description, its referenced files and required license
@@ -205,6 +210,7 @@ OpenAPI 3.1 and 3.2 descriptions may declare JSON Schema 2020-12 using
 Unsupported schema dialects need an exact schema or pointer type mapping, or an
 asserted source correction after checking that the replacement is appropriate.
 
+<a name="multiple-sources"></a>
 ### Multiple Sources
 
 Use `source` to combine descriptions, assigning each a distinct key:
@@ -229,6 +235,7 @@ both expose an `Items` resource, give one of them a distinct name in the
 `naming()` callback. For example, `$names->resource('Items', 'BillingItemsResource', source: 'billing')`
 lets callers use `$cloud->items()` and `$cloud->billingItems()` on the same connector.
 
+<a name="correcting-a-description"></a>
 ### Correcting A Description
 
 When a description disagrees with the provider's API, use `SpecPatch` instead
@@ -284,6 +291,7 @@ represent JSON arrays; use `(object) []` for an empty JSON object. Corrections
 apply in order before normalization and are recorded in the manifest. Later
 pointer-based policies address the corrected document.
 
+<a name="regenerating-an-sdk"></a>
 ## Regenerating An SDK
 
 Commit the definition, provider files and `generated` directory together. Keep
@@ -320,6 +328,7 @@ place if a later one fails. A process interrupted between directory renames can
 leave a hidden `.generated.hypervel-sdk-backup` sibling; restore it or explicitly
 remove it before running again, following the command's error message.
 
+<a name="configuring-an-sdk"></a>
 ## Configuring An SDK
 
 The following examples configure the `$definition` returned by `sdk.php`.
@@ -332,6 +341,7 @@ To choose another generated directory, call `output('client')` and update the
 second Composer autoload path to match. The directory must be dedicated to
 generated files and remain inside the SDK component.
 
+<a name="configuring-api-urls"></a>
 ### Configuring API URLs
 
 By default, the connector uses the first usable absolute HTTP(S) server URL in
@@ -362,6 +372,7 @@ The connector callback also accepts `connection`, `header`, `query` and `option`
 for static defaults. Keep tenant credentials and other request-specific values
 out of the definition; pass them to connector or request instances at runtime.
 
+<a name="selecting-operations"></a>
 ### Selecting Operations
 
 All operations are included by default, including deprecated operations. Use
@@ -404,6 +415,7 @@ and extensions. Excluding an operation avoids loading its request and response
 schemas. Keep a reason alongside deliberate exclusions in the definition,
 particularly for operations that need an unsupported transport.
 
+<a name="grouping-resources"></a>
 ### Grouping Resources
 
 Operations normally use their first tag as their resource. Untagged operations
@@ -431,6 +443,7 @@ This creates a resource hierarchy accessed through `$cloud->billing()->invoices(
 Return null to keep ordinary grouping. Each argument is one literal label;
 slashes in a label do not create additional levels.
 
+<a name="customizing-names"></a>
 ### Customizing Names
 
 Use the definition's `naming()` callback to rename schemas, operations, resources
@@ -467,6 +480,7 @@ For a nested resource, pass its path to `resource`, such as
 Renaming a property never changes its wire name. Conflicting generated names
 fail rather than silently replacing a class or field.
 
+<a name="configuring-parameters"></a>
 ### Configuring Parameters
 
 Use `ParameterMapping` to fix a declared parameter's wire value, omit it, or
@@ -491,6 +505,7 @@ Names must match declared parameters. Supply `in` when a name appears in several
 locations, and `source` on `parameters` to qualify an operation in a multi-source
 SDK. Conflicting bindings and excluded path parameters fail generation.
 
+<a name="operation-variants"></a>
 ### Operation Variants
 
 Use `variant` when one operation needs additional named request methods, such
@@ -526,6 +541,7 @@ policy. Use `withoutPagination` when the variant does not use the ordinary
 pagination protocol. `streaming` alone returns a raw stream unless an explicit
 decoder such as `jsonLines` is configured.
 
+<a name="customizing-generated-classes"></a>
 ### Customizing Generated Classes
 
 Use typed configuration for API semantics and naming. When you need a PHP-specific
@@ -560,6 +576,7 @@ path or emit extra files.
 To override an inherited method, mark it with `addAttribute(\Override::class)`.
 Unmarked name collisions and overrides of final parent methods are rejected.
 
+<a name="using-an-sdk"></a>
 ## Using An SDK
 
 Create a connector with the credentials for the account you want to access,
@@ -621,6 +638,7 @@ Connection reuse belongs to Hypervel's transport and does not require sharing
 credential-bearing connectors. See the [Saloon documentation](/docs/{{version}}/saloon)
 for connections, middleware, retries, caching and test fakes.
 
+<a name="data-objects"></a>
 ## Data Objects
 
 Generated models extend `Hypervel\Data\Data`. You may construct them directly
@@ -728,6 +746,7 @@ even for empty values and numeric
 object keys. For unconstrained values, use `stdClass` when an empty or list-like
 value must be sent as an object.
 
+<a name="request-bodies"></a>
 ## Request Bodies
 
 The generator chooses a declared request format, preferring JSON, URL-encoded
@@ -756,6 +775,7 @@ input. XML does not use a schema-aware serializer. Raw bodies accept strings
 or PSR streams. To expose several formats as separate methods, define an
 [operation variant](#operation-variants) for each additional format.
 
+<a name="form-inputs"></a>
 ## Form Inputs
 
 Form requests use generated Data classes such as `UploadForm`. Their `toQuery`
@@ -816,6 +836,7 @@ This header is deprecated for `multipart/form-data` and is normally unnecessary
 over HTTP. Raw URL-encoded fields accept strings containing the provider's
 representation; the form method applies URL encoding for you.
 
+<a name="customizing-types"></a>
 ## Customizing Types
 
 Use the definition's `types` callback to choose enum behavior or map a provider
@@ -836,6 +857,7 @@ $definition->types(static function (TypeMapping $types): void {
 });
 ```
 
+<a name="native-types-and-rule-scope"></a>
 ### Native Types And Rule Scope
 
 Use native type names for values that do not need an adapter:
@@ -863,6 +885,7 @@ can replace unsupported schema interpretation. Format and extension rules
 cannot hide unsupported structure or an unknown dialect. Rules inside a mapped
 object are unused because the mapping owns that value's conversion.
 
+<a name="enums-and-discriminators"></a>
 ### Enums And Discriminators
 
 String and integer enums use PHP backed enums in Native mode by default and
@@ -916,6 +939,7 @@ The generator checks the tag before hydrating a response and when serializing
 the selected input type. It does not guess ambiguous response shapes by trying
 each data class.
 
+<a name="dates"></a>
 ### Dates
 
 Date and date-time fields use `Hypervel\Support\CarbonImmutable` by default.
@@ -931,6 +955,7 @@ $types->dateTimeFormat('Y-m-d\TH:i:sP');
 To use another date class, map the `date` or `date-time` format to an external
 type with the conversions the provider needs.
 
+<a name="external-types"></a>
 ### External Types
 
 External mappings need both a public static hydration method and an instance
@@ -950,6 +975,7 @@ serialization takes no arguments. The generator validates callable signatures
 without executing them, then emits calls in the SDK. Keep adapters safe to use
 concurrently when SDKs run in coroutine applications.
 
+<a name="authentication"></a>
 ## Authentication
 
 The generated `Authentication` class provides named factories for the API's
@@ -986,6 +1012,7 @@ Some Swagger 2.0 and OpenAPI 3.0 descriptions list permissions under bearer or
 API-key authentication. The generator accepts and retains these lists as metadata,
 as it does for OpenAPI 3.1 roles. They do not change how credentials are sent.
 
+<a name="overriding-requirements"></a>
 ### Overriding Requirements
 
 If the description omits authentication requirements, configure them explicitly:
@@ -1010,6 +1037,7 @@ Use `scheme('apiKey', name: 'accessKey')` to include and name a declared scheme'
 helper, including one needed only by handwritten code. Authentication rules
 accept an optional `source` key when an SDK combines descriptions.
 
+<a name="oauth-flows"></a>
 ### OAuth Flows
 
 Declared authorization-code and client-credentials flows have separate
@@ -1058,6 +1086,7 @@ authenticator, headers or request options. See the
 [Saloon OAuth documentation](/docs/{{version}}/saloon#oauth2) for state,
 PKCE, token exchange and refresh usage.
 
+<a name="responses"></a>
 ## Responses
 
 Generated requests select the response by its status and media type. DTOs may
@@ -1134,6 +1163,7 @@ one or more concrete media types, such as `servedAs('text/plain', 'application/o
 not ranges. Call it without arguments to restore ordinary media matching.
 It does not change other operations.
 
+<a name="provider-failures"></a>
 ### Provider Failures
 
 Saloon's ordinary status-based failure behavior remains the default. When a
@@ -1182,6 +1212,7 @@ The custom response retains generated DTO conversion. To generate a typed error
 body as well, explicitly include its declared status with `statuses(200, 422)`.
 No exception classes are generated merely because an API describes errors.
 
+<a name="streaming-responses"></a>
 ### Streaming Responses
 
 Raw streams return a PSR `StreamInterface`. For newline-delimited JSON, select
@@ -1216,6 +1247,7 @@ provide a separate transport when needed.
 For transport configuration and PHP stream fallback requirements, see
 [Streaming Responses](/docs/{{version}}/http-client#streaming-responses).
 
+<a name="pagination"></a>
 ## Pagination
 
 OpenAPI does not define a pagination protocol. Configure the parameter names
@@ -1333,6 +1365,7 @@ Body or plain-header links stop when the next value is missing or null; an empty
 URL is invalid. Links may change the path, but must retain the current scheme,
 host and port and must not contain user information.
 
+<a name="testing"></a>
 ## Testing
 
 Test the committed SDK through Saloon's fakes, without live credentials or API

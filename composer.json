@@ -562,6 +562,7 @@
         "check": [
             "@check:skeleton-config",
             "@check:native-functions",
+            "@check:docs-links",
             "@test",
             "@test:phpstan",
             "@test:testbench",
@@ -569,6 +570,7 @@
             "@analyse",
             "@lint"
         ],
+        "check:docs-links": "@php bin/check-docs-links.php",
         "check:native-functions": "@php bin/native-functions/sync.php --check",
         "check:skeleton-config": "@php bin/sync-skeleton-config/sync.php --check",
         "facade": "php -f src/facade-documenter/facade.php --",
