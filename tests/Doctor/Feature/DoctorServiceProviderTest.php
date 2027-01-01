@@ -1161,6 +1161,37 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertStringContainsString('No diagnostics matched the --only option.', $output->fetch());
     }
 
+    #[TestWith(['cli'])]
+    #[TestWith(['json'])]
+    public function testFailsWhenConfiguredOnlyMatchesNoDiagnostics(string $format): void
+    {
+        config(['doctor.only' => ['secruity']]);
+
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+            '--format' => $format,
+            '--fail-on' => 'never',
+        ], $output);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('No diagnostics matched the doctor.only configuration.', $output->fetch());
+    }
+
+    public function testSucceedsWhenExceptLeavesNoDiagnostics(): void
+    {
+        $doctor = $this->app->make(Doctor::class);
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+            '--except' => $doctor->registered(),
+            '--format' => 'json',
+        ], $output);
+
+        $this->assertSame([], json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR)['diagnostics']);
+        $this->assertSame(0, $exitCode);
+    }
+
     public function testAppliesConfiguredOnlySelectors(): void
     {
         config(['doctor.only' => ['ApplicationKeyIsSet']]);
@@ -1224,7 +1255,7 @@ class DoctorServiceProviderTest extends TestCase
             '--fail-on' => 'never',
         ], $output);
 
-        $this->assertSame("No diagnostics matched the --only option.\n", $output->fetch());
+        $this->assertSame("No diagnostics matched the --only option within the doctor.only configuration.\n", $output->fetch());
         $this->assertSame(1, $exitCode);
     }
 

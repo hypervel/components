@@ -8,6 +8,7 @@ use Attribute;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function str_contains;
 use function trim;
 
 /**
@@ -34,6 +35,13 @@ final readonly class DiagnosticMetadata
         foreach (['group' => $group, 'name' => $name, 'package' => $package] as $argument => $value) {
             if ($value !== null && trim($value) === '') {
                 throw new InvalidArgumentException("The diagnostic {$argument} must not be blank. Omit it to use the default.");
+            }
+        }
+
+        // Selectors are split on commas and trimmed, so a value written either way could never be selected.
+        foreach (['group' => $group, 'package' => $package] as $argument => $value) {
+            if ($value !== null && ($value !== trim($value) || str_contains($value, ','))) {
+                throw new InvalidArgumentException("The diagnostic {$argument} [{$value}] must not contain a comma or surrounding whitespace.");
             }
         }
     }

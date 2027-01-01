@@ -96,7 +96,7 @@ final class ImportDirectoryExists extends Diagnostic implements Fixable
 }
 ```
 
-- `#[DiagnosticMetadata]` is optional and each argument has a default. `name` defaults to the class name as a sentence, here `Import directory exists`. `group` defaults to the class name in kebab case, so set it to join an existing selector such as `storage`. A subclass does not inherit the attribute of its parent.
+- `#[DiagnosticMetadata]` is optional and each argument has a default. `name` defaults to the class name as a sentence, here `Import directory exists`. `group` defaults to the class name in kebab case, so set it to join an existing selector such as `storage`. Selectors are split on commas and trimmed, so a `group` or `package` containing a comma or surrounding whitespace throws `InvalidArgumentException`. A subclass does not inherit the attribute of its parent.
 - Each result gets a stable code from the class and message names, here `import-directory-exists.missing`.
 
 <a name="register-a-diagnostic"></a>

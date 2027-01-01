@@ -86,9 +86,16 @@ class DoctorCommand extends Command
             $report = $runner->run();
 
             if ($report->diagnostics() === []) {
-                // A selector that matches nothing is a mistake in the command, so it fails whatever --fail-on allows.
-                if ($this->option('only') !== []) {
-                    $this->error('No diagnostics matched the --only option.');
+                // A selection that matches nothing is a mistake, so it fails whatever --fail-on allows.
+                $onlyOption = $this->option('only') !== [];
+                $onlyConfigured = $config->array('doctor.only') !== [];
+
+                if ($onlyOption || $onlyConfigured) {
+                    $this->error(match (true) {
+                        $onlyOption && $onlyConfigured => 'No diagnostics matched the --only option within the doctor.only configuration.',
+                        $onlyOption => 'No diagnostics matched the --only option.',
+                        default => 'No diagnostics matched the doctor.only configuration.',
+                    });
 
                     return self::FAILURE;
                 }

@@ -73,7 +73,7 @@ Set `only` and `except` in `config/doctor.php` for a selection that applies to e
 A mistake in a selection stops the command with exit code 1 before any check or fix runs, whatever `--fail-on` allows:
 
 - A blank selector or an empty entry, such as `--only="$CHECKS"` with an unset variable or `--only=storage,,security`. The same applies to the configured lists and to `only()` and `except()` in code, which throw `InvalidArgumentException`.
-- An `--only` that selects no diagnostics, such as a misspelled name.
+- An `--only` option or configured `only` list that selects no diagnostics, such as a misspelled name. With no `only` in effect, an `except` selection that leaves nothing to run is not a mistake.
 
 ## Apply fixes
 

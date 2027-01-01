@@ -157,6 +157,17 @@ class DoctorTest extends TestCase
         new DiagnosticMetadata(...[$argument => ' ']);
     }
 
+    #[TestWith(['group', 'storage,cache'])]
+    #[TestWith(['group', ' storage'])]
+    #[TestWith(['package', 'acme/audit '])]
+    public function testRejectsDeclaredSelectorsThatCouldNeverBeSelected(string $argument, string $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("The diagnostic {$argument} [{$value}] must not contain a comma or surrounding whitespace.");
+
+        new DiagnosticMetadata(...[$argument => $value]);
+    }
+
     public function testBuildsOnlyTheDiagnosticsItRuns(): void
     {
         $doctor = $this->app->build(Doctor::class)->diagnostics([
