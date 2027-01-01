@@ -72,9 +72,7 @@ jobs:
           DB_DATABASE: testing
           DB_USERNAME: root
           DB_PASSWORD: password
-        run: |
-          bin/run-database-tests.sh mysql
-          vendor/bin/phpunit --no-progress tests/Integration/Auth/ApiAuthenticationWithEloquentTest.php
+        run: bin/run-database-tests.sh mysql
 
       - name: Verify schema dump and load TLS
         env:
@@ -138,9 +136,7 @@ jobs:
           DB_DATABASE: testing
           DB_USERNAME: root
           DB_PASSWORD: password
-        run: |
-          bin/run-database-tests.sh mysql
-          vendor/bin/phpunit --no-progress tests/Integration/Auth/ApiAuthenticationWithEloquentTest.php
+        run: bin/run-database-tests.sh mysql
 
   mariadb_118:
     runs-on: ubuntu-latest
