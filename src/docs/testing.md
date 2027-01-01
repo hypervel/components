@@ -235,15 +235,17 @@ If your application has its own worker-lifetime state, add its cleanup to `tests
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Support;
 
 use Hypervel\Testing\PHPUnit\AfterEachTestCleanup;
 
-class TestState
+final class TestState
 {
     public static function register(): void
     {
-        AfterEachTestCleanup::flushUsing('app', fn () => static::flushState());
+        AfterEachTestCleanup::flushUsing('app', self::flushState(...));
     }
 
     public static function flushState(): void

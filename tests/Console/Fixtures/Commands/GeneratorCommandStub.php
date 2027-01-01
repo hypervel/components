@@ -41,14 +41,6 @@ class GeneratorCommandStub extends GeneratorCommand
     }
 
     /**
-     * Expose isReservedName() for testing.
-     */
-    public function exposedIsReservedName(string $name): bool
-    {
-        return $this->isReservedName($name);
-    }
-
-    /**
      * Expose sortImports() for testing.
      */
     public function exposedSortImports(string $stub): string

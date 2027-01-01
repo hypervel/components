@@ -39,7 +39,7 @@ class NotificationMakeCommandTest extends TestCase
             'namespace App\Notifications;',
             'use Hypervel\Notifications\Notification;',
             'class FooNotification extends Notification',
-            'return (new MailMessage)',
+            'throw new \LogicException(',
         ], 'app/Notifications/FooNotification.php');
 
         $this->assertFilenameNotExists('resources/views/foo-notification.blade.php');

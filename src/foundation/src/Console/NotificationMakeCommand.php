@@ -14,6 +14,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\text;
+use function is_string;
 use function str_replace;
 
 class NotificationMakeCommand extends GeneratorCommand
@@ -66,7 +67,7 @@ class NotificationMakeCommand extends GeneratorCommand
         $class = parent::buildClass($name);
 
         if ($this->option('markdown') !== false) {
-            $class = str_replace(['DummyView', '{{ view }}'], $this->qualifyView($this->getView()), $class);
+            $class = str_replace('{{ view }}', $this->qualifyView($this->getView()), $class);
         }
 
         return $class;
@@ -113,7 +114,8 @@ class NotificationMakeCommand extends GeneratorCommand
      */
     protected function getView(): string
     {
-        if ($view = $this->option('markdown')) {
+        $view = $this->option('markdown');
+        if (is_string($view) && $view !== '') {
             return $view;
         }
 

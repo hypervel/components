@@ -9,7 +9,7 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 /**
  * @extends Factory<\{{ namespacedModel }}>
  */
-class {{ factory }}Factory extends Factory
+final class {{ factory }}Factory extends Factory
 {
     protected ?string $model = \{{ namespacedModel }}::class;
 

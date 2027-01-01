@@ -7,7 +7,7 @@ namespace {{ namespace }};
 use {{ namespacedModel }};
 use {{ namespacedUserModel }};
 
-class {{ class }}
+final class {{ class }}
 {
     /**
      * Determine whether the user can view any models.

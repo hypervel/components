@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Foundation\Inspiring;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
@@ -64,31 +63,14 @@ class ComponentMakeCommand extends GeneratorCommand
     {
         $path = $this->viewPath($this->getView()) . '.blade.php';
 
-        $this->queueFile($path, str_replace(
-            '{{ quote }}',
-            Inspiring::quotes()->random(),
-            $this->files->get($this->paths()->stub(__DIR__ . '/stubs/view.stub')),
-        ), 'View', reuse: ! $this->option('view'));
+        $this->queueFile($path, $this->files->get($this->paths()->stub(__DIR__ . '/stubs/view.stub')), 'View', reuse: ! $this->option('view'));
     }
 
-    /**
-     * Build the class with the given name.
-     */
     protected function buildClass(string $name): string
     {
-        if ($this->option('inline')) {
-            return str_replace(
-                ['DummyView', '{{ view }}'],
-                "<<<'blade'\n            <div>\n                {{-- " . Inspiring::quotes()->random() . " --}}\n            </div>\n        blade",
-                parent::buildClass($name)
-            );
-        }
+        $class = parent::buildClass($name);
 
-        return str_replace(
-            ['DummyView', '{{ view }}'],
-            'view(\'' . $this->qualifyView($this->getView()) . '\')',
-            parent::buildClass($name)
-        );
+        return $this->option('inline') ? $class : str_replace('{{ view }}', $this->qualifyView($this->getView()), $class);
     }
 
     /**

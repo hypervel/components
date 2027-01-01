@@ -2,7 +2,7 @@
 
 use Hypervel\Support\Facades\Route;
 
-transform(unserialize({{routes}})->getClosure(), function ($serializedClosure) use ($router) {
+transform(unserialize({{ routes }})->getClosure(), function ($serializedClosure) use ($router) {
     if ($serializedClosure instanceof Closure) {
         value($serializedClosure, $router);
     }

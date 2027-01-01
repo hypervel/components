@@ -171,18 +171,15 @@ If the `defaults` option is omitted, Horizon applies no shared supervisor option
 <a name="dashboard-authorization"></a>
 ### Dashboard Authorization
 
-The Horizon dashboard may be accessed via the `/horizon` route. By default, you will only be able to access this dashboard in the `local` environment. However, within your `app/Providers/HorizonServiceProvider.php` file, there is an [authorization gate](/docs/{{version}}/authorization#gates) definition. This authorization gate controls access to Horizon in **non-local** environments. You are free to modify this gate as needed to restrict access to your Horizon installation:
+Horizon serves the dashboard at `/horizon`. Outside `local`, the [authorization gate](/docs/{{version}}/authorization#gates) in `app/Providers/HorizonServiceProvider.php` denies access until you authorize users. For example, allow a specific email address with a strict comparison.
 
 ```php
-/**
- * Register the Horizon gate.
- *
- * This gate determines who can access Horizon in non-local environments.
- */
+use Hypervel\Support\Facades\Gate;
+
 protected function gate(): void
 {
-    Gate::define('viewHorizon', function ($user = null) {
-        return in_array($user?->email, [
+    Gate::define('viewHorizon', static function (mixed $user): bool {
+        return in_array($user->email ?? null, [
             'example@example.com',
         ], true);
     });

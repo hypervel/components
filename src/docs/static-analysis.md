@@ -102,7 +102,7 @@ The application skeleton checks source and tests together in `phpstan.neon`:
 
 ```neon
 parameters:
-    level: 5
+    level: 8
     paths:
         - app
         - config

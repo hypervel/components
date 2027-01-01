@@ -94,7 +94,7 @@ class OutboxWorkload
             $this->ownedTables[] = $table;
             try {
                 $contents = file_get_contents(dirname(__DIR__, 4) . "/src/queue/src/Console/stubs/{$stub}.stub");
-                file_put_contents($path, str_replace('{{table}}', $table, $contents));
+                file_put_contents($path, str_replace('{{ table }}', $table, $contents));
                 (require $path)->up();
             } finally {
                 unlink($path);

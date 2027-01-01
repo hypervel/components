@@ -23,7 +23,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
 
-use function array_any;
 use function array_key_exists;
 use function array_slice;
 use function class_exists;
@@ -45,6 +44,7 @@ use function str_replace;
 use function str_starts_with;
 use function strcasecmp;
 use function strtolower;
+use function strtr;
 use function trim;
 
 abstract class GeneratorCommand extends Command implements PromptsForMissingInput
@@ -73,97 +73,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
      * Whether to execute in a coroutine environment.
      */
     protected bool $coroutine = false;
-
-    /**
-     * Reserved names that cannot be used for generation.
-     *
-     * @var string[]
-     */
-    protected array $reservedNames = [
-        '__halt_compiler',
-        'abstract',
-        'and',
-        'array',
-        'as',
-        'break',
-        'callable',
-        'case',
-        'catch',
-        'class',
-        'clone',
-        'const',
-        'continue',
-        'declare',
-        'default',
-        'die',
-        'do',
-        'echo',
-        'else',
-        'elseif',
-        'empty',
-        'enddeclare',
-        'endfor',
-        'endforeach',
-        'endif',
-        'endswitch',
-        'endwhile',
-        'enum',
-        'eval',
-        'exit',
-        'extends',
-        'false',
-        'final',
-        'finally',
-        'fn',
-        'for',
-        'foreach',
-        'function',
-        'global',
-        'goto',
-        'if',
-        'implements',
-        'include',
-        'include_once',
-        'instanceof',
-        'insteadof',
-        'interface',
-        'isset',
-        'list',
-        'match',
-        'namespace',
-        'new',
-        'or',
-        'parent',
-        'print',
-        'private',
-        'protected',
-        'public',
-        'readonly',
-        'require',
-        'require_once',
-        'return',
-        'self',
-        'static',
-        'switch',
-        'throw',
-        'trait',
-        'true',
-        'try',
-        'unset',
-        'use',
-        'var',
-        'while',
-        'xor',
-        'yield',
-        '__CLASS__',
-        '__DIR__',
-        '__FILE__',
-        '__FUNCTION__',
-        '__LINE__',
-        '__METHOD__',
-        '__NAMESPACE__',
-        '__TRAIT__',
-    ];
 
     /**
      * Create a new generator command instance.
@@ -228,12 +137,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     protected function generate(): void
     {
         $input = $this->getNameInput();
-        $generatesClass = $this->generatesClass();
-        if ($generatesClass && $this->isReservedName(class_basename($input))) {
-            $this->fail('The name "' . $input . '" is reserved by PHP.');
-        }
-
-        $name = $generatesClass ? $this->qualifyClass($input) : $input;
+        $name = $this->generatesClass() ? $this->qualifyClass($input) : $input;
         $path = $this->getPath($name);
         $this->queueFile($path, $this->sortImports($this->buildClass($name)), $this->type);
 
@@ -465,28 +369,15 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     {
         $stub = $this->files->get($this->getStub());
 
-        return $this->generatesClass() ? $this->replaceNamespace($stub, $name)->replaceClass($stub, $name) : $stub;
-    }
-
-    /**
-     * Replace the namespace for the given stub.
-     *
-     * @return $this
-     */
-    protected function replaceNamespace(string &$stub, string $name): static
-    {
-        $searches = [
-            ['DummyNamespace', 'DummyRootNamespace'],
-            ['{{ namespace }}', '{{ rootNamespace }}'],
-            ['{{namespace}}', '{{rootNamespace}}'],
-        ];
-
-        $values = [$this->getNamespace($name), $this->rootNamespace()];
-        foreach ($searches as $search) {
-            $stub = str_replace($search, $values, $stub);
+        if (! $this->generatesClass()) {
+            return $stub;
         }
 
-        return $this;
+        return strtr($stub, [
+            '{{ namespace }}' => $this->getNamespace($name),
+            '{{ rootNamespace }}' => $this->rootNamespace(),
+            '{{ class }}' => class_basename($name),
+        ]);
     }
 
     /**
@@ -495,16 +386,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     protected function getNamespace(string $name): string
     {
         return trim(implode('\\', array_slice(explode('\\', $name), 0, -1)), '\\');
-    }
-
-    /**
-     * Replace the class name for the given stub.
-     */
-    protected function replaceClass(string $stub, string $name): string
-    {
-        $class = class_basename($name);
-
-        return str_replace(['DummyClass', '{{ class }}', '{{class}}'], $class, $stub);
     }
 
     /**
@@ -631,16 +512,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         }
 
         return $model ?? $this->modelNamespace() . 'User';
-    }
-
-    /**
-     * Check whether the given name is reserved.
-     */
-    protected function isReservedName(string $name): bool
-    {
-        $name = strtolower($name);
-
-        return array_any($this->reservedNames, fn ($reservedName) => strtolower($reservedName) === $name);
     }
 
     /**

@@ -16,19 +16,8 @@ use Hypervel\RateLimiter\Limit;
 use Hypervel\Support\Facades\RateLimiter;
 use Hypervel\Support\ServiceProvider;
 
-class FortifyServiceProvider extends ServiceProvider
+final class FortifyServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
-    public function register(): void
-    {
-        //
-    }
-
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         Fortify::createUsersUsing(CreateNewUser::class);

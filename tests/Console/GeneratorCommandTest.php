@@ -73,36 +73,6 @@ class GeneratorCommandTest extends TestCase
         $this->assertSame(app_path(str_replace('\\', '/', substr($class, 4)) . '.php'), $command->exposedGetPath($class));
     }
 
-    public function testIsReservedNameReturnsTrueForReservedWords(): void
-    {
-        $command = new GeneratorCommandStub;
-
-        $this->assertTrue($command->exposedIsReservedName('class'));
-        $this->assertTrue($command->exposedIsReservedName('match'));
-        $this->assertTrue($command->exposedIsReservedName('enum'));
-        $this->assertTrue($command->exposedIsReservedName('yield'));
-        $this->assertTrue($command->exposedIsReservedName('__CLASS__'));
-    }
-
-    public function testIsReservedNameReturnsFalseForNonReservedWords(): void
-    {
-        $command = new GeneratorCommandStub;
-
-        $this->assertFalse($command->exposedIsReservedName('User'));
-        $this->assertFalse($command->exposedIsReservedName('PostController'));
-        $this->assertFalse($command->exposedIsReservedName('MyCustomClass'));
-    }
-
-    public function testIsReservedNameIsCaseInsensitive(): void
-    {
-        $command = new GeneratorCommandStub;
-
-        $this->assertTrue($command->exposedIsReservedName('Class'));
-        $this->assertTrue($command->exposedIsReservedName('CLASS'));
-        $this->assertTrue($command->exposedIsReservedName('Match'));
-        $this->assertTrue($command->exposedIsReservedName('ENUM'));
-    }
-
     public function testSortImportsAlphabeticallySortsUseStatements(): void
     {
         $command = new GeneratorCommandStub;
@@ -148,7 +118,7 @@ PHP;
         $files = Double::for(Filesystem::class)->strict();
         $files->allows('exists')->returns(false);
         $files->expects('ensureDirectoryExists');
-        $files->expects('get')->returns('<?php class DummyClass {}');
+        $files->expects('get')->returns('<?php class {{ class }} {}');
         $files->expects('replace')->throws(new RuntimeException('Unable to replace generated file.'));
 
         $command = new GeneratorCommandStub($files);

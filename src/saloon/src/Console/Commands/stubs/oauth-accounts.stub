@@ -16,7 +16,7 @@ return new class extends Migration {
     {
         $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 
-        Schema::create('{{table}}', function (Blueprint $table) use ($usesTenancy): void {
+        Schema::create('{{ table }}', function (Blueprint $table) use ($usesTenancy): void {
             $table->uuid('id')->primary();
 
             if ($usesTenancy) {
@@ -53,6 +53,6 @@ return new class extends Migration {
      */
     public function down(): void
     {
-        Schema::dropIfExists('{{table}}');
+        Schema::dropIfExists('{{ table }}');
     }
 };

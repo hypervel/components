@@ -22,8 +22,8 @@ class GeneratorCommandTest extends TestCase
         'tests/MisplacedTest.php',
         'app/Mail/Envelope.php',
         'stubs/mail.stub',
-        'app/View/Components/View.php',
-        'resources/views/components/view.blade.php',
+        'app/View/Components/Component.php',
+        'resources/views/components/component.blade.php',
         'database/factories/ClassFactory.php',
         'database/seeders/ClassSeeder.php',
         'app/Http/Requests/StoreClassRequest.php',
@@ -90,7 +90,7 @@ class GeneratorCommandTest extends TestCase
         $this->files[] = $path;
 
         $this->artisan('make:command', ['name' => $given])
-            ->assertOutputContains('The name "' . $given . '" is reserved by PHP.')
+            ->assertOutputContains("{$given}.php] is not valid PHP")
             ->assertExitCode(1);
 
         $this->assertFilenameNotExists($path);
@@ -107,12 +107,15 @@ class GeneratorCommandTest extends TestCase
         yield ['ARRAY'];
         yield ['__class__'];
         yield ['__CLASS__'];
+        yield ['Match'];
+        yield ['yield'];
+        yield ['String'];
     }
 
     public function testItDoesNotGenerateCompanionFilesForReservedName(): void
     {
         $this->artisan('make:model', ['name' => 'Class', '--all' => true, '--force' => true])
-            ->assertOutputContains('The name "Class" is reserved by PHP.')
+            ->assertOutputContains('Class.php] is not valid PHP')
             ->assertExitCode(1);
 
         $this->assertFilenameNotExists('database/factories/ClassFactory.php');
@@ -158,15 +161,15 @@ class GeneratorCommandTest extends TestCase
         $files = new Filesystem;
         $files->ensureDirectoryExists($this->app->basePath('app/View/Components'));
         $files->ensureDirectoryExists($this->app->resourcePath('views/components'));
-        $files->put($this->app->basePath('app/View/Components/View.php'), 'existing class');
-        $files->put($this->app->resourcePath('views/components/view.blade.php'), 'existing view');
+        $files->put($this->app->basePath('app/View/Components/Component.php'), 'existing class');
+        $files->put($this->app->resourcePath('views/components/component.blade.php'), 'existing view');
 
-        $this->artisan('make:component', ['name' => 'View', '--force' => true])
-            ->assertOutputContains('The generated file [app/View/Components/View.php] is not valid PHP.')
-            ->assertOutputContains('App\View\Components\View')
+        $this->artisan('make:component', ['name' => 'Component', '--force' => true])
+            ->assertOutputContains('The generated file [app/View/Components/Component.php] is not valid PHP.')
+            ->assertOutputContains('App\View\Components\Component')
             ->assertExitCode(1);
 
-        $this->assertStringEqualsFile($this->app->basePath('app/View/Components/View.php'), 'existing class');
-        $this->assertStringEqualsFile($this->app->resourcePath('views/components/view.blade.php'), 'existing view');
+        $this->assertStringEqualsFile($this->app->basePath('app/View/Components/Component.php'), 'existing class');
+        $this->assertStringEqualsFile($this->app->resourcePath('views/components/component.blade.php'), 'existing view');
     }
 }

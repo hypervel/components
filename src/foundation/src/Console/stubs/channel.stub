@@ -6,12 +6,9 @@ namespace {{ namespace }};
 
 use {{ namespacedUserModel }};
 
-class {{ class }}
+final class {{ class }}
 {
-    /**
-     * Authenticate the user's access to the channel.
-     */
-    public function join({{ userModel }} $user): array|bool
+    public function join({{ userModel }} $user): bool
     {
         return false;
     }

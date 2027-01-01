@@ -33,6 +33,14 @@ class ViewMakeCommandTest extends TestCase
         $this->assertFilenameExists('tests/Feature/View/FooTest.php');
     }
 
+    public function testExistingTestPreventsViewCreation(): void
+    {
+        $this->artisan('make:test', ['name' => 'View/FooTest'])->assertSuccessful();
+
+        $this->artisan('make:view', ['name' => 'foo', '--test' => true])->assertExitCode(1);
+        $this->assertFilenameNotExists('resources/views/foo.blade.php');
+    }
+
     public function testItCanGenerateViewAndTestForAModule(): void
     {
         $module = $this->createTemporaryModule();

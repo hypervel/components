@@ -213,6 +213,6 @@ class RouteCacheCommand extends Command
     {
         $stub = $this->files->get(__DIR__ . '/internal-stubs/routes.stub');
 
-        return str_replace('{{routes}}', var_export($compiled, true), $stub);
+        return str_replace('{{ routes }}', var_export($compiled, true), $stub);
     }
 }

@@ -1,12 +1,3 @@
 <x-mail::message>
-# Introduction
-
-The body of your message.
-
-<x-mail::button :url="''">
-Button Text
-</x-mail::button>
-
-Thanks,<br>
-{{ config()->string('app.name') }}
+@php(throw new \LogicException('Mail content is not implemented.'))
 </x-mail::message>

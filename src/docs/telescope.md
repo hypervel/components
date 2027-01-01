@@ -164,22 +164,18 @@ php artisan telescope:prune --hours=48 --keep-exceptions
 <a name="dashboard-authorization"></a>
 ### Dashboard Authorization
 
-The Telescope dashboard may be accessed via the `/telescope` route. By default, you will only be able to access this dashboard in the `local` environment. Within your `app/Providers/TelescopeServiceProvider.php` file, there is an [authorization gate](/docs/{{version}}/authorization#gates) definition. This authorization gate controls access to Telescope in **non-local** environments. You are free to modify this gate as needed to restrict access to your Telescope installation:
+Telescope serves the dashboard at `/telescope`. Outside `local`, the [authorization gate](/docs/{{version}}/authorization#gates) in `app/Providers/TelescopeServiceProvider.php` denies access until you authorize users. This example uses the default application namespace.
 
 ```php
 use App\Models\User;
+use Hypervel\Support\Facades\Gate;
 
-/**
- * Register the Telescope gate.
- *
- * This gate determines who can access Telescope in non-local environments.
- */
 protected function gate(): void
 {
-    Gate::define('viewTelescope', function (User $user) {
-        return in_array($user->email, [
+    Gate::define('viewTelescope', function (User $user): bool {
+        return in_array($user->email ?? null, [
             'john@example.com',
-        ]);
+        ], true);
     });
 }
 ```

@@ -10,13 +10,8 @@ use Hypervel\Mcp\Server\AppResource;
 use Hypervel\Mcp\Server\Attributes\AppMeta;
 
 #[AppMeta]
-class {{ class }} extends AppResource
+final class {{ class }} extends AppResource
 {
-    protected string $description = 'A description of what this app resource does.';
-
-    /**
-     * Handle the app resource request.
-     */
     public function handle(Request $request): Response
     {
         return Response::view('{{ view }}', [

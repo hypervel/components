@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Foundation\Inspiring;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Override;
@@ -14,6 +13,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function Hypervel\Prompts\select;
+use function is_string;
 use function str_replace;
 
 class MailMakeCommand extends GeneratorCommand
@@ -60,11 +60,7 @@ class MailMakeCommand extends GeneratorCommand
         if ($markdown || $this->option('view') !== false) {
             $path = $this->viewPath($this->getView()) . '.blade.php';
             $stub = $this->paths()->stub(__DIR__ . ($markdown ? '/stubs/markdown.stub' : '/stubs/view.stub'));
-            $contents = $this->files->get($stub);
-            if (! $markdown) {
-                $contents = str_replace('{{ quote }}', Inspiring::quotes()->random(), $contents);
-            }
-            $this->queueFile($path, $contents, 'View', reuse: true);
+            $this->queueFile($path, $this->files->get($stub), 'View', reuse: true);
         }
     }
 
@@ -80,7 +76,7 @@ class MailMakeCommand extends GeneratorCommand
         );
 
         if ($this->option('markdown') !== false || $this->option('view') !== false) {
-            $class = str_replace(['DummyView', '{{ view }}'], $this->qualifyView($this->getView()), $class);
+            $class = str_replace('{{ view }}', $this->qualifyView($this->getView()), $class);
         }
 
         return $class;
@@ -91,17 +87,17 @@ class MailMakeCommand extends GeneratorCommand
      */
     protected function getView(): string
     {
-        $view = $this->option('markdown') ?: $this->option('view');
-
-        if (! $view) {
-            $name = str_replace('\\', '/', $this->relativeClassName());
-
-            $view = 'mail.' . (new Stringable($name))->explode('/')
-                ->map(fn ($part) => Str::kebab($part))
-                ->implode('.');
+        $markdown = $this->option('markdown');
+        $view = $markdown !== false ? $markdown : $this->option('view');
+        if (is_string($view) && $view !== '') {
+            return $view;
         }
 
-        return $view;
+        $name = str_replace('\\', '/', $this->relativeClassName());
+
+        return 'mail.' . (new Stringable($name))->explode('/')
+            ->map(fn ($part) => Str::kebab($part))
+            ->implode('.');
     }
 
     /**

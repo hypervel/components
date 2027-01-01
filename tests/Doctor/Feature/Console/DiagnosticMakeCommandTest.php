@@ -6,10 +6,12 @@ namespace Hypervel\Tests\Doctor\Feature\Console;
 
 use App\Doctor\Diagnostics\GeneratedFixableDiagnostic;
 use App\Doctor\Diagnostics\GeneratedStandardDiagnostic;
+use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Status;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Doctor\TestCase;
+use LogicException;
 
 class DiagnosticMakeCommandTest extends TestCase
 {
@@ -49,7 +51,6 @@ class DiagnosticMakeCommandTest extends TestCase
         $this->assertStringContainsString('declare(strict_types=1);', $source);
         $this->assertStringContainsString('use Hypervel\Doctor\Contracts\Fixable;', $source);
         $this->assertStringContainsString('class HorizonIsRunning extends Diagnostic implements Fixable', $source);
-        $this->assertStringContainsString('->fixable()', $source);
         $this->assertStringContainsString('public function fix(DiagnosticResult $result): FixResult', $source);
     }
 
@@ -88,7 +89,7 @@ class DiagnosticMakeCommandTest extends TestCase
         $this->assertSame('<?php // original', File::get(app_path('Doctor/Diagnostics/ExistingDiagnostic.php')));
     }
 
-    public function testGeneratesADiagnosticThatRuns(): void
+    public function testUnfinishedDiagnosticCannotPass(): void
     {
         $input = (new ConsoleInput)->confirm('Should the diagnostic offer a fix?', false);
 
@@ -101,10 +102,10 @@ class DiagnosticMakeCommandTest extends TestCase
 
         $this->assertSame('Generated standard diagnostic', $diagnostic->name);
         $this->assertSame('generated-standard-diagnostic', $diagnostic->group);
-        $this->assertSame(Status::Pass, $diagnostic->check()->status);
+        $this->assertThrows($diagnostic->check(...), LogicException::class, '::check() is not implemented.');
     }
 
-    public function testGeneratesAFixableDiagnosticThatRunsAndFixes(): void
+    public function testUnfinishedFixableDiagnosticCannotClaimSuccess(): void
     {
         $this->artisan('make:diagnostic', ['name' => 'GeneratedFixableDiagnostic', '--fixable' => true])
             ->assertExitCode(0);
@@ -112,11 +113,11 @@ class DiagnosticMakeCommandTest extends TestCase
         require app_path('Doctor/Diagnostics/GeneratedFixableDiagnostic.php');
 
         $diagnostic = new GeneratedFixableDiagnostic;
-        $result = $diagnostic->check();
-
-        $this->assertSame(Status::Fail, $result->status);
-        $this->assertTrue($result->fixable);
-        $this->assertSame('Apply the fix?', $result->confirmation);
-        $this->assertSame(Status::Pass, $diagnostic->fix($result)->status);
+        $this->assertThrows($diagnostic->check(...), LogicException::class, '::check() is not implemented.');
+        $this->assertThrows(
+            fn () => $diagnostic->fix(new DiagnosticResult(Status::Fail, 'failed')),
+            LogicException::class,
+            '::fix() is not implemented.',
+        );
     }
 }

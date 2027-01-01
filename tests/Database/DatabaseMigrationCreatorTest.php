@@ -47,7 +47,7 @@ class DatabaseMigrationCreatorTest extends TestCase
 
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
         $creator->getFilesystem()->expects('exists')->with('stubs/migration.update.stub')->returns(false);
-        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class DummyTable');
+        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class {{ table }}');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class baz');
 
@@ -64,7 +64,7 @@ class DatabaseMigrationCreatorTest extends TestCase
         $creator = $this->getCreator();
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
         $creator->getFilesystem()->expects('exists')->with('stubs/migration.update.stub')->returns(false);
-        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class DummyTable');
+        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class {{ table }}');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class baz');
 
@@ -76,7 +76,7 @@ class DatabaseMigrationCreatorTest extends TestCase
         $creator = $this->getCreator();
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
         $creator->getFilesystem()->expects('exists')->with('stubs/migration.create.stub')->returns(false);
-        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.create.stub')->returns('return new class DummyTable');
+        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.create.stub')->returns('return new class {{ table }}');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class baz');
 
@@ -150,7 +150,7 @@ class DatabaseMigrationCreatorTest extends TestCase
         $directory = ParallelTesting::tempDir('DatabaseMigrationCreatorTest-custom-stub');
         $migrationPath = $directory . '/migrations';
         $stubPath = $directory . '/package.stub';
-        $stub = '<?php return new class DummyTable {};';
+        $stub = '<?php return new class {{ table }} {};';
 
         $filesystem->deleteDirectory($directory);
         $filesystem->ensureDirectoryExists($directory);

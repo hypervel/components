@@ -6,8 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Contracts\Filesystem\FileNotFoundException;
-use Hypervel\Foundation\Inspiring;
 use Hypervel\Support\Str;
 
 use function array_map;
@@ -43,20 +41,11 @@ class ViewMakeCommand extends GeneratorCommand
         return false;
     }
 
-    /**
-     * Build the class with the given name.
-     *
-     * @throws FileNotFoundException
-     */
     protected function buildClass(string $name): string
     {
-        $contents = parent::buildClass($name);
-
-        return str_replace(
-            '{{ quote }}',
-            Inspiring::quotes()->random(),
-            $contents,
-        );
+        return $this->option('extension') === 'blade.php'
+            ? parent::buildClass($name)
+            : "View not implemented.\n";
     }
 
     /**

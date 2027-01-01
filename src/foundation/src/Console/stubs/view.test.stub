@@ -6,10 +6,11 @@ namespace {{ namespace }};
 
 use {{ testCase }};
 
-class {{ class }} extends TestCase
+final class {{ class }} extends TestCase
 {
-    public function test_it_can_render(): void
+    public function testView(): void
     {
         $this->view('{{ name }}');
+        $this->fail('Replace this failure with assertions for the rendered view.');
     }
 }

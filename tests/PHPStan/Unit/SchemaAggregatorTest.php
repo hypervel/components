@@ -2520,7 +2520,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
     {
         $pennantSource = (string) file_get_contents(dirname(__DIR__, 3) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php');
         $saloonSource = str_replace(
-            '{{table}}',
+            '{{ table }}',
             'oauth_accounts',
             (string) file_get_contents(dirname(__DIR__, 3) . '/src/saloon/src/Console/Commands/stubs/oauth-accounts.stub'),
         );
@@ -3070,7 +3070,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
     public function itAggregatesNotificationsAndActivityLogConditionalMigrationsForAllTenancyModes(): void
     {
         $notificationsSource = str_replace(
-            '{{table}}',
+            '{{ table }}',
             'notifications',
             (string) file_get_contents(dirname(__DIR__, 3) . '/src/notifications/src/Console/stubs/notifications.stub'),
         );

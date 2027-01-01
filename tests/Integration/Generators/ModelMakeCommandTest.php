@@ -298,6 +298,14 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('database/factories/FooFactory.php');
     }
 
+    public function testExistingTestPreventsModelCreation(): void
+    {
+        $this->artisan('make:test', ['name' => 'Models/FooTest'])->assertSuccessful();
+
+        $this->artisan('make:model', ['name' => 'Foo', '--test' => true])->assertExitCode(1);
+        $this->assertFilenameNotExists('app/Models/Foo.php');
+    }
+
     public function testCompanionCollisionLeavesNoPartialOutput(): void
     {
         $this->artisan('make:policy', ['name' => 'FooPolicy'])->assertSuccessful();

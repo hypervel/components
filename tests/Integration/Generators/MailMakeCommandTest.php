@@ -40,6 +40,7 @@ class MailMakeCommandTest extends TestCase
             'namespace App\Mail;',
             'use Hypervel\Mail\Mailable;',
             'class FooMail extends Mailable',
+            'throw new \LogicException(',
         ], 'app/Mail/FooMail.php');
 
         $this->assertFilenameNotExists('resources/views/foo-mail.blade.php');
@@ -61,8 +62,7 @@ class MailMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             '<x-mail::message>',
-            '<x-mail::button :url="\'\'">',
-            '</x-mail::button>',
+            "throw new \\LogicException('Mail content is not implemented.')",
             '</x-mail::message>',
         ], 'resources/views/foo-mail.blade.php');
     }

@@ -4,23 +4,11 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use Hypervel\Support\Facades\Gate;
-use Hypervel\Horizon\Horizon;
 use Hypervel\Horizon\HorizonApplicationServiceProvider;
+use Hypervel\Support\Facades\Gate;
 
-class HorizonServiceProvider extends HorizonApplicationServiceProvider
+final class HorizonServiceProvider extends HorizonApplicationServiceProvider
 {
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
-        parent::boot();
-
-        // Horizon::routeMailNotificationsTo('example@example.com');
-        // Horizon::routeSlackNotificationsTo('slack-webhook-url', '#channel');
-    }
-
     /**
      * Register the Horizon gate.
      *
@@ -28,8 +16,8 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
      */
     protected function gate(): void
     {
-        Gate::define('viewHorizon', function ($user = null) {
-            return in_array($user?->email, [
+        Gate::define('viewHorizon', static function (mixed $user): bool {
+            return in_array($user->email ?? null, [
                 //
             ], true);
         });

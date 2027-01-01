@@ -55,14 +55,9 @@ class FactoryMakeCommand extends GeneratorCommand
 
         $replace = [
             '{{ factoryNamespace }}' => $this->getNamespace($name),
-            'NamespacedDummyModel' => $namespaceModel,
             '{{ namespacedModel }}' => $namespaceModel,
-            '{{namespacedModel}}' => $namespaceModel,
-            'DummyModel' => $model,
             '{{ model }}' => $model,
-            '{{model}}' => $model,
             '{{ factory }}' => $factory,
-            '{{factory}}' => $factory,
         ];
 
         return str_replace(

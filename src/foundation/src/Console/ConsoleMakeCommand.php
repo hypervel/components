@@ -32,18 +32,13 @@ class ConsoleMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Console command';
 
-    /**
-     * Replace the class name for the given stub.
-     */
-    protected function replaceClass(string $stub, string $name): string
+    protected function buildClass(string $name): string
     {
-        $stub = parent::replaceClass($stub, $name);
-
         $prefix = $this->localModule()->name ?? 'app';
 
         $command = $this->option('command') ?: $prefix . ':' . (new Stringable($name))->classBasename()->kebab()->value();
 
-        return str_replace(['dummy:command', '{{ command }}'], $command, $stub);
+        return str_replace('{{ command }}', $command, parent::buildClass($name));
     }
 
     /**

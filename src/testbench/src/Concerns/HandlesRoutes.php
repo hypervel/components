@@ -163,7 +163,7 @@ trait HandlesRoutes
             /** @var string $serializeRoute */
             $serializeRoute = serialize(SerializableClosure::unsigned($route));
             $stub = $files->get(join_paths(__DIR__, 'Fixtures', 'routes.stub'));
-            $route = str_replace('{{routes}}', var_export($serializeRoute, true), $stub);
+            $route = str_replace('{{ routes }}', var_export($serializeRoute, true), $stub);
         }
 
         $routeFile = $this->testbenchRouteFilePath($basePath);

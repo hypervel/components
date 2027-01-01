@@ -2082,61 +2082,31 @@ Use protected or public hooks so subclasses inherit them. If you override an att
 <a name="defining-observers"></a>
 #### Defining Observers
 
-If you are listening for many events on a given model, you may use observers to group all of your listeners into a single class. Observer classes have method names which reflect the Eloquent events you wish to listen for. Each of these methods receives the affected model as their only argument. The `make:observer` Artisan command is the easiest way to create a new observer class:
+Use an observer to group event handlers for one model. Each method takes the affected model as its only argument.
 
 ```shell
 php artisan make:observer UserObserver --model=User
 ```
 
-This command will place the new observer in your `app/Observers` directory. If this directory does not exist, Artisan will create it for you. Your fresh observer will look like the following:
+In `app/Observers/UserObserver.php`, delete methods for events you don’t need. Hypervel registers every matching method, and unfinished handlers throw when the event fires. This observer logs only new users.
 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\Observers;
 
 use App\Models\User;
+use Psr\Log\LoggerInterface;
 
-class UserObserver
+final readonly class UserObserver
 {
-    /**
-     * Handle the User "created" event.
-     */
+    public function __construct(private LoggerInterface $logger) {}
+
     public function created(User $user): void
     {
-        // ...
-    }
-
-    /**
-     * Handle the User "updated" event.
-     */
-    public function updated(User $user): void
-    {
-        // ...
-    }
-
-    /**
-     * Handle the User "deleted" event.
-     */
-    public function deleted(User $user): void
-    {
-        // ...
-    }
-
-    /**
-     * Handle the User "restored" event.
-     */
-    public function restored(User $user): void
-    {
-        // ...
-    }
-
-    /**
-     * Handle the User "forceDeleted" event.
-     */
-    public function forceDeleted(User $user): void
-    {
-        // ...
+        $this->logger->info('User created.', ['user_id' => $user->getKey()]);
     }
 }
 ```

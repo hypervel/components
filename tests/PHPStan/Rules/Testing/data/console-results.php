@@ -63,5 +63,6 @@ class ConsoleCalls extends TestCase
         $registrations->pathsToPublish();
         \Hypervel\Foundation\Console\VendorPublishCommand::dontUpdateMigrationDates();
         \Hypervel\Foundation\Console\EventListCommand::resolveEventsUsing(null);
+        $registrations->publishableMigrationPaths();
     }
 }

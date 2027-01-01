@@ -21,7 +21,7 @@ class ChannelMakeCommandTest extends TestCase
         $this->assertFileContains([
             'namespace App\Broadcasting;',
             'use Hypervel\Foundation\Auth\User;',
-            'class FooChannel',
+            'final class FooChannel',
             'return false;',
         ], 'app/Broadcasting/FooChannel.php');
     }
@@ -45,7 +45,7 @@ class ChannelMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             'use App\Models\User;',
-            'public function join(User $user): array|bool',
+            'public function join(User $user): bool',
         ], 'app/Broadcasting/FooChannel.php');
     }
 }

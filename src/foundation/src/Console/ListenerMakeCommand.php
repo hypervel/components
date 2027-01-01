@@ -46,13 +46,13 @@ class ListenerMakeCommand extends GeneratorCommand
         }
 
         $stub = str_replace(
-            ['DummyEvent', '{{ event }}'],
+            '{{ event }}',
             class_basename($event),
             parent::buildClass($name)
         );
 
         return str_replace(
-            ['DummyFullEvent', '{{ eventNamespace }}'],
+            '{{ eventNamespace }}',
             $event,
             $stub
         );
@@ -87,7 +87,7 @@ class ListenerMakeCommand extends GeneratorCommand
      */
     protected function afterPromptingForMissingArguments(InputInterface $input, OutputInterface $output): void
     {
-        if ($this->isReservedName($this->getNameInput()) || $this->didReceiveOptions($input)) {
+        if ($this->didReceiveOptions($input)) {
             return;
         }
 

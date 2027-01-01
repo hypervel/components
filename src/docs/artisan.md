@@ -108,13 +108,7 @@ php artisan vendor:publish --provider="Hypervel\Tinker\TinkerServiceProvider"
 <a name="command-allow-list"></a>
 #### Command Allow List
 
-Tinker utilizes an "allow" list to determine which Artisan commands are allowed to be run within its shell. By default, you may run the `clear-compiled`, `down`, `env`, `inspire`, `migrate`, `migrate:install`, `up`, and `optimize` commands. If you would like to allow more commands you may add them to the `commands` array in your `tinker.php` configuration file:
-
-```php
-'commands' => [
-    // App\Console\Commands\ExampleCommand::class,
-],
-```
+Tinker allows `clear-compiled`, `down`, `env`, `migrate`, `migrate:install`, `optimize` and `up` by default. To allow another command, add its class to the `commands` array in `config/tinker.php`.
 
 <a name="classes-that-should-not-be-aliased"></a>
 #### Class Aliases
@@ -180,7 +174,7 @@ Use `php artisan make:command SendEmails --module=blog` to generate the command 
 <a name="command-structure"></a>
 ### Command Structure
 
-After generating your command, you should define the command's signature and description using the `$signature` and `$description` properties. The `$signature` property also allows you to define [your command's input expectations](#defining-input-expectations). Generated commands use properties because they keep longer command signatures easy to read and edit. The `handle` method will be called when your command is executed. You may place your command logic in this method.
+Replace the exception in `handle()` with the command’s work. Set `$description` for `artisan list` and declare [arguments and options](#defining-input-expectations) in `$signature`.
 
 Let's take a look at an example command. Note that we are able to request any dependencies we need via the command's `handle` method. The Hypervel [service container](/docs/{{version}}/container) will automatically inject all dependencies that are type-hinted in this method's signature:
 
@@ -1241,6 +1235,10 @@ Run `vendor/bin/hypervel` from the package containing `tests/app.php` to generat
 ## Stub Customization
 
 Run `php artisan stub:publish` in an application or `vendor/bin/hypervel stub:publish` in a package. Edit the templates in the project's `stubs/` directory. Generators use these templates even when targeting a module. Publishing keeps existing files unless you pass `--force`. Use `--existing` to replace only previously published files.
+
+Keep the spaces in placeholders such as `{{ class }}` and `{{ namespace }}`. PHP files pass a syntax check before the generator writes them. Replace unfinished method bodies, template exceptions and failing test instructions before using the generated code.
+
+To ship custom stubs, inject `Hypervel\Support\ProviderRegistrations` into your service provider’s `boot()` method. Call `$registrations->registerStubDirectory(__DIR__ . '/stubs')` to publish the directory’s `.stub` files. All packages share the project’s `stubs/` directory. Give each file a unique name such as `courier.mail.stub` so a customization applies only to your generator.
 
 <a name="events"></a>
 ## Events

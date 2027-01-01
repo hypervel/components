@@ -82,7 +82,7 @@ class MigrationCreator
 
     protected function populateStub(string $stub, ?string $table): string
     {
-        return $table === null ? $stub : str_replace(['DummyTable', '{{ table }}', '{{table}}'], $table, $stub);
+        return $table === null ? $stub : str_replace('{{ table }}', $table, $stub);
     }
 
     protected function getPath(string $name, string $path): string

@@ -100,11 +100,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
             "{$directory}/src/Providers/{$providerClass}.php",
             [
                 '{{ namespace }}' => "{$namespace}\\Providers",
-                '{{namespace}}' => "{$namespace}\\Providers",
-                'DummyNamespace' => "{$namespace}\\Providers",
                 '{{ class }}' => $providerClass,
-                '{{class}}' => $providerClass,
-                'DummyClass' => $providerClass,
             ],
         );
 
@@ -127,11 +123,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
             "{$directory}/database/seeders/DatabaseSeeder.php",
             [
                 '{{ namespace }}' => "{$namespace}\\Database\\Seeders",
-                '{{namespace}}' => "{$namespace}\\Database\\Seeders",
-                'DummyNamespace' => "{$namespace}\\Database\\Seeders",
                 '{{ class }}' => 'DatabaseSeeder',
-                '{{class}}' => 'DatabaseSeeder',
-                'DummyClass' => 'DatabaseSeeder',
             ],
         );
 

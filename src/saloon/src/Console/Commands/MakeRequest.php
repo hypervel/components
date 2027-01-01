@@ -100,17 +100,6 @@ class MakeRequest extends MakeCommand
         $method = Method::tryFrom(strtoupper($method))
             ?? throw new InvalidArgumentException("The method [{$method}] is not supported.");
 
-        $stub = $this->files->get($this->getStub());
-        $stub = $this->replaceMethod($stub, $method->name);
-
-        return $this->replaceNamespace($stub, $name)->replaceClass($stub, $name);
-    }
-
-    /**
-     * Replace the method for the stub.
-     */
-    protected function replaceMethod(string $stub, string $name): string
-    {
-        return str_replace('{{ method }}', $name, $stub);
+        return str_replace('{{ method }}', $method->name, parent::buildClass($name));
     }
 }

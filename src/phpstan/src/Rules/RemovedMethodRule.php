@@ -63,10 +63,12 @@ use Hypervel\Mcp\Console\Commands\MakeAppResourceCommand;
 use Hypervel\Mcp\Console\Commands\MakeSkillCommand;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
+use Hypervel\Pennant\PennantServiceProvider;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Saloon\Console\Commands\MakeRequest;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\App;
 use Hypervel\Support\Facades\Artisan;
@@ -79,6 +81,7 @@ use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Facades\View as ViewFacade;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
@@ -159,7 +162,7 @@ class RemovedMethodRule implements Rule
         'pathstopublish' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call pathsToPublish().'],
         'publishableproviders' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableProviders().'],
         'publishablegroups' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableGroups().'],
-        'publishablemigrationpaths' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableMigrationPaths().'],
+        'publishablemigrationpaths' => [[ServiceProvider::class, ProviderRegistrations::class], 'Use ProviderRegistrations::updatesMigrationDates($source).'],
         'dontupdatemigrationdates' => [[VendorPublishCommand::class], 'Set database.migrations.update_date_on_publish to false before providers boot.'],
         'geteventsdispatcher' => [[EventListCommand::class], 'Inject the application event dispatcher.'],
         'resolveeventsusing' => [[EventListCommand::class], 'Bind the events dispatcher on the test application.'],
@@ -179,6 +182,11 @@ class RemovedMethodRule implements Rule
         'alreadyexists' => [[GeneratorCommand::class], 'Use queueFile() to check for collisions before writing.'],
         'databasepath' => [[GeneratorCommand::class], 'Use $this->paths()->migrationDirectory($this->localModule()) for migrations.'],
         'testspath' => [[GeneratorCommand::class], 'Resolve the test class with $this->paths()->classPath().'],
+        'isreservedname' => [[GeneratorCommand::class], 'Use queueFile() to check the generated PHP before writing.'],
+        'replaceclass' => [[GeneratorCommand::class], 'Call parent::buildClass($name) to fill the class and namespace.'],
+        'replacenamespace' => [[GeneratorCommand::class], 'Call parent::buildClass($name) to fill the class and namespace.'],
+        'replacemethod' => [[MakeRequest::class], 'Use buildClass() to fill the request method.'],
+        'listenforevents' => [[PennantServiceProvider::class], 'Register stubs with ProviderRegistrations during boot.'],
         'resolvestubpath' => [[GeneratorCommand::class, ModuleMakeCommand::class], 'Pass the shipped file to $paths->stub().'],
         'resolvestub' => [[MakeAppResourceCommand::class, MakeSkillCommand::class], 'Pass the shipped file to $paths->stub().'],
         'registermoduleprovider' => [[ProviderMakeCommand::class], 'Run make:provider with --module.'],
