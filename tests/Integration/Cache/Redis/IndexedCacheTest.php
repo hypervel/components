@@ -59,20 +59,6 @@ final class IndexedCacheTest extends IndexedRedisCacheTestCase
         $this->assertSame('plain', $cache->get('second'));
     }
 
-    public function testCounterPreservesExactIntegersAndOnlyReplacesTagsWhenRequested(): void
-    {
-        $cache = $this->cache();
-        $this->assertSame(PHP_INT_MIN, $cache->increment('key', PHP_INT_MIN, tags: ['0']));
-        $this->assertSame(PHP_INT_MIN + 1, $cache->increment('key'));
-        $cache->invalidateTags(['0']);
-        $this->assertTrue($cache->add('key', 45, null, tags: ['old']));
-        $this->assertSame(42, $cache->increment('key', -3, tags: ['new']));
-        $cache->invalidateTags(['old']);
-        $this->assertSame(42, $cache->integer('key'));
-        $cache->invalidateTags(['new']);
-        $this->assertNull($cache->get('key'));
-    }
-
     public function testClearingEitherLayoutPreservesTheOtherAndTheirSharedLock(): void
     {
         $indexed = $this->cache();

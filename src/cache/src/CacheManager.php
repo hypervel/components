@@ -113,7 +113,7 @@ class CacheManager implements FactoryContract
 
         $name ??= $this->defaultStoreName();
 
-        return $this->stores[$name] ??= $this->resolve($name);
+        return $this->stores[$name] ??= $this->resolveStore($name);
     }
 
     /**
@@ -176,7 +176,7 @@ class CacheManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    public function resolve(string $name): CacheRepository
+    private function resolveStore(string $name): CacheRepository
     {
         $config = $this->getConfig($name);
 

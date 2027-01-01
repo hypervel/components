@@ -382,6 +382,8 @@ $settings = Cache::array('user:settings', []);
 
 Supply a default or a closure for a miss. An incompatible value or a miss without a suitable default throws `InvalidArgumentException`. `integer()` and `float()` accept numeric strings of the requested type and reject booleans.
 
+Use `integer()` for counters. With the default Redis serializer, `get()` can return `'1'` for a stored integer `1`. Redis keeps the number in a form it can increment atomically.
+
 <a name="determining-item-existence"></a>
 #### Determining Item Existence
 
@@ -689,6 +691,8 @@ The stack invalidates every capable layer. Reads from lower layers copy the rema
 Keep the scheduler running. Expiring fields disappear automatically, but overwrites, deletes and early eviction can leave old references. Invalidation checks current membership before deleting a value. Pruning reclaims old references, including permanent ones, and removes unused tag names. Frequent rewrites of long-lived entries can make both operations more expensive.
 
 By default `cache:prune-stale-tags` runs daily at 03:43 for every built-in Redis store with indexing enabled, including named stores outside the default stack. In `config/cache.php`, set `pruning.stale_tags.schedule` for the frequency or `pruning.stale_tags.stores` for a list of target stores. A stack selects its matching layers. An empty list disables automatic selection.
+
+For a custom store, implement `Hypervel\Contracts\Cache\CanPruneStaleTags` and select it by name. When `supportsTags()` returns true, the command calls `flushStaleTags()` and displays the returned metric names and counts.
 
 ```shell
 php artisan cache:prune-stale-tags

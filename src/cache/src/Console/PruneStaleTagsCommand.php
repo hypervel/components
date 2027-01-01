@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Console;
 
 use Hypervel\Cache\CacheManager;
-use Hypervel\Cache\RedisStore;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Cache\CanPruneStaleTags;
 use Hypervel\Support\Str;
 
 use function array_unique;
 use function array_unshift;
-use function method_exists;
 use function number_format;
 
 class PruneStaleTagsCommand extends Command
@@ -48,7 +47,7 @@ class PruneStaleTagsCommand extends Command
         foreach ($names as $root) {
             $supported = false;
             foreach ($manager->pruningStores($root, 'redis') as $name => $store) {
-                if ($store instanceof RedisStore ? ! $store->supportsTags() : ! method_exists($store, 'flushStaleTags')) {
+                if (! $store instanceof CanPruneStaleTags || ! $store->supportsTags()) {
                     continue;
                 }
 

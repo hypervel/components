@@ -19,7 +19,6 @@ use WeakMap;
  * @method static void refreshEventDispatcher()
  * @method static \Hypervel\Cache\ReplicaCacheReader replicaReader(UnitEnum|string $store)
  * @method static \Hypervel\Cache\Repository repository(\Hypervel\Contracts\Cache\Store $store, array<string, mixed> $config = [])
- * @method static \Hypervel\Contracts\Cache\Repository resolve(string $name)
  * @method static \Hypervel\Cache\CacheManager setApplication(\Hypervel\Contracts\Container\Container $app)
  * @method static \Hypervel\Contracts\Cache\Repository store(UnitEnum|string|null $name = null)
  * @method static bool add(UnitEnum|string $key, mixed $value, \DateInterval|\DateTimeInterface|int|null $ttl, null|array<int, \BackedEnum|string> $tags = null)

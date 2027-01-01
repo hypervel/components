@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
 use function array_fill_keys;
-use function array_map;
 use function array_values;
-use function range;
 
 final class IndexedOperationsIntegrationTest extends IndexedRedisCacheTestCase
 {
     public function testConditionalAddsAndCountersRespectReplacedMemberships(): void
     {
         $cache = $this->cache();
-        $this->assertTrue($cache->add('votes', 10, 60, tags: ['old']));
+        $this->assertSame(PHP_INT_MIN, $cache->increment('votes', PHP_INT_MIN, tags: ['0']));
+        $this->assertSame(PHP_INT_MIN + 1, $cache->increment('votes'));
+        $cache->invalidateTags(['0']);
+
+        $this->assertTrue($cache->add('votes', 10, null, tags: ['old']));
         $this->assertFalse($cache->add('votes', 55, 60, tags: ['rejected']));
         $cache->invalidateTags(['rejected']);
         $this->assertSame(10, $cache->integer('votes'));
@@ -77,16 +79,5 @@ final class IndexedOperationsIntegrationTest extends IndexedRedisCacheTestCase
         $cache->invalidateTags(['old']);
         $this->assertSame('replacement', $cache->get('0'));
         $this->assertNull($cache->get('01'));
-    }
-
-    public function testTagsAcrossScriptChunksCanEachInvalidateTheEntry(): void
-    {
-        $cache = $this->cache();
-        $tags = array_map(static fn (int $number): string => "tag-{$number}", range(1, 300));
-        $cache->put('many', 'value', 60, tags: $tags);
-        $this->assertSame('value', $cache->get('many'));
-        $this->assertTrue($cache->touch('many', 120));
-        $cache->invalidateTags(['tag-299']);
-        $this->assertNull($cache->get('many'));
     }
 }

@@ -89,6 +89,8 @@ final class TaggedOperationsIntegrationTest extends IndexedRedisCacheTestCase
             $this->assertSame(8001, $this->redis()->hLen($this->indexBucket($key) . 'r:' . $key));
         }
 
+        $this->assertSame('put-value', $cache->get('put'));
+        $this->assertTrue($cache->touch('put', 120));
         $cache->invalidateTags([$tags[8000]]);
         $this->assertSame(array_fill_keys($keys, null), $cache->getMany($keys));
     }

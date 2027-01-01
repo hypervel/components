@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Cache;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Contracts\Cache\CanPruneStaleTags;
+use Hypervel\Contracts\Cache\Store;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -20,7 +22,7 @@ class PruneStaleTagsCommandTest extends TestCase
 
     public function testManualPruningUsesConfiguredNamesEvenWhenSchedulingIsDisabled(): void
     {
-        $store = Double::for(RedisStore::class)->strict();
+        $store = Double::for(CustomPrunableStore::class)->strict();
         $store->allows('supportsTags')->returns(true);
         $store->expects('flushStaleTags')->times(2)->returns(['orphans_removed' => 5]);
         $this->app->make(CacheManager::class)->extend('custom', static fn () => new Repository($store));
@@ -103,4 +105,8 @@ class PruneStaleTagsCommandTest extends TestCase
             ->assertOutputContains('No indexed Redis cache stores selected. Name a store')
             ->assertFailed();
     }
+}
+
+interface CustomPrunableStore extends Store, CanPruneStaleTags
+{
 }

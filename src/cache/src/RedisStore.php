@@ -19,6 +19,7 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Cache\Redis\TagIndex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\CanPruneStaleTags;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Contracts\Redis\Factory as Redis;
@@ -41,7 +42,7 @@ use function in_array;
 use function is_bool;
 use function str_starts_with;
 
-class RedisStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads, TaggableStore
+class RedisStore implements CanFlushLocks, CanPruneStaleTags, LockProvider, ProvidesReplicaReads, TaggableStore
 {
     private ?TagIndex $index = null;
 

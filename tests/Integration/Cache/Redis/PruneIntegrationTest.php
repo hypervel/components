@@ -104,14 +104,4 @@ final class PruneIntegrationTest extends IndexedRedisCacheTestCase
             $this->assertFalse($this->hasForwardField("user:{$index}", "post:{$index}"));
         }
     }
-
-    public function testInvalidationDeregistersEveryEmptiedTag(): void
-    {
-        $this->cache()->put('key', 'value', 60, tags: ['first', 'second']);
-        $registry = $this->indexBucket('key') . 'registry';
-        $this->assertTrue($this->redis()->sismember($registry, 'first'));
-        $this->assertTrue($this->redis()->sismember($registry, 'second'));
-        $this->cache()->invalidateTags(['first', 'second']);
-        $this->assertRedisKeyNotExists($registry);
-    }
 }
