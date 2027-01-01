@@ -202,8 +202,6 @@ trait CreatesApplication
      */
     public function createApplication(): ApplicationContract
     {
-        $this->configureParallelCachePaths();
-
         $app = $this->resolveApplication();
         $originalTimezone = date_default_timezone_get();
         $timezoneRestored = false;
@@ -636,37 +634,6 @@ trait CreatesApplication
                 static fn (Request $request): Limit => Limit::perMinute(60)->by($request->user()?->getAuthIdentifier() ?? $request->ip())
             );
         }
-    }
-
-    /**
-     * Configure worker-specific cache paths for parallel testing.
-     *
-     * When running under ParaTest, each worker gets a unique route cache
-     * path to prevent filesystem races. Without this, one worker's
-     * defineCacheRoutes() writes a shared cache file that causes other
-     * workers' routesAreCached() to return true, skipping route setup.
-     */
-    protected function configureParallelCachePaths(): void
-    {
-        $token = $this->paraTestWorkerToken();
-
-        if ($token === null) {
-            return;
-        }
-
-        $_SERVER['APP_ROUTES_CACHE'] = "cache/routes-v7-test-{$token}.php";
-    }
-
-    /**
-     * Get the current ParaTest worker token before the application exists.
-     *
-     * This reads the raw runtime arrays because cached route setup may run
-     * before parent::setUp(), when no application or ParallelTesting service
-     * has been created yet.
-     */
-    protected function paraTestWorkerToken(): ?string
-    {
-        return ParallelTesting::processToken();
     }
 
     /**
