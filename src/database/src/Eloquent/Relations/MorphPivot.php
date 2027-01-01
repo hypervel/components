@@ -41,29 +41,11 @@ class MorphPivot extends Pivot
     }
 
     /**
-     * Delete the pivot model record from the database.
+     * @return Builder<static>
      */
-    public function delete(): int
+    protected function getDeleteQuery(): Builder
     {
-        if ($this->primaryKey !== null && isset($this->attributes[$this->getKeyName()])) {
-            return (int) parent::delete();
-        }
-
-        if ($this->fireModelEvent('deleting') === false) {
-            return 0;
-        }
-
-        $this->touchOwners();
-
-        $query = $this->getDeleteQuery();
-
-        $query->where($this->morphType, $this->morphClass);
-
-        return tap($query->delete(), function () {
-            $this->exists = false;
-
-            $this->fireModelEvent('deleted', false);
-        });
+        return parent::getDeleteQuery()->where($this->morphType, $this->morphClass);
     }
 
     /**

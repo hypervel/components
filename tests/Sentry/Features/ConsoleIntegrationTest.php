@@ -184,7 +184,7 @@ class ConsoleIntegrationTest extends TestCase
         $this->assertSame($baselineScope, $this->getCurrentSentryScope());
     }
 
-    public function testOuterCompletionDoesNotPopNestedScopeWhenInnerCompletionWasStopped(): void
+    public function testOuterCompletionDoesNotPopNestedScopeWhenInnerListenerThrows(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.breadcrumbs.command_info' => false,
@@ -197,8 +197,11 @@ class ConsoleIntegrationTest extends TestCase
         $input = new ArgvInput(['artisan']);
 
         $dispatcher->listen(BeforeExecute::class, [$integration, 'beforeExecute']);
-        $dispatcher->listen(AfterExecute::class, static function (AfterExecute $event) use ($inner): ?bool {
-            return $event->command === $inner ? false : null;
+        $failure = new RuntimeException('Inner completion failed.');
+        $dispatcher->listen(AfterExecute::class, static function (AfterExecute $event) use ($inner, $failure): void {
+            if ($event->command === $inner) {
+                throw $failure;
+            }
         });
         $dispatcher->listen(AfterExecute::class, [$integration, 'afterExecute']);
 
@@ -206,7 +209,10 @@ class ConsoleIntegrationTest extends TestCase
         $dispatcher->dispatch(new BeforeExecute($inner, $input));
         $innerScope = $this->getCurrentSentryScope();
 
-        $dispatcher->dispatch(new AfterExecute($inner, null, $input, 0));
+        $this->assertThrows(
+            static fn () => $dispatcher->dispatch(new AfterExecute($inner, null, $input, 0)),
+            static fn (RuntimeException $exception): bool => $exception === $failure,
+        );
         $dispatcher->dispatch(new AfterExecute($outer, null, $input, 0));
 
         $this->assertSame($innerScope, $this->getCurrentSentryScope());

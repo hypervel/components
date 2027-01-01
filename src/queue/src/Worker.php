@@ -1110,10 +1110,18 @@ class Worker
      */
     protected function daemonShouldRun(WorkerOptions $options, string $connectionName, string $queue): bool
     {
-        return ! ((! $options->force && ($this->isDownForMaintenance)())
-            || $this->paused
-            || ($this->events->hasListeners(Looping::class)
-                && $this->events->until(new Looping($connectionName, $queue, $options)) === false));
+        if ((! $options->force && ($this->isDownForMaintenance)()) || $this->paused) {
+            return false;
+        }
+
+        if (! $this->events->hasListeners(Looping::class)) {
+            return true;
+        }
+
+        $event = new Looping($connectionName, $queue, $options);
+        $this->events->dispatchBefore($event);
+
+        return ! $event->canceled;
     }
 
     /**

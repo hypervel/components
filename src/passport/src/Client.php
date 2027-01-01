@@ -271,9 +271,9 @@ class Client extends Model
     /**
      * Revoke the client and its ability to authenticate tokens.
      */
-    public function revoke(): bool
+    public function revoke(): void
     {
-        return $this->forceFill(['revoked' => true])->save();
+        $this->forceFill(['revoked' => true])->save();
     }
 
     /**

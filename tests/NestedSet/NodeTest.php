@@ -19,6 +19,7 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\NestedSet\Fixtures\Models\Category;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 
 use function array_column;
@@ -26,7 +27,6 @@ use function array_filter;
 use function array_keys;
 use function array_values;
 use function count;
-use function sprintf;
 use function str_contains;
 
 class NodeTest extends NodeTestBase
@@ -92,11 +92,143 @@ class NodeTest extends NodeTestBase
         ));
     }
 
+    #[TestWith(['saving'])]
+    #[TestWith(['creating'])]
+    public function testCreatePlacesTheChildAfterAnObserverMovesAnotherBranch(string $event): void
+    {
+        $node = new Category(['name' => 'child']);
+        Category::{$event}(static function (Category $model) use ($node): void {
+            if ($model === $node) {
+                Category::findOrFail(2)->saveAsRoot();
+            }
+        });
+
+        $node->appendToNode(Category::findOrFail(5))->save();
+
+        $this->assertSame(5, $node->fresh()->getParentId());
+        $this->assertTreeNotBroken();
+    }
+
+    public function testRejectedCreateLeavesNoGapAndKeepsThePendingParent(): void
+    {
+        Category::creating(static function (Category $model): void {
+            if ($model->name === 'rejected') {
+                throw new LogicException('Rejected.');
+            }
+        });
+        $node = (new Category(['name' => 'rejected']))->appendToNode(Category::findOrFail(5));
+        DB::flushQueryLog();
+
+        $this->assertThrows(fn () => $node->save(), LogicException::class, 'Rejected.');
+        $this->assertSame([], DB::getQueryLog());
+
+        $node->name = 'accepted';
+        $node->save();
+        $this->assertSame(5, $node->fresh()->getParentId());
+        $this->assertTreeNotBroken();
+    }
+
+    #[TestWith(['saving'])]
+    #[TestWith(['updating'])]
+    public function testAppendingTheLastChildDoesNotOverwriteAnObserversMove(string $event): void
+    {
+        $node = Category::findOrFail(10);
+        Category::{$event}(static function (Category $model) use ($node): void {
+            if ($model === $node) {
+                Category::findOrFail(2)->saveAsRoot();
+            }
+        });
+
+        $node->name = 'renamed';
+        $node->appendToNode(Category::findOrFail(5))->save();
+
+        $this->assertFalse($node->hasMoved());
+        $this->assertTrue(Category::findOrFail(2)->isRoot());
+        $this->assertTreeNotBroken();
+    }
+
+    public function testAppendingTheLastChildOnlyReadsTheNodeAndItsParent(): void
+    {
+        $node = Category::findOrFail(10);
+        $parent = Category::findOrFail(5);
+        DB::flushQueryLog();
+
+        $node->appendToNode($parent)->save();
+
+        $this->assertCount(2, DB::getQueryLog());
+        $this->assertFalse($node->wasChanged());
+    }
+
+    public function testSavingObserverCanRejectAMoveBeforeItChangesTheTree(): void
+    {
+        $node = Category::findOrFail(10);
+        Category::saving(static fn () => throw new LogicException('Rejected.'));
+        DB::flushQueryLog();
+
+        $this->assertThrows(fn () => $node->makeRoot()->save(), LogicException::class, 'Rejected.');
+        $this->assertSame([], DB::getQueryLog());
+    }
+
+    public function testSavingObserverCanMoveTheNodeInTheSameSave(): void
+    {
+        Category::saving(static function (Category $node): void {
+            $node->parent_id = 2;
+        });
+
+        $node = Category::findOrFail(10);
+        $node->save();
+
+        $this->assertSame(2, $node->fresh()->getParentId());
+        $this->assertTreeNotBroken();
+    }
+
+    public function testRetryKeepsTheObserversMoveAcrossANestedSave(): void
+    {
+        $node = Category::findOrFail(10)->makeRoot();
+        Category::saving(static function (Category $model): void {
+            $model->parent_id = 2;
+        });
+        Category::saved(static function (Category $model): void {
+            $model->name = 'path-' . $model->getLft();
+            $model->saveQuietly();
+        });
+        Category::saved(static fn () => throw new LogicException('Rejected.'));
+
+        $this->assertThrows(fn () => DB::transaction(fn () => $node->save()), LogicException::class, 'Rejected.');
+        $this->assertSame(5, $node->fresh()->getParentId());
+
+        $node->saveQuietly();
+
+        $this->assertSame(2, $node->fresh()->getParentId());
+        $this->assertTreeNotBroken();
+    }
+
+    public function testUpdatingCannotMoveANode(): void
+    {
+        Category::updating(static function (Category $node): void {
+            $node->parent_id = 2;
+        });
+        $node = Category::findOrFail(10);
+        $node->name = 'renamed';
+
+        $this->assertThrows(fn () => $node->save(), LogicException::class, 'saving observer');
+        $this->assertTreeNotBroken();
+    }
+
     #[RequiresDatabase(['sqlite', 'pgsql'])]
-    public function testIgnoredSaveOrIgnoreConflictKeepsThePendingAction(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testIgnoredSaveOrIgnoreConflictKeepsThePendingAction(bool $fromObserver): void
     {
         $node = (new Category(['name' => 'conflict']))->forceFill(['id' => 1]);
-        $node->appendToNode(Category::findOrFail(5));
+        if ($fromObserver) {
+            Category::creating(static function (Category $model): void {
+                $model->parent_id = 5;
+            });
+        } else {
+            $node->appendToNode(Category::findOrFail(5));
+        }
+
         $ignored = new LogicException('The insert was ignored.');
         $caught = null;
 
@@ -114,7 +246,7 @@ class NodeTest extends NodeTestBase
 
         unset($node->id);
 
-        $this->assertTrue($node->save());
+        $node->save();
         $this->assertSame(5, $node->getParentId());
         $this->assertTreeNotBroken();
     }
@@ -143,27 +275,25 @@ class NodeTest extends NodeTestBase
     }
 
     /**
-     * @param Closure(EventedCategoryModel): mixed $delete
+     * @param Closure(EventedCategoryModel): void $delete
      */
     #[DataProvider('vetoedEventedDeletions')]
     public function testEventedDescendantDeletionVetoRollsBackEarlierDeletes(Closure $delete): void
     {
-        EventedCategoryModel::deleting(
-            fn (EventedCategoryModel $model): ?bool => $model->getKey() === 8 ? false : null,
-        );
+        $failure = new LogicException('Rejected.');
+        EventedCategoryModel::deleting(static function (EventedCategoryModel $model) use ($failure): void {
+            if ($model->getKey() === 8) {
+                throw $failure;
+            }
+        });
         $before = $this->persistedRows();
 
         try {
-            $delete(EventedCategoryModel::findOrFail(5));
+            $node = EventedCategoryModel::findOrFail(5);
+            $node->getConnection()->transaction(fn () => $delete($node));
             $this->fail('Expected the descendant deletion veto to propagate.');
         } catch (LogicException $exception) {
-            $this->assertSame(
-                sprintf(
-                    'Deleting nested set descendant [%s] with key [8] was vetoed.',
-                    EventedCategoryModel::class,
-                ),
-                $exception->getMessage(),
-            );
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertSame($before, $this->persistedRows());
@@ -172,15 +302,13 @@ class NodeTest extends NodeTestBase
     /**
      * Provide transactional deletions whose veto follows earlier descendant deletes.
      *
-     * @return array<string, array{Closure(EventedCategoryModel): mixed}>
+     * @return array<string, array{Closure(EventedCategoryModel): void}>
      */
     public static function vetoedEventedDeletions(): array
     {
         return [
-            'soft delete' => [static fn (EventedCategoryModel $node): mixed => $node->deleteOrFail()],
-            'force delete' => [
-                static fn (EventedCategoryModel $node): mixed => DB::transaction(fn (): mixed => $node->forceDelete()),
-            ],
+            'soft delete' => [static fn (EventedCategoryModel $node) => $node->delete()],
+            'force delete' => [static fn (EventedCategoryModel $node) => $node->forceDelete()],
         ];
     }
 
@@ -219,22 +347,19 @@ class NodeTest extends NodeTestBase
     public function testEventedDescendantRestorationVetoRollsBackEarlierRestores(): void
     {
         EventedCategoryModel::findOrFail(5)->delete();
-        EventedCategoryModel::restoring(
-            fn (EventedCategoryModel $model): ?bool => $model->getKey() === 8 ? false : null,
-        );
+        $failure = new LogicException('Rejected.');
+        EventedCategoryModel::restoring(static function (EventedCategoryModel $model) use ($failure): void {
+            if ($model->getKey() === 8) {
+                throw $failure;
+            }
+        });
         $before = $this->persistedRows();
 
         try {
-            DB::transaction(fn (): bool => EventedCategoryModel::withTrashed()->findOrFail(5)->restore());
+            DB::transaction(fn () => EventedCategoryModel::withTrashed()->findOrFail(5)->restore());
             $this->fail('Expected the descendant restoration veto to propagate.');
         } catch (LogicException $exception) {
-            $this->assertSame(
-                sprintf(
-                    'Restoring nested set descendant [%s] with key [8] was vetoed.',
-                    EventedCategoryModel::class,
-                ),
-                $exception->getMessage(),
-            );
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertSame($before, $this->persistedRows());
@@ -260,12 +385,117 @@ class NodeTest extends NodeTestBase
         }
     }
 
+    public function testQuietWritesMaintainTheTreeWithoutNotifyingObservers(): void
+    {
+        Category::saving(fn () => $this->fail('Unexpected saving event.'));
+        Category::deleting(fn () => $this->fail('Unexpected deleting event.'));
+        Category::restoring(fn () => $this->fail('Unexpected restoring event.'));
+
+        $root = Category::withoutEvents(static fn () => Category::create(['name' => 'New root']));
+        $branch = Category::findOrFail(5);
+        $branch->appendToNode($root)->saveQuietly();
+        $this->assertTrue($branch->isDescendantOf($root->refresh()));
+        $this->assertTreeNotBroken();
+
+        $root->deleteQuietly();
+        $this->assertNull(Category::find(5));
+        $root->restoreQuietly();
+        $this->assertNotNull(Category::find(5));
+        $root->forceDeleteQuietly();
+        $this->assertNull(Category::withTrashed()->find(5));
+        $this->assertTreeNotBroken();
+    }
+
+    #[TestWith([5, true, 5])]
+    #[TestWith([6, true, 4])]
+    #[TestWith([5, false, 4])]
+    #[TestWith([6, false, 3])]
+    public function testDeleteAndRestoreQueryCountsForSubtreeAndLeaf(int $id, bool $force, int $queries): void
+    {
+        $node = Category::findOrFail($id);
+        DB::flushQueryLog();
+
+        if ($force) {
+            $node->forceDelete();
+        } else {
+            $node->delete();
+        }
+
+        $this->assertCount($queries, DB::getQueryLog());
+        $this->assertTreeNotBroken();
+
+        if (! $force) {
+            DB::flushQueryLog();
+            $node->restore();
+            $this->assertCount($queries, DB::getQueryLog());
+        }
+    }
+
+    #[TestWith([Category::class, 5])]
+    #[TestWith([EventedCategoryModel::class, 1])]
+    public function testRestoreUsesTheNewPositionAfterASavedObserverMovesAnotherBranch(string $class, int $observerId): void
+    {
+        $node = $class::findOrFail(5);
+        $node->delete();
+        $class::findOrFail(11)->delete();
+
+        if ($observerId === 1) {
+            $node->setTouchedRelations(['parent']);
+        }
+
+        $class::saved(static function (Category $saved) use ($observerId): void {
+            if ($saved->getKey() === $observerId) {
+                Category::findOrFail(2)->saveAsRoot();
+            }
+        });
+
+        $node->restore();
+
+        $this->assertSame([11], Category::onlyTrashed()->pluck('id')->all());
+        $this->assertTreeNotBroken();
+    }
+
+    #[TestWith(['forceDeleting', true])]
+    #[TestWith(['deleting', true])]
+    #[TestWith(['deleting', false])]
+    #[TestWith(['softDeleted', false])]
+    #[TestWith(['saved', true])]
+    #[TestWith(['saved', false])]
+    public function testDeletePreservesChildrenMovedByAnObserver(string $event, bool $force): void
+    {
+        $node = Category::findOrFail(5);
+        if ($event === 'saved') {
+            $node->setTouchedRelations(['parent']);
+        }
+
+        Category::{$event}(static function (Category $model) use ($node): void {
+            if ($model->is($node) || $model->getKey() === $node->getParentId()) {
+                foreach ($node->children()->get() as $child) {
+                    $child->saveAsRoot();
+                }
+            }
+        });
+
+        if ($force) {
+            $node->forceDelete();
+        } else {
+            $node->delete();
+        }
+
+        $this->assertSame([1, 2, 3, 4, 6, 7, 8, 9, 10, 11], Category::query()->orderBy('id')->pluck('id')->all());
+        $this->assertTreeNotBroken();
+    }
+
     public function testDeletingVetoRegisteredAfterBootLeavesTheSubtreeUnchanged(): void
     {
-        Category::deleting(fn (Category $model): ?bool => $model->getKey() === 5 ? false : null);
+        Category::deleting(static function (Category $model): void {
+            if ($model->getKey() === 5) {
+                throw new LogicException('Deletion rejected.');
+            }
+        });
         $before = $this->persistedRows();
 
-        $this->assertFalse(Category::findOrFail(5)->forceDelete());
+        $this->assertThrows(fn () => Category::findOrFail(5)->forceDelete(), LogicException::class, 'Deletion rejected.');
         $this->assertSame($before, $this->persistedRows());
     }
 
@@ -330,7 +560,7 @@ class NodeTest extends NodeTestBase
         $before = $this->persistedRows('constrained_categories');
 
         try {
-            $branch->deleteOrFail();
+            $branch->getConnection()->transaction(fn () => $branch->delete());
             $this->fail('Expected the referenced node to be kept.');
         } catch (QueryException) {
             $this->assertSame($before, $this->persistedRows('constrained_categories'));
@@ -356,13 +586,17 @@ class NodeTest extends NodeTestBase
         $this->assertNotNull(Category::find(8));
     }
 
-    public function testCustomModelEventResultsDoNotSkipTreeMaintenance(): void
+    public function testCustomModelEventsDoNotSkipTreeMaintenance(): void
     {
-        // A non-null custom event result skips the model's ordinary listeners.
-        Event::listen(CategoryLifecycleEvent::class, static fn (): bool => true);
+        $saved = null;
+        Event::listen(CategoryLifecycleEvent::class, static function (CategoryLifecycleEvent $event) use (&$saved): void {
+            $saved = $event->category;
+        });
 
         $node = new CustomEventCategoryModel(['name' => 'custom']);
         $node->appendToNode(CustomEventCategoryModel::findOrFail(5))->save();
+
+        $this->assertSame($node, $saved);
 
         $this->assertTreeNotBroken();
 
@@ -465,7 +699,7 @@ class NodeTest extends NodeTestBase
         CustomColumnCategoryModel::create(['name' => 'assigned', 'ancestor_id' => $second->getKey()]);
 
         $this->assertTrue($second->up());
-        $this->assertTrue($first->delete());
+        $first->delete();
 
         $expected = [
             'root' => [1, 6, 0, null],

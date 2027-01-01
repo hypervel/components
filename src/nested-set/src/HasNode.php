@@ -33,7 +33,6 @@ use function array_values;
 use function ceil;
 use function get_debug_type;
 use function Hypervel\Support\enum_value;
-use function in_array;
 use function is_a;
 use function is_bool;
 use function is_int;
@@ -60,6 +59,9 @@ trait HasNode
      * @var array<mixed>
      */
     protected array $pending = [];
+
+    /** @var array<mixed> */
+    private array $consumedAction = [];
 
     /**
      * Whether the node has moved since last save.
@@ -99,75 +101,88 @@ trait HasNode
         return $builder;
     }
 
-    /**
-     * Fire the given event for the model, keeping the tree consistent around its observers.
-     *
-     * A custom $dispatchesEvents result can skip listeners. Tree maintenance
-     * also needs to wait until every deleting observer has allowed the delete.
-     */
-    protected function fireModelEvent(string $event, bool $halt = true): mixed
+    protected function fireModelEvent(string $event, bool $before): void
     {
-        // Quiet and event-free operations skip tree maintenance, as they skip listeners.
-        // Descendants changed by an ancestor's evented cascade only notify observers.
-        if (! in_array($event, ['saving', 'deleting', 'deleted', 'restoring', 'restored'], true)
-            || ! isset(static::$dispatcher)
-            || static::eventsDisabled()
-            || ($this->cascadingAsDescendant && $event !== 'saving')
-        ) {
-            return parent::fireModelEvent($event, $halt);
+        if (! $this->cascadingAsDescendant) {
+            switch ($event) {
+                case 'forceDeleting':
+                case 'deleting':
+                    // A force delete already checked the row before firing forceDeleting.
+                    if (! static::isSoftDeletable() || ! $this->forceDeleting) {
+                        $persisted = $this->findPersistedNodeAttributes($this->getMutationIdentityColumns());
+
+                        if ($persisted === null) {
+                            $this->exists = false;
+
+                            return;
+                        }
+
+                        $this->prepareFromPersistedAttributes($persisted);
+                    }
+
+                    break;
+                case 'deleted':
+                    if ($this->hardDeleting()) {
+                        $height = $this->getRgt() - $this->getLft() + 1;
+
+                        $this->newNestedSetQuery()->makeGap($this->getRgt() + 1, -$height);
+
+                        // In case the user wants to re-create the node
+                        $this->makeRoot();
+                    } else {
+                        $this->deleteDescendants();
+                    }
+
+                    break;
+                case 'restoring':
+                    $this->prepareForNestedSetMutation([$this->getDeletedAtColumn()]);
+                    break;
+                case 'restored':
+                    /** @var null|DateTimeInterface|int|string $deletedAt */
+                    $deletedAt = $this->getPrevious()[$this->getDeletedAtColumn()] ?? null;
+
+                    if ($deletedAt !== null) {
+                        $this->restoreDescendants($deletedAt);
+                    }
+
+                    break;
+            }
         }
 
-        switch ($event) {
-            case 'saving':
-                $this->callPendingAction();
-                break;
-            case 'deleting':
-                $persisted = $this->findPersistedNodeAttributes($this->getMutationIdentityColumns());
-
-                // An ancestor's delete may already have removed the row.
-                if ($persisted === null) {
-                    return false;
-                }
-
-                $this->prepareFromPersistedAttributes($persisted);
-
-                $result = parent::fireModelEvent($event, $halt);
-
-                // Remove descendants once every observer has allowed the delete, and
-                // before the node's own row so restricting parent keys are satisfied.
-                if ($result !== false && $this->hardDeleting()) {
-                    $this->deleteDescendants();
-                }
-
-                return $result;
-            case 'deleted':
-                if ($this->hardDeleting()) {
-                    $height = $this->getRgt() - $this->getLft() + 1;
-
-                    $this->newNestedSetQuery()->makeGap($this->getRgt() + 1, -$height);
-
-                    // In case the user wants to re-create the node
-                    $this->makeRoot();
-                } else {
-                    $this->deleteDescendants();
-                }
-
-                break;
-            case 'restoring':
-                $this->prepareForNestedSetMutation([$this->getDeletedAtColumn()]);
-                break;
-            case 'restored':
-                /** @var null|DateTimeInterface|int|string $deletedAt */
-                $deletedAt = $this->getPrevious()[$this->getDeletedAtColumn()] ?? null;
-
-                if ($deletedAt !== null) {
-                    $this->restoreDescendants($deletedAt);
-                }
-
-                break;
+        // Counters capture their write values before updating listeners can change the model.
+        if ($event === 'updating') {
+            $this->ensureUpdatePreservesTree();
         }
 
-        return parent::fireModelEvent($event, $halt);
+        parent::fireModelEvent($event, $before);
+
+        if ($event === 'creating' || ($event === 'saving' && $this->exists)) {
+            $this->callPendingAction();
+        } elseif ($event === 'updating') {
+            $this->ensureUpdatePreservesTree();
+        }
+    }
+
+    private function ensureUpdatePreservesTree(): void
+    {
+        if ($this->pending !== []) {
+            throw new LogicException('Queue moves before save() or in a saving observer. Save the move before incrementing or decrementing a counter.');
+        }
+
+        foreach ($this->getScopeAttributes() as $attribute) {
+            if ($this->isDirty($attribute)) {
+                $this->ensureNestedSetScopeIsUnchanged();
+
+                return;
+            }
+        }
+    }
+
+    protected function prepareForDelete(): void
+    {
+        if (! $this->cascadingAsDescendant && $this->hardDeleting()) {
+            $this->deleteDescendants();
+        }
     }
 
     /**
@@ -187,17 +202,13 @@ trait HasNode
     {
         $this->moved = false;
 
-        if (! $this->pending && ! $this->exists) {
-            $this->makeRoot();
-        }
-
-        if (! $this->pending) {
+        if ($this->pending === [] && $this->exists) {
             $this->ensureNestedSetScopeIsUnchanged();
 
             return;
         }
 
-        $action = $this->pending[0];
+        $action = $this->pending[0] ?? 'root';
 
         if ($action === 'raw') {
             $this->ensureNestedSetScopeIsUnchanged();
@@ -209,30 +220,29 @@ trait HasNode
         $method = 'action' . ucfirst($action);
         $parameters = array_slice($this->pending, 1);
 
+        $this->consumedAction = $this->pending;
         $this->pending = [];
 
         $this->moved = $this->{$method}(...$parameters);
     }
 
-    /**
-     * Save the model to the database.
-     *
-     * @param array{touch?: null|bool, ...<string, mixed>} $options
-     */
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
-        return $this->restorePendingActionUnlessSaved(fn (): bool => parent::save($options));
+        $this->restorePendingActionUnlessSaved(function () use ($touch): bool {
+            parent::save($touch);
+
+            return true;
+        });
     }
 
     /**
      * Save the model to the database, ignoring specific unique constraint conflicts.
      *
-     * @param array{touch?: null|bool, ...<string, mixed>} $options
      * @param null|non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
      */
-    public function saveOrIgnore(array $options = [], array|string|null $uniqueBy = null): bool
+    public function saveOrIgnore(bool $touch = true, array|string|null $uniqueBy = null): bool
     {
-        return $this->restorePendingActionUnlessSaved(fn (): bool => parent::saveOrIgnore($options, $uniqueBy));
+        return $this->restorePendingActionUnlessSaved(fn (): bool => parent::saveOrIgnore($touch, $uniqueBy));
     }
 
     /**
@@ -242,17 +252,19 @@ trait HasNode
      */
     protected function restorePendingActionUnlessSaved(Closure $save): bool
     {
-        $pending = $this->pending;
+        $outerAction = $this->consumedAction;
+        $this->consumedAction = [];
         $saved = false;
 
         try {
             return $saved = $save();
         } finally {
-            // Like dirty attributes, the action survives a save that did not complete,
-            // unless an observer queued a new one.
+            // An observer can replace the move before placement or queue another for the next save.
             if (! $saved && $this->pending === []) {
-                $this->pending = $pending;
+                $this->pending = $this->consumedAction;
             }
+
+            $this->consumedAction = $outerAction;
         }
     }
 
@@ -293,7 +305,7 @@ trait HasNode
      */
     protected function actionRoot(): bool
     {
-        $this->setParent(null)->dirtyBounds();
+        $this->setParent(null);
 
         // Simplest case that does not affect other nodes.
         if (! $this->exists) {
@@ -347,8 +359,7 @@ trait HasNode
         $this->assertNodeExists($parent)
             ->assertNotDescendant($parent)
             ->ensureSameTree($parent)
-            ->setParent($parent)
-            ->dirtyBounds();
+            ->setParent($parent);
 
         $cut = $prepend ? $parent->getLft() + 1 : $parent->getRgt();
         $parentDepth = $parent->getDepth();
@@ -401,8 +412,7 @@ trait HasNode
         $this->assertNodeExists($node)
             ->assertNotDescendant($node)
             ->ensureSameTree($node)
-            ->setParentFromSibling($node)
-            ->dirtyBounds();
+            ->setParentFromSibling($node);
 
         return $this->insertAt(
             $after ? $node->getRgt() + 1 : $node->getLft(),
@@ -692,25 +702,25 @@ trait HasNode
     /**
      * Save node as root.
      */
-    public function saveAsRoot(): bool
+    public function saveAsRoot(): void
     {
-        return $this->setNodeAction('saveAsRoot')->save();
+        $this->setNodeAction('saveAsRoot')->save();
     }
 
     /**
      * Append and save a node.
      */
-    public function appendNode(self $node): bool
+    public function appendNode(self $node): void
     {
-        return $node->appendToNode($this)->save();
+        $node->appendToNode($this)->save();
     }
 
     /**
      * Prepend and save a node.
      */
-    public function prependNode(self $node): bool
+    public function prependNode(self $node): void
     {
-        return $node->prependToNode($this)->save();
+        $node->prependToNode($this)->save();
     }
 
     /**
@@ -780,30 +790,19 @@ trait HasNode
     /**
      * Insert self after a node and save.
      */
-    public function insertAfterNode(self $node): bool
+    public function insertAfterNode(self $node): void
     {
-        if (! $this->afterNode($node)->save()) {
-            return false;
-        }
-
+        $this->afterNode($node)->save();
         $node->refreshNode();
-
-        return true;
     }
 
     /**
      * Insert self before a node and save.
      */
-    public function insertBeforeNode(self $node): bool
+    public function insertBeforeNode(self $node): void
     {
-        if (! $this->beforeNode($node)->save()) {
-            return false;
-        }
-
-        // We'll update the target node since it will be moved
+        $this->beforeNode($node)->save();
         $node->refreshNode();
-
-        return true;
     }
 
     /**
@@ -844,7 +843,9 @@ trait HasNode
             return false;
         }
 
-        return $this->insertBeforeNode($sibling);
+        $this->insertBeforeNode($sibling);
+
+        return true;
     }
 
     /**
@@ -868,7 +869,9 @@ trait HasNode
             return false;
         }
 
-        return $this->insertAfterNode($sibling);
+        $this->insertAfterNode($sibling);
+
+        return true;
     }
 
     /**
@@ -958,6 +961,13 @@ trait HasNode
      */
     protected function deleteDescendants(): void
     {
+        // Observers on this node or a touched owner may have moved children.
+        $this->prepareForNestedSetMutation();
+
+        if ($this->isLeaf()) {
+            return;
+        }
+
         if ($this->shouldFireDescendantEvents()) {
             $this->deleteDescendantsWithEvents(static::isSoftDeletable() && $this->forceDeleting);
 
@@ -1004,10 +1014,13 @@ trait HasNode
         $this->changeDescendantsWithEvents(
             $query,
             childrenFirst: true,
-            operation: 'Deleting',
-            change: static fn (Model $descendant): int|bool|null => $forceDelete
-                ? $descendant->forceDelete()
-                : $descendant->delete(),
+            change: static function (Model $descendant) use ($forceDelete): void {
+                if ($forceDelete) {
+                    $descendant->forceDelete();
+                } else {
+                    $descendant->delete();
+                }
+            },
         );
     }
 
@@ -1015,12 +1028,11 @@ trait HasNode
      * Change descendants one at a time in bounded chunks ordered by their left bound.
      *
      * @param QueryBuilder<static> $query
-     * @param Closure(static): (null|bool|int) $change
+     * @param Closure(static): void $change
      */
     protected function changeDescendantsWithEvents(
         QueryBuilder $query,
         bool $childrenFirst,
-        string $operation,
         Closure $change,
     ): void {
         $lftName = $this->getLftName();
@@ -1043,14 +1055,7 @@ trait HasNode
                 $descendant->cascadingAsDescendant = true;
 
                 try {
-                    if ($change($descendant) === false) {
-                        throw new LogicException(sprintf(
-                            '%s nested set descendant [%s] with key [%s] was vetoed.',
-                            $operation,
-                            $descendant::class,
-                            $descendant->getKey() ?? 'null',
-                        ));
-                    }
+                    $change($descendant);
                 } finally {
                     $descendant->cascadingAsDescendant = false;
                 }
@@ -1063,6 +1068,12 @@ trait HasNode
      */
     protected function restoreDescendants(DateTimeInterface|int|string $deletedAt): void
     {
+        $this->prepareForNestedSetMutation();
+
+        if ($this->isLeaf()) {
+            return;
+        }
+
         $query = $this->newNestedSetQuery()
             ->whereDescendantOf($this)
             ->where($this->getDeletedAtColumn(), '>=', $deletedAt);
@@ -1071,8 +1082,7 @@ trait HasNode
             $this->changeDescendantsWithEvents(
                 $query,
                 childrenFirst: false,
-                operation: 'Restoring',
-                change: static fn (Model $descendant): bool => $descendant->restore(),
+                change: static fn (Model $descendant) => $descendant->restore(),
             );
 
             return;

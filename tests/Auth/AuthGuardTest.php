@@ -1343,20 +1343,22 @@ class AuthGuardTest extends TestCase
     public function testAttemptingResolvesClassListeners(): void
     {
         $guard = $this->getGuard();
-        $guard->setDispatcher($events = new Dispatcher);
+        $guard->setDispatcher($events = new Dispatcher($container = new Container));
         $listener = new class {
-            /**
-             * Return the guard that started the attempt.
-             */
-            public function handle(Attempting $event): string
+            public string $guard;
+
+            public function handle(Attempting $event): void
             {
-                return $event->guard;
+                $this->guard = $event->guard;
             }
         };
+        $container->instance($listener::class, $listener);
 
         $guard->attempting($listener::class);
 
-        $this->assertSame('web', $events->until(new Attempting('web', [], false)));
+        $events->dispatch(new Attempting('web', [], false));
+
+        $this->assertSame('web', $listener->guard);
     }
 
     public function testAttemptSkipsEventDispatchWhenNoListenersAreRegistered(): void

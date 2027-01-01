@@ -98,7 +98,7 @@ Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $requ
 
 The `EmailVerificationRequest` [form request](/docs/{{version}}/validation#form-request-validation) checks the link's `id` and `hash` against the signed-in user.
 
-Call `fulfill()` before redirecting. It leaves a verified address alone. Otherwise, it calls `markEmailAsVerified()` and dispatches `Hypervel\Auth\Events\Verified` on success. If the user model returns `false`, `fulfill()` throws without sending the event.
+Call `fulfill()` before redirecting. It leaves a verified address alone. Otherwise, it calls `markEmailAsVerified()` and dispatches `Hypervel\Auth\Events\Verified` on success. If the write throws, the exception reaches the caller and the event is skipped.
 
 You may reset a user's email verification status using the `markEmailAsUnverified` method, for example, after the user changes their email address. This clears the stored verification timestamp and saves the user:
 

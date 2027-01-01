@@ -45,17 +45,13 @@ interface Dispatcher
     #[BootOnly(whenShared: true)]
     public function subscribe(object|string $subscriber): void;
 
-    /**
-     * Dispatch an event until the first non-null response is returned.
-     */
-    public function until(object|string $event, mixed $payload = []): mixed;
+    public function dispatch(object|string $event, mixed $payload = []): void;
 
     /**
-     * Dispatch an event and call the listeners.
-     *
-     * @return ($halt is true ? mixed : null|list<mixed>)
+     * Run synchronous listeners before an operation, even inside defer() or a transaction.
+     * Listeners must return nothing. Throw to stop the operation or cancel it through the event.
      */
-    public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed;
+    public function dispatchBefore(object|string $event, mixed $payload = []): void;
 
     /**
      * Get all of the listeners for a given event name.

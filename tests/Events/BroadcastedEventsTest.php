@@ -114,7 +114,7 @@ class BroadcastedEventsTest extends TestCase
         $broadcast->expects('queue');
         $container->expects('make')->with(BroadcastFactory::class)->returns($broadcast);
 
-        $this->assertSame([], $d->dispatch('foo', [new BroadcastEvent]));
+        $d->dispatch('foo', [new BroadcastEvent]);
     }
 
     public function testBroadcastWithCustomConnectionName(): void

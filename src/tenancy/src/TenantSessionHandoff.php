@@ -25,7 +25,6 @@ use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\Support\RelativePathValidator;
 use Hypervel\Tenancy\Support\StatefulGuardResolver;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
@@ -197,7 +196,7 @@ class TenantSessionHandoff
                 $this->config->integer('tenancy.handoff.ttl_seconds'),
             ),
         ]);
-        ModelPersistence::save($handoff);
+        $handoff->save();
 
         if ($this->events->hasListeners(SessionHandoffIssued::class)) {
             $this->events->dispatch(new SessionHandoffIssued(

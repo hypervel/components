@@ -65,10 +65,10 @@ class DeferEventsTest extends TestCase
 
         $response = Event::defer(function () {
             $model1 = new TestModel;
-            $model1->fireModelEvent('saved');
+            $model1->fireModelEvent('saved', false);
 
             $model2 = new AnotherTestModel;
-            $model2->fireModelEvent('created');
+            $model2->fireModelEvent('created', false);
 
             // Events should not have fired yet
             $this->assertSame([], $_SERVER['__model_events']);
@@ -94,13 +94,13 @@ class DeferEventsTest extends TestCase
 
         $response = Event::defer(function () {
             $model = new TestModel;
-            $model->fireModelEvent('creating');
-            $model->fireModelEvent('saved');
+            $model->fireModelEvent('creating', true);
+            $model->fireModelEvent('saved', false);
 
             $this->assertSame(['creating'], $_SERVER['__model_events']);
 
             return 'specific_model_defer_result';
-        }, ['eloquent.saved: ' . TestModel::class]);
+        }, ['eloquent.creating: ' . TestModel::class, 'eloquent.saved: ' . TestModel::class]);
 
         $this->assertSame('specific_model_defer_result', $response);
         $this->assertSame(['creating', 'saved'], $_SERVER['__model_events']);
@@ -109,17 +109,17 @@ class DeferEventsTest extends TestCase
 
 class TestModel extends Model
 {
-    public function fireModelEvent(string $event, bool $halt = true): mixed
+    public function fireModelEvent(string $event, bool $before): void
     {
-        return parent::fireModelEvent($event, $halt);
+        parent::fireModelEvent($event, $before);
     }
 }
 
 class AnotherTestModel extends Model
 {
-    public function fireModelEvent(string $event, bool $halt = true): mixed
+    public function fireModelEvent(string $event, bool $before): void
     {
-        return parent::fireModelEvent($event, $halt);
+        parent::fireModelEvent($event, $before);
     }
 }
 

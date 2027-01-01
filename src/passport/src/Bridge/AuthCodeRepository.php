@@ -15,8 +15,6 @@ use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 
 class AuthCodeRepository implements AuthCodeRepositoryInterface
 {
-    use PersistsTokens;
-
     /**
      * Create a new authorization code entity.
      *
@@ -60,7 +58,7 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
             'expires_at' => $authCodeEntity->getExpiryDateTime(),
         ]);
 
-        $this->saveToken($code);
+        $code->save();
     }
 
     /**

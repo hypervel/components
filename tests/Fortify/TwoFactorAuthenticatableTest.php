@@ -109,10 +109,10 @@ class TwoFactorAuthenticatableTest extends TestCase
             'email' => 'taylor@example.test',
             'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt('["abc123"]'),
         ]);
-        UserWithTwoFactor::saving(static fn () => false);
+        $failure = new RuntimeException('Rejected.');
+        UserWithTwoFactor::saving(static fn () => throw $failure);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('recovery code');
+        $this->expectExceptionObject($failure);
         $user->consumeRecoveryCode('abc123');
     }
 
@@ -129,10 +129,10 @@ class TwoFactorAuthenticatableTest extends TestCase
             'email' => 'taylor@example.test',
             'two_factor_secret' => Fortify::currentEncrypter()->encrypt($totp->getSecret()),
         ]);
-        UserWithTwoFactor::saving(static fn () => false);
+        $failure = new RuntimeException('Rejected.');
+        UserWithTwoFactor::saving(static fn () => throw $failure);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Could not');
+        $this->expectExceptionObject($failure);
 
         try {
             match ($event) {

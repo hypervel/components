@@ -102,6 +102,12 @@ class DatabaseEloquentIrregularPluralTest extends TestCase
 
         $this->assertSame('2018-05-01 12:13:14', (string) $human->created_at);
         $this->assertSame('2018-05-01 15:16:17', (string) $human->updated_at);
+
+        CarbonImmutable::setTestNow('2018-05-02 12:00:00');
+        $human->timestamps = false;
+        $human->irregularPluralTokens()->sync([]);
+
+        $this->assertSame('2018-05-01 15:16:17', (string) $human->fresh()->updated_at);
     }
 
     public function testItPluralizesMorphToManyRelationships(): void

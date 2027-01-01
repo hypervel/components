@@ -512,9 +512,10 @@ class Mailer implements MailerContract, MailQueueContract
             return true;
         }
 
-        return $this->events->until(
-            new MessageSending($message, $data)
-        ) !== false;
+        $event = new MessageSending($message, $data);
+        $this->events->dispatchBefore($event);
+
+        return ! $event->canceled;
     }
 
     /**

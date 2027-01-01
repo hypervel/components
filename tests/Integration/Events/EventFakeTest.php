@@ -15,6 +15,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
+use LogicException;
 use PHPUnit\Framework\ExpectationFailedException;
 
 use function sprintf;
@@ -52,57 +53,41 @@ class EventFakeTest extends TestCase
         Event::assertNotDispatched(NonImportantEvent::class);
     }
 
-    public function testNonFakedEventGetsProperlyDispatchedAndReturnsResponses(): void
+    public function testNonFakedEventRunsEveryListener(): void
     {
         Event::fake(NonImportantEvent::class);
-        Event::listen('test', function () {
-            // one
-        });
-        Event::listen('test', function () {
-            return 'two';
-        });
-        Event::listen('test', function () {
+        $received = [];
+        Event::listen('test', fn () => 'one');
+        Event::listen('test', fn () => false);
+        Event::listen('test', function () use (&$received): void {
+            $received[] = 'three';
         });
 
-        $this->assertEquals([null, 'two', null], Event::dispatch('test'));
+        Event::dispatch('test');
 
-        Event::assertNotDispatched(NonImportantEvent::class);
+        $this->assertSame(['three'], $received);
+        Event::assertNothingDispatched();
     }
 
-    public function testNonFakedEventGetsProperlyDispatchedAndCancelsFutureListeners(): void
+    public function testFakeRejectsAfterCommitBeforeEvents(): void
     {
-        Event::fake(NonImportantEvent::class);
-        Event::listen('test', function () {
-            // one
-        });
-        Event::listen('test', function () {
-            return false;
-        });
-        Event::listen('test', function () {
-            $this->fail('should not be called');
-        });
+        Event::fake();
 
-        $this->assertEquals([null], Event::dispatch('test'));
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('ShouldDispatchAfterCommit');
 
-        Event::assertNotDispatched(NonImportantEvent::class);
+        Event::dispatchBefore(new class implements ShouldDispatchAfterCommit {});
     }
 
-    public function testNonFakedHaltedEventGetsProperlyDispatchedAndReturnsResponse(): void
+    public function testNonFakedBeforeEventRejectsListenerResults(): void
     {
         Event::fake(NonImportantEvent::class);
-        Event::listen('test', function () {
-            // one
-        });
-        Event::listen('test', function () {
-            return 'two';
-        });
-        Event::listen('test', function () {
-            $this->fail('should not be called');
-        });
+        Event::listen('test', fn () => false);
 
-        $this->assertSame('two', Event::until('test'));
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('must return nothing');
 
-        Event::assertNotDispatched(NonImportantEvent::class);
+        Event::dispatchBefore('test');
     }
 
     public function testFakeExceptAllowsGivenEventToBeDispatched(): void
@@ -132,16 +117,19 @@ class EventFakeTest extends TestCase
     {
         Event::fake()->except('important-event');
 
-        Event::listen('test', function () {
-            return 'test';
+        $received = [];
+        Event::listen('test', function () use (&$received): void {
+            $received[] = 'test';
+        });
+        Event::listen('important-event', function () use (&$received): void {
+            $received[] = 'important';
         });
 
-        Event::listen('important-event', function () {
-            return 'important';
-        });
+        Event::dispatch('test');
+        Event::dispatch('important-event');
 
-        $this->assertEquals(null, Event::dispatch('test'));
-        $this->assertEquals(['important'], Event::dispatch('important-event'));
+        Event::assertDispatched('test');
+        $this->assertSame(['important'], $received);
     }
 
     public function testAssertListening(): void
@@ -168,7 +156,10 @@ class EventFakeTest extends TestCase
 
         Post::observe(new PostObserver);
 
-        (new Post)->save();
+        $post = new Post;
+        $post->title = 'Post';
+        $post->slug = 'post';
+        $post->save();
 
         Event::assertListening('event', 'listener');
         Event::assertListening('event', PostEventSubscriber::class);
@@ -244,15 +235,6 @@ class EventFakeTest extends TestCase
 class Post extends Model
 {
     protected ?string $table = 'posts';
-
-    public function save(array $options = []): bool
-    {
-        if ($this->fireModelEvent('saving') === false) {
-            return false;
-        }
-
-        return true;
-    }
 }
 
 class NonImportantEvent

@@ -6,7 +6,6 @@ namespace Hypervel\ActivityLog\Actions;
 
 use Closure;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
-use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
 use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Contracts\Container\Container;
@@ -135,9 +134,7 @@ class LogActivityAction
             $tenancy->prepareForWrite($activity);
         }
 
-        if (! $activity->save()) {
-            throw CouldNotLogActivity::activityCouldNotBePersisted();
-        }
+        $activity->save();
     }
 
     /**

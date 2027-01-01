@@ -120,9 +120,8 @@ class UnverifiedUser extends Authenticatable implements MustVerifyEmail
         return false;
     }
 
-    public function markEmailAsVerified(): bool
+    public function markEmailAsVerified(): void
     {
-        return false;
     }
 
     public function sendEmailVerificationNotification(): void

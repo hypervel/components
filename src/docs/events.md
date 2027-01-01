@@ -274,7 +274,7 @@ Observers behave differently from listeners in four ways:
 
 - **Not counted by `hasListeners()`.** Passive observers do not contribute to the listener count that determines whether a [guarded event](#checking-for-listeners) will fire — they receive events only when something else (a regular listener or a targeted wildcard registered via `listen()`) makes the dispatch happen.
 - **Run after listener processing.** Observers fire after active listener processing ends, including when a listener throws.
-- **No halt or propagation-stop semantics.** Observer return values are ignored; an observer can't stop other listeners or observers from running. If an observer throws, Hypervel attempts the remaining observers before rethrowing the first failure.
+- **Failure handling.** If an observer throws, Hypervel attempts the remaining observers and rethrows the first failure. Coroutine cancellation stops observation immediately.
 - **Synchronous only.** Observers do not support queueing — `ShouldQueue` on the callback's class has no effect.
 
 A bare `Event::listen('*', ...)` registration is automatically routed through `observe()` so observability tooling can't accidentally defeat `hasListeners()` guards. Targeted wildcards (e.g. `'App\Events\*'`) registered via `listen()` are still counted as listeners and will cause guarded events to fire.
@@ -438,10 +438,14 @@ class SendShipmentNotification
 > [!NOTE]
 > Your event listeners may also type-hint any dependencies they need on their constructors. All event listeners are resolved via the Hypervel [service container](/docs/{{version}}/container), so dependencies will be injected automatically.
 
-<a name="stopping-the-propagation-of-an-event"></a>
-#### Stopping The Propagation Of An Event
+<a name="before-events"></a>
+#### Before Events and Cancellation
 
-Sometimes, you may wish to stop the propagation of an event to other listeners. You may do so by returning `false` from your listener's `handle` method.
+Declare listeners with a `void` return type. Ordinary `dispatch()` ignores return values. Throw an exception if the operation must fail.
+
+Use `dispatchBefore()` on the event dispatcher when an operation depends on its listeners. Synchronous listeners run immediately, even inside `Event::defer()` or when the listener normally waits for commit. A non-null listener result or an event implementing `ShouldDispatchAfterCommit` raises a `LogicException`. Queued listeners cannot decide whether the operation proceeds.
+
+For `MessageSending`, `NotificationSending` and `Looping`, a synchronous listener can call `$event->cancel()` to skip the send or the current worker iteration. The remaining listeners still run and can read `$event->canceled`.
 
 <a name="queued-event-listeners"></a>
 ## Queued Event Listeners
@@ -1163,7 +1167,7 @@ class OrderShipped implements ShouldDispatchAfterCommit
 <a name="deferring-events"></a>
 ### Deferring Events
 
-Deferred events allow you to delay the dispatching of model events and execution of event listeners until after a specific block of code has completed. This is particularly useful when you need to ensure that all related records are created before event listeners are triggered.
+Use `Event::defer()` to delay ordinary events until a block finishes. For example, a `created` listener can wait until related records exist. [Before events](#before-events), including model checks such as `creating`, run immediately.
 
 To defer events, provide a closure to the `Event::defer()` method:
 
@@ -1193,7 +1197,7 @@ Event::defer(function () {
 }, ['eloquent.created: '.User::class]);
 ```
 
-Events that implement the `Hypervel\Contracts\Events\ShouldNotBeDeferred` interface are not deferred, even when you list them explicitly. They are dispatched normally instead. The database `ConnectionEstablished` event and the connection pool's `ConnectionReleasing` event implement this interface, so listeners that set up or clean up a connection run while the current borrower still owns it, even if the closure later throws.
+Events implementing `Hypervel\Contracts\Events\ShouldNotBeDeferred` bypass deferral even when listed explicitly. `ConnectionEstablished` and `ConnectionReleasing` run while the borrower owns the connection. `NotificationDelivered`, `NotificationSkipped` and `NotificationFailed` run during the delivery attempt. `NotificationSent` can be deferred.
 
 <a name="event-subscribers"></a>
 ## Event Subscribers

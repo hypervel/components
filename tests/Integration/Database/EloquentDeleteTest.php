@@ -125,26 +125,22 @@ class EloquentDeleteTest extends DatabaseTestCase
 
     public function testDeleteQuietly(): void
     {
-        $_SERVER['(-_-)'] = '\(^_^)/';
-        Post::deleting(fn () => $_SERVER['(-_-)'] = null);
-        Post::deleted(fn () => $_SERVER['(-_-)'] = null);
+        $unexpected = fn () => $this->fail('Quiet deletion fired a listener.');
+        Post::deleting($unexpected);
+        Post::deleted($unexpected);
         $post = Post::query()->create([]);
-        $result = $post->deleteQuietly();
+        $post->deleteQuietly();
 
-        $this->assertSame('\(^_^)/', $_SERVER['(-_-)']);
-        $this->assertTrue($result);
         $this->assertFalse($post->exists);
+        $this->assertModelMissing($post);
 
-        // For a soft-deleted model:
-        Role::deleting(fn () => $_SERVER['(-_-)'] = null);
-        Role::deleted(fn () => $_SERVER['(-_-)'] = null);
-        Role::softDeleted(fn () => $_SERVER['(-_-)'] = null);
+        Role::deleting($unexpected);
+        Role::deleted($unexpected);
+        Role::softDeleted($unexpected);
         $role = Role::create([]);
-        $result = $role->deleteQuietly();
-        $this->assertTrue($result);
-        $this->assertSame('\(^_^)/', $_SERVER['(-_-)']);
+        $role->deleteQuietly();
 
-        unset($_SERVER['(-_-)']);
+        $this->assertSoftDeleted($role);
     }
 
     public function testDestroy(): void
@@ -159,16 +155,22 @@ class EloquentDeleteTest extends DatabaseTestCase
         PostStringyKey::query()->create([]);
 
         PostStringyKey::query()->getConnection()->enableQueryLog();
-        PostStringyKey::retrieved(fn ($model) => $_SERVER['destroy']['retrieved'][] = $model->my_id);
-        PostStringyKey::deleting(fn ($model) => $_SERVER['destroy']['deleting'][] = $model->my_id);
-        PostStringyKey::deleted(fn ($model) => $_SERVER['destroy']['deleted'][] = $model->my_id);
+        $events = [];
+        PostStringyKey::retrieved(static function (PostStringyKey $model) use (&$events): void {
+            $events['retrieved'][] = $model->my_id;
+        });
+        PostStringyKey::deleting(static function (PostStringyKey $model) use (&$events): void {
+            $events['deleting'][] = $model->my_id;
+        });
+        PostStringyKey::deleted(static function (PostStringyKey $model) use (&$events): void {
+            $events['deleted'][] = $model->my_id;
+        });
 
-        $_SERVER['destroy'] = [];
         PostStringyKey::destroy(1, 2, 3, 4);
 
-        $this->assertEquals([1, 2], $_SERVER['destroy']['retrieved']);
-        $this->assertEquals([1, 2], $_SERVER['destroy']['deleting']);
-        $this->assertEquals([1, 2], $_SERVER['destroy']['deleted']);
+        $this->assertEquals([1, 2], $events['retrieved']);
+        $this->assertEquals([1, 2], $events['deleting']);
+        $this->assertEquals([1, 2], $events['deleted']);
 
         $logs = PostStringyKey::query()->getConnection()->getQueryLog();
 
@@ -186,7 +188,6 @@ class EloquentDeleteTest extends DatabaseTestCase
         $this->assertCount(3, $logs);
 
         PostStringyKey::reguard();
-        unset($_SERVER['destroy']);
         Schema::drop('my_posts');
     }
 }

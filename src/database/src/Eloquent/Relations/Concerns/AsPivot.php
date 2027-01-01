@@ -152,29 +152,20 @@ trait AsPivot
         return $this->setKeysForSelectQuery($query);
     }
 
-    /**
-     * Delete the pivot model record from the database.
-     *
-     * Returns affected row count (int) rather than bool|null because pivots
-     * use query builder deletion with compound keys.
-     */
-    public function delete(): int
+    public function delete(): void
     {
         if ($this->primaryKey !== null && isset($this->attributes[$this->getKeyName()])) {
-            return (int) parent::delete();
+            parent::delete();
+
+            return;
         }
 
-        if ($this->fireModelEvent('deleting') === false) {
-            return 0;
-        }
-
+        $this->ensureStored(__FUNCTION__);
+        $this->fireModelEvent('deleting', true);
         $this->touchOwners();
-
-        return tap($this->getDeleteQuery()->delete(), function () {
-            $this->exists = false;
-
-            $this->fireModelEvent('deleted', false);
-        });
+        $this->getDeleteQuery()->delete();
+        $this->exists = false;
+        $this->fireModelEvent('deleted', false);
     }
 
     /**

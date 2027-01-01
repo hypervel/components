@@ -14,12 +14,12 @@ interface MustVerifyEmail
     /**
      * Mark the given user's email as verified.
      */
-    public function markEmailAsVerified(): bool;
+    public function markEmailAsVerified(): void;
 
     /**
      * Mark the given user's email as unverified.
      */
-    public function markEmailAsUnverified(): bool;
+    public function markEmailAsUnverified(): void;
 
     /**
      * Send the email verification notification.

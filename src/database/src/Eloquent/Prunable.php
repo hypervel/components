@@ -66,13 +66,11 @@ trait Prunable
     /**
      * Prune the model in the database.
      */
-    public function prune(): int|bool|null
+    public function prune(): void
     {
+        $this->ensureStored(__FUNCTION__);
         $this->pruning();
-
-        return static::isSoftDeletable()
-            ? $this->forceDelete()
-            : $this->delete();
+        $this->forceDelete();
     }
 
     /**

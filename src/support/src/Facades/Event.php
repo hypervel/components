@@ -14,7 +14,8 @@ use function in_array;
 /**
  * @method static Closure createClassListener(array{class-string, string}|string $listener, bool $wildcard = false)
  * @method static TResult defer<TResult>((callable(): TResult) $callback, null|array<array-key, string> $events = null)
- * @method static ($halt is true ? mixed : null|array<int, mixed>) dispatch(object|string $event, mixed $payload = [], bool $halt = false)
+ * @method static void dispatch(object|string $event, mixed $payload = [])
+ * @method static void dispatchBefore(object|string $event, mixed $payload = [])
  * @method static void flush(string $event)
  * @method static void flushMacros()
  * @method static void flushState()
@@ -38,7 +39,6 @@ use function in_array;
  * @method static \Hypervel\Events\Dispatcher setQueueResolver((callable(): \Hypervel\Contracts\Queue\Factory) $resolver)
  * @method static \Hypervel\Events\Dispatcher setTransactionManagerResolver((callable(): ?\Hypervel\Database\DatabaseTransactionsManager) $resolver)
  * @method static void subscribe(object|string $subscriber)
- * @method static mixed until(object|string $event, mixed $payload = [])
  * @method static void assertDispatched(Closure|string $event, null|array<string, mixed>|callable|int $callback = null)
  * @method static void assertDispatchedOnce(string $event)
  * @method static void assertDispatchedTimes(string $event, int $times = 1)

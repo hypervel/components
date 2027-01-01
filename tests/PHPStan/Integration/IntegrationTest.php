@@ -460,6 +460,7 @@ class IntegrationTest extends PHPStanTestCase
                 17 => ['Parameter #1 $columns of method Hypervel\Database\Eloquent\Relations\HasMany<App\Account,App\User>::decrementEach() expects array<model property of App\Account, float|int|numeric-string>, array{foo: 1} given.'],
                 19 => ['Parameter #1 $column of method Hypervel\Database\Eloquent\Builder<App\User>::increment() expects model property of App\User, Hypervel\Contracts\Database\Query\Expression given.'],
                 20 => ['Parameter #1 $column of method Hypervel\Database\Eloquent\Builder<App\User>::decrement() expects model property of App\User, Hypervel\Contracts\Database\Query\Expression given.'],
+                22 => ['Static call to instance method Hypervel\Database\Eloquent\Model::increment().'],
             ],
         ];
 
@@ -492,8 +493,8 @@ class IntegrationTest extends PHPStanTestCase
         yield 'model-save-options' => [
             __DIR__ . '/data/model-save-options.php',
             [
-                5 => ['Parameter #1 $options of method Hypervel\Database\Eloquent\Model::save() expects array{touch?: bool|null, ...<string, mixed>}, array{touch: \'no\'} given.'],
-                7 => ['Parameter #2 $options of method Hypervel\Database\Eloquent\Model::update() expects array{touch?: bool|null, ...<string, mixed>}, array{touch: \'no\'} given.'],
+                5 => ['Parameter #1 $touch of method Hypervel\Database\Eloquent\Model::save() expects bool, array<string, string> given.'],
+                7 => ['Parameter #2 $touch of method Hypervel\Database\Eloquent\Model::update() expects bool, array<string, string> given.'],
             ],
         ];
 

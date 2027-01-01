@@ -11,25 +11,23 @@ trait Dispatchable
     /**
      * Dispatch the event with the given arguments.
      */
-    public static function dispatch(mixed ...$arguments): mixed
+    public static function dispatch(mixed ...$arguments): void
     {
-        return event(new static(...$arguments));
+        event(new static(...$arguments));
     }
 
-    /**
-     * Dispatch the event with the given arguments if the given truth test passes.
-     */
-    public static function dispatchIf(bool $boolean, mixed ...$arguments): mixed
+    public static function dispatchIf(bool $boolean, mixed ...$arguments): void
     {
-        return $boolean ? event(new static(...$arguments)) : null;
+        if ($boolean) {
+            static::dispatch(...$arguments);
+        }
     }
 
-    /**
-     * Dispatch the event with the given arguments unless the given truth test passes.
-     */
-    public static function dispatchUnless(bool $boolean, mixed ...$arguments): mixed
+    public static function dispatchUnless(bool $boolean, mixed ...$arguments): void
     {
-        return $boolean ? null : event(new static(...$arguments));
+        if (! $boolean) {
+            static::dispatch(...$arguments);
+        }
     }
 
     /**

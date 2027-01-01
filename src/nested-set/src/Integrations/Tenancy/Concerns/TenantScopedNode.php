@@ -82,11 +82,7 @@ trait TenantScopedNode
     }
 
     /**
-     * Assign a new node's tenant, then call the pending tree action.
-     *
-     * The creating observer runs after saving, but a new node's tree position is
-     * read and its gap made during saving, so ownership is assigned first. Moves
-     * of existing nodes are checked by the builder's structural writes.
+     * Quiet inserts also need a tenant before the gap is opened.
      */
     protected function callPendingAction(): void
     {

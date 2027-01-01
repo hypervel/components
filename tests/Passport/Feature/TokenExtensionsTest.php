@@ -353,8 +353,10 @@ class TokenExtensionsTest extends PassportTestCase
 
         if ($cancelSave) {
             ($grant === 'client_credentials' ? Passport::tokenModel() : Passport::refreshTokenModel())::creating(
-                static function () use (&$cancelSave): bool {
-                    return ! $cancelSave;
+                static function () use (&$cancelSave): void {
+                    if ($cancelSave) {
+                        throw new RuntimeException('Credential persistence was canceled.');
+                    }
                 }
             );
         } elseif ($failure === 'signing') {
@@ -419,8 +421,10 @@ class TokenExtensionsTest extends PassportTestCase
         $exception = new RuntimeException('The custom claims failed.');
 
         if ($cancelSave) {
-            Token::creating(static function () use (&$cancelSave): bool {
-                return ! $cancelSave;
+            Token::creating(static function () use (&$cancelSave): void {
+                if ($cancelSave) {
+                    throw new RuntimeException('Credential persistence was canceled.');
+                }
             });
         } else {
             Passport::accessTokenClaimsUsing(static fn (): never => throw $exception);

@@ -236,7 +236,7 @@ SQL);
         $this->assertDatabaseHas('roles', ['id' => $role->getKey(), 'name' => 'member-after-recovery']);
     }
 
-    public function testDeleteOrFailRollsBackPivotCleanupWithTheSubjectRow(): void
+    public function testDeleteRollsBackPivotCleanupWithTheSubjectRow(): void
     {
         $user = GlobalPartitionUser::create(['email' => 'global@example.com']);
         $role = PartitionedRole::create(['name' => 'member']);
@@ -253,7 +253,7 @@ END
 SQL);
 
         try {
-            $user->deleteOrFail();
+            $user->delete();
             $this->fail('Expected the forced subject row delete failure.');
         } catch (QueryException) {
         } finally {

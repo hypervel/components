@@ -318,7 +318,8 @@ class PartitionModelTest extends PartitionTestCase
 
         $this->setPartition(self::PARTITION_A);
 
-        $this->assertTrue($role->restoreQuietly());
+        $role->restoreQuietly();
+        $this->assertNotSoftDeleted($role);
         $this->assertFalse($role->trashed());
     }
 

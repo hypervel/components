@@ -101,7 +101,7 @@ class ModelAttributesTest extends TestCase
         $metric->fill(['2024' => 15]);
         $this->assertTrue($metric->isDirty());
         $this->assertSame(['2024' => 15, '0' => '["published"]'], $metric->getDirty());
-        $this->assertTrue($metric->save());
+        $metric->save();
         $this->assertTrue($metric->wasChanged('2024'));
         $this->assertSame(['2024' => 15, '0' => ['published']], $metric->fresh()->except('id'));
     }

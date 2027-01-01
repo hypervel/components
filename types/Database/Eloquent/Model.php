@@ -135,7 +135,7 @@ function test(User $user, Post $post, Comment $comment, Article $article, Databa
         assertType('User', $user->loadMorphAvg('parentable', [$alias => ['comments' => []]], $expression));
     }
 
-    assertType('bool', $user->restore());
+    assertType('Closure(): void', $user->restore(...));
     assertType('User', $user->restoreOrCreate());
     assertType('User', $user->createOrRestore());
 

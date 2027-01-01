@@ -325,9 +325,9 @@ class OrFailFailingPivot extends Pivot
 
     public bool $timestamps = false;
 
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
-        parent::save($options);
+        parent::save($touch);
 
         throw new RuntimeException('Pivot save failed.');
     }

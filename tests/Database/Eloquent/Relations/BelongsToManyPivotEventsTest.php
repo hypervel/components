@@ -320,7 +320,7 @@ class BelongsToManyPivotEventsTest extends TestCase
         $pivot = unserialize(serialize($user->rolesInScopeOne($scope)->firstOrFail()))->pivot;
         $pivot->is_active = false;
 
-        $this->assertTrue($pivot->save());
+        $pivot->save();
         $this->assertDatabaseHas('pivot_events_role_user', [
             'user_id' => $user->id,
             'role_id' => $role->id,
@@ -334,7 +334,7 @@ class BelongsToManyPivotEventsTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->assertSame(1, $pivot->delete());
+        $pivot->delete();
         $this->assertDatabaseMissing('pivot_events_role_user', [
             'user_id' => $user->id,
             'role_id' => $role->id,
@@ -423,7 +423,7 @@ class BelongsToManyPivotEventsTest extends TestCase
 
         $pivot->scope_id = 2;
 
-        $this->assertTrue($pivot->save());
+        $pivot->save();
         $this->assertDatabaseHas('pivot_events_role_user_ids', [
             'id' => $pivot->id,
             'scope_id' => 2,

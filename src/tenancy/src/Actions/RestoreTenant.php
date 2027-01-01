@@ -11,7 +11,6 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantRestored;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Throwable;
 
@@ -73,7 +72,7 @@ class RestoreTenant
                     $locked->status = TenantStatus::Suspended;
                     $locked->archived_at = null;
                     $locked->purge_eligible_at = null;
-                    ModelPersistence::save($locked);
+                    $locked->save();
                 });
 
                 $this->locks->releaseAfterTransaction($connection, $lease);

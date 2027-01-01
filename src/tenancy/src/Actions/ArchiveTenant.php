@@ -13,7 +13,6 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantArchived;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Throwable;
 
@@ -82,7 +81,7 @@ class ArchiveTenant
                     $locked->purge_eligible_at = $archivedAt->addDays(
                         $this->config->integer('tenancy.purge.grace_days'),
                     );
-                    ModelPersistence::save($locked);
+                    $locked->save();
                 });
 
                 $this->locks->releaseAfterTransaction($connection, $lease);

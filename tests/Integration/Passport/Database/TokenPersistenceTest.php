@@ -146,12 +146,12 @@ class TokenPersistenceTest extends TestCase
         $this->assertSame(1, $family->newQuery()->count());
     }
 
-    public function testObserverCancellationFailsPersistence(): void
+    public function testObserverRejectionFailsPersistence(): void
     {
-        PersistenceToken::creating(static fn (): bool => false);
+        PersistenceToken::creating(static fn () => throw new RuntimeException('Token rejected.'));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Credential persistence was canceled.');
+        $this->expectExceptionMessage('Token rejected.');
         $this->writer()->persistCode($this->token());
     }
 

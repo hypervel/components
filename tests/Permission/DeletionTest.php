@@ -13,6 +13,7 @@ use Hypervel\Permission\Traits\HasPermissions;
 use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Permission\Fixtures\Models\HasPermissionsOnlyUser;
+use RuntimeException;
 use UnitEnum;
 
 use function array_filter;
@@ -158,9 +159,9 @@ class DeletionTest extends TestCase
             'is_denied' => false,
         ]);
 
-        StandaloneRole::deleting(static fn (): bool => false);
+        StandaloneRole::deleting(static fn () => throw new RuntimeException('Rejected.'));
 
-        $this->assertFalse(DB::transaction(fn (): int|bool|null => $role->delete()));
+        $this->assertThrows(fn () => DB::transaction(fn () => $role->delete()), RuntimeException::class, 'Rejected.');
         $this->assertDatabaseHas(Config::rolesTable(), [$role->getKeyName() => $role->getKey()]);
         $this->assertSame(1, DB::table(Config::modelHasRolesTable())
             ->where(app('config')->get('permission.column_names.role_pivot_key'), $role->getKey())

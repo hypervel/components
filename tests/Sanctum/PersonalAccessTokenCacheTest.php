@@ -425,9 +425,9 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
     public function testCancelledTokenCreationDoesNotInvalidateNegativeCache(): void
     {
         $this->assertNull(PersonalAccessToken::findToken('1|missing'));
-        PersonalAccessToken::creating(static fn (): false => false);
+        PersonalAccessToken::creating(static fn () => throw new RuntimeException('Rejected.'));
 
-        $this->createToken(id: 1);
+        $this->assertThrows(fn () => $this->createToken(id: 1), RuntimeException::class, 'Rejected.');
 
         $this->assertNull($this->modelCacheValue('sanctum:1'));
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => 1]);
@@ -661,33 +661,37 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
         $this->assertTrue($connection->hasModifiedRecords());
     }
 
-    public function testCancelledLastUsedAtUpdateRestoresAttributeWithoutRefreshingCache(): void
+    public function testRejectedLastUsedAtUpdatePreservesCachedTimestamp(): void
     {
         $this->freezeTime();
 
         $token = $this->createToken();
         $lastUsedAt = now()->subHour();
         $token->forceFill(['last_used_at' => $lastUsedAt])->save();
-        $token = $token->fresh();
+        $plainToken = $token->id . '|secret';
+        $token = PersonalAccessToken::findToken($plainToken);
         $lastUsedAt = $token->last_used_at;
 
-        $this->cacheRepository()->put("sanctum:{$token->id}", $token, 300);
-
-        PersonalAccessToken::updating(function (PersonalAccessToken $token): false {
+        $failure = new RuntimeException('Audit rejected.');
+        PersonalAccessToken::updating(function (PersonalAccessToken $token) use ($failure): void {
             $token->getConnection()->recordsHaveBeenModified();
 
-            return false;
+            throw $failure;
         });
 
-        $token->updateLastUsedAt();
+        try {
+            $token->updateLastUsedAt();
+            $this->fail('Expected the audit rejection.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
 
-        $this->assertTrue($token->last_used_at->equalTo($lastUsedAt));
-        $this->assertTrue($token->fresh()->last_used_at->equalTo($lastUsedAt));
         $this->assertTrue($token->getConnection()->hasModifiedRecords());
-        $this->assertInstanceOf(
-            PersonalAccessToken::class,
-            $this->cacheRepository()->getRaw("sanctum:{$token->id}"),
-        );
+        $this->assertTrue($token->fresh()->last_used_at->equalTo($lastUsedAt));
+
+        DB::enableQueryLog();
+        $this->assertTrue(PersonalAccessToken::findToken($plainToken)->last_used_at->equalTo($lastUsedAt));
+        $this->assertSame(0, $this->countQueriesForTable('personal_access_tokens'));
     }
 
     public function testMissingTokenableIsNotCached(): void

@@ -11,6 +11,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function str_contains;
 
@@ -180,7 +181,7 @@ class EloquentModelTest extends DatabaseTestCase
             'count' => 10,
         ]);
 
-        $this->assertNotFalse($this->performPersistedMutation($model, $operation));
+        $this->performPersistedMutation($model, $operation);
 
         if ($operation === 'delete') {
             $this->assertDatabaseMissing('test_model2', ['id' => $model->id]);
@@ -218,17 +219,17 @@ class EloquentModelTest extends DatabaseTestCase
             ->select('name', 'title', 'count')
             ->findOrFail($storedModel->id);
 
-        $this->assertTrue($partialModel->save());
+        $partialModel->save();
 
-        TestModel2::updating(fn () => false);
+        TestModel2::updating(static fn () => throw new RuntimeException('Rejected.'));
 
         $partialModel->name = 'changed';
 
-        $this->assertFalse($partialModel->save());
+        $this->assertThrows(fn () => $partialModel->save(), RuntimeException::class, 'Rejected.');
 
-        TestModel2::deleting(fn () => false);
+        TestModel2::deleting(static fn () => throw new RuntimeException('Rejected.'));
 
-        $this->assertFalse($partialModel->delete());
+        $this->assertThrows(fn () => $partialModel->delete(), RuntimeException::class, 'Rejected.');
         $this->assertDatabaseHas('test_model2', [
             'id' => $storedModel->id,
             'name' => 'original',
@@ -236,10 +237,16 @@ class EloquentModelTest extends DatabaseTestCase
         ]);
     }
 
-    private function performPersistedMutation(TestModel2 $model, string $operation): int|bool|null
+    private function performPersistedMutation(TestModel2 $model, string $operation): void
     {
-        return match ($operation) {
-            'save' => tap($model, fn (TestModel2 $model) => $model->name = 'changed')->save(),
+        if ($operation === 'save') {
+            $model->name = 'changed';
+            $model->save();
+
+            return;
+        }
+
+        match ($operation) {
             'delete' => $model->delete(),
             'increment' => $model->increment('count'),
             'decrement' => $model->decrement('count'),

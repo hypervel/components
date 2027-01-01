@@ -13,10 +13,8 @@ abstract class Model
      * Update the model in the database.
      *
      * @param  array<model-property-key<static>, mixed>  $attributes
-     * @param  array{touch?: null|bool, ...<string, mixed>}  $options
-     * @return bool
      */
-    public function update(array $attributes = [], array $options = []): bool;
+    public function update(array $attributes = [], bool $touch = true): void;
 
     /**
      * Fill the model with an array of attributes.

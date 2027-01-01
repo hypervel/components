@@ -639,8 +639,13 @@ trait InteractsWithPivotTable
      */
     protected function detachUsingCustomClass(mixed $ids): int
     {
-        return $this->getCurrentlyAttachedPivotsForIds($ids)
-            ->reduce(fn (int $carry, Model $record): int => $carry + $record->delete(), 0);
+        $records = $this->getCurrentlyAttachedPivotsForIds($ids);
+
+        foreach ($records as $record) {
+            $record->delete();
+        }
+
+        return $records->count();
     }
 
     /**

@@ -219,7 +219,7 @@ class ModelChangesTest extends TestCase
         $post->save();
         $this->assertSame(0, $post::$calls);
 
-        $post->forceFill(['title' => 'second'])->save(['touch' => false]);
+        $post->forceFill(['title' => 'second'])->save(touch: false);
         $this->assertSame(0, $post::$calls);
 
         $post->forceFill(['title' => 'third'])->save();

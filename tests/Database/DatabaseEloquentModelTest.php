@@ -732,7 +732,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('select "diaa", "fares"', $builder->toSql());
     }
 
-    public function testSaveIsCanceledIfSavingEventReturnsFalse(): void
+    public function testSaveRejectsFalseFromSavingListener(): void
     {
         $model = $this->getMockBuilder(ModelStub::class)->onlyMethods(['newModelQuery'])->getMock();
         $query = $this->newBuilder();
@@ -742,10 +742,12 @@ class DatabaseEloquentModelTest extends TestCase
         $model::setEventDispatcher($events);
         $model->exists = true;
 
-        $this->assertFalse($model->save());
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('must return nothing');
+        $model->save();
     }
 
-    public function testUpdateIsCanceledIfUpdatingEventReturnsFalse(): void
+    public function testUpdateRejectsFalseFromUpdatingListener(): void
     {
         $model = $this->getMockBuilder(ModelStub::class)->onlyMethods(['newModelQuery'])->getMock();
         $query = $this->newBuilder();
@@ -756,7 +758,9 @@ class DatabaseEloquentModelTest extends TestCase
         $model->exists = true;
         $model->foo = 'bar';
 
-        $this->assertFalse($model->save());
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('must return nothing');
+        $model->save();
     }
 
     public function testEventsCanBeFiredWithCustomEventObjects(): void
@@ -769,7 +773,9 @@ class DatabaseEloquentModelTest extends TestCase
         $model::setEventDispatcher($events);
         $model->exists = true;
 
-        $this->assertFalse($model->save());
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('must return nothing');
+        $model->save();
     }
 
     public function testTimestampsAreReturnedAsObjects(): void
@@ -953,7 +959,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model = new ModelStub;
         $model->name = 'taylor';
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertSame(1, $model->id);
         $this->assertTrue($model->exists);
         $this->assertSame('taylor', $connection->scalar('select "name" from "stub" where "id" = 1'));
@@ -962,7 +968,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model = new ModelStub;
         $model->setIncrementing(false);
         $model->name = 'taylor';
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertNull($model->id);
         $this->assertTrue($model->exists);
         $this->assertSame(2, $connection->table('stub')->count());
@@ -1012,12 +1018,17 @@ class DatabaseEloquentModelTest extends TestCase
         $query = new Builder($baseQuery);
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
 
-        $this->assertTrue($model->save());
+        try {
+            $model->save();
+            $this->fail('Expected the insert to be rejected.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('without attributes', $exception->getMessage());
+        }
         $this->assertFalse($model->exists);
         $this->assertFalse($model->wasRecentlyCreated);
     }
 
-    public function testInsertIsCanceledIfCreatingEventReturnsFalse(): void
+    public function testInsertRejectsFalseFromCreatingListener(): void
     {
         $connection = $this->newStubConnection();
         $events = new EventDispatcher;
@@ -1027,7 +1038,12 @@ class DatabaseEloquentModelTest extends TestCase
         $model = new ModelStub;
         $model->name = 'taylor';
 
-        $this->assertFalse($model->save());
+        try {
+            $model->save();
+            $this->fail('Expected the insert to be rejected.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('must return nothing', $exception->getMessage());
+        }
         $this->assertFalse($model->exists);
         $this->assertSame(0, $connection->table('stub')->count());
     }
@@ -1090,7 +1106,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model = new ModelStub;
         $model->name = 'taylor';
 
-        $this->assertFalse($model->saveOrIgnore([], ['name']));
+        $this->assertFalse($model->saveOrIgnore(uniqueBy: ['name']));
         $this->assertFalse($model->exists);
         $this->assertFalse($model->wasRecentlyCreated);
         $this->assertSame(1, $connection->table('stub')->count());
@@ -1148,8 +1164,8 @@ class DatabaseEloquentModelTest extends TestCase
         $model->expects($this->once())->method('updateTimestamps');
 
         $model::setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
-        $events->expects('until')->with('eloquent.saving: ' . $model::class, Argument::same($model))->returns(true);
-        $events->expects('until')->with('eloquent.creating: ' . $model::class, Argument::same($model))->returns(true);
+        $events->expects('dispatchBefore')->with('eloquent.saving: ' . $model::class, Argument::same($model));
+        $events->expects('dispatchBefore')->with('eloquent.creating: ' . $model::class, Argument::same($model));
 
         $this->expectExceptionObject(new LogicException('Cannot use saveOrIgnore on a model without attributes.'));
 
@@ -1163,7 +1179,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model = new ModelStub;
         $model->name = 'taylor';
 
-        $this->assertTrue($model->push());
+        $model->push();
         $this->assertEquals(1, $model->id);
         $this->assertTrue($model->exists);
     }
@@ -1176,7 +1192,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model->name = 'taylor';
         $model->setRelation('relationOne', null);
 
-        $this->assertTrue($model->push());
+        $model->push();
         $this->assertEquals(1, $model->id);
         $this->assertTrue($model->exists);
         $this->assertNull($model->relationOne);
@@ -1193,7 +1209,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model->name = 'taylor';
         $model->setRelation('relationOne', $related1);
 
-        $this->assertTrue($model->push());
+        $model->push();
         $this->assertEquals(1, $model->id);
         $this->assertTrue($model->exists);
         $this->assertEquals(2, $model->relationOne->id);
@@ -1210,7 +1226,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model->name = 'taylor';
         $model->setRelation('relationMany', new Collection([]));
 
-        $this->assertTrue($model->push());
+        $model->push();
         $this->assertEquals(1, $model->id);
         $this->assertTrue($model->exists);
         $this->assertCount(0, $model->relationMany);
@@ -1230,7 +1246,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model->name = 'taylor';
         $model->setRelation('relationMany', new Collection([$related1, $related2]));
 
-        $this->assertTrue($model->push());
+        $model->push();
         $this->assertEquals(1, $model->id);
         $this->assertTrue($model->exists);
         $this->assertCount(2, $model->relationMany);
@@ -1252,10 +1268,11 @@ class DatabaseEloquentModelTest extends TestCase
         }
         $parent->setRelation('children', $children);
 
-        try {
-            $this->assertTrue($parent->push());
-        } catch (RuntimeException $e) {
-            $this->fail($e->getMessage());
+        $parent->push();
+
+        $this->assertSame(1, $parent->saves);
+        foreach ($children as $child) {
+            $this->assertSame(1, $child->saves);
         }
     }
 
@@ -2945,8 +2962,8 @@ class DatabaseEloquentModelTest extends TestCase
         $events->expects('listen')->with('eloquent.saved: Hypervel\Tests\Database\DatabaseEloquentModelTest\SaveStub', TestObserverStub::class . '@saved');
         SaveStub::setEventDispatcher($events);
         $dispatched = [];
-        $events->allows('until')->resolves(function (...$arguments) use (&$dispatched): void {
-            $dispatched[] = ['until', ...$arguments];
+        $events->allows('dispatchBefore')->resolves(function (...$arguments) use (&$dispatched): void {
+            $dispatched[] = ['dispatchBefore', ...$arguments];
         });
         $events->allows('dispatch')->resolves(function (...$arguments) use (&$dispatched): void {
             $dispatched[] = ['dispatch', ...$arguments];
@@ -2972,7 +2989,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model->save();
 
         $this->assertSame([
-            ['until', 'eloquent.saving: ' . SaveStub::class, $model],
+            ['dispatchBefore', 'eloquent.saving: ' . SaveStub::class, $model],
             ['dispatch', 'eloquent.saved: ' . SaveStub::class, $model],
         ], $dispatched);
 
@@ -3273,7 +3290,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $events->getArrayCopy());
     }
 
-    public function testIncrementReturnsFalseWhenUpdatingEventIsCancelled(): void
+    public function testUpdatingListenerCanRejectIncrement(): void
     {
         $model = Double::for(new ModelStub)->passthru();
         $model->exists = true;
@@ -3281,11 +3298,16 @@ class DatabaseEloquentModelTest extends TestCase
         $model->expects('newQueryWithoutScopes')->never();
 
         $model->setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
-        $events->expects('until')
+        $events->expects('dispatchBefore')
             ->with('eloquent.updating: ' . $model::class, Argument::same($model))
-            ->returns(false);
+            ->throws($failure = new RuntimeException('Rejected.'));
 
-        $this->assertFalse($model->publicIncrement('foo'));
+        try {
+            $model->increment('foo');
+            $this->fail('Expected the increment to be rejected.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
         $this->assertSame(2, $model->foo);
     }
 
@@ -3305,13 +3327,13 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = $this->recordEvents();
 
-        $model->publicIncrementEachQuietly(['foo' => 1, 'bar' => 2]);
+        $model->incrementEachQuietly(['foo' => 1, 'bar' => 2]);
 
         $this->assertSame(3, $model->foo);
         $this->assertSame(7, $model->bar);
         $this->assertFalse($model->isDirty());
 
-        $model->publicIncrementEachQuietly(['foo' => 1], ['category' => 1]);
+        $model->incrementEachQuietly(['foo' => 1], ['category' => 1]);
 
         $this->assertSame(4, $model->foo);
         $this->assertSame(1, $model->category);
@@ -3335,13 +3357,13 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = $this->recordEvents();
 
-        $model->publicDecrementEachQuietly(['foo' => 3, 'bar' => 2]);
+        $model->decrementEachQuietly(['foo' => 3, 'bar' => 2]);
 
         $this->assertSame(7, $model->foo);
         $this->assertSame(3, $model->bar);
         $this->assertFalse($model->isDirty());
 
-        $model->publicDecrementEachQuietly(['foo' => 1], ['category' => 1]);
+        $model->decrementEachQuietly(['foo' => 1], ['category' => 1]);
 
         $this->assertSame(6, $model->foo);
         $this->assertSame(1, $model->category);
@@ -4043,10 +4065,19 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayNotHasKey('asToObjectCast', $model->getAttributes());
     }
 
-    public function testUpdatingNonExistentModelFails(): void
+    #[TestWith(['update'])]
+    #[TestWith(['refresh'])]
+    #[TestWith(['refreshForUpdate'])]
+    #[TestWith(['restore'])]
+    #[TestWith(['touch'])]
+    #[TestWith(['increment', ['votes']])]
+    #[TestWith(['decrement', ['votes']])]
+    public function testOperationsRequireAStoredModel(string $method, array $arguments = []): void
     {
-        $model = new ModelStub;
-        $this->assertFalse($model->update());
+        $model = new GetCastsSoftDeletingBootingStub;
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Cannot call {$method}() on an unsaved");
+        $model->{$method}(...$arguments);
     }
 
     public function testIssetBehavesCorrectlyWithAttributesAndRelationships(): void
@@ -4088,7 +4119,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model = new ModelStub;
 
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertSame(1, $model->id);
     }
 
@@ -4098,7 +4129,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model = new KeyTypeModelStub;
 
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertSame('1', $model->id);
     }
 
@@ -4601,13 +4632,35 @@ class DatabaseEloquentModelTest extends TestCase
         CarbonImmutable::setTestNow($now = CarbonImmutable::now());
 
         $model = Double::for(new ModelStub)->passthru();
-        $model->expects('save')->returns(true);
+        $model->exists = true;
+        $model->expects('save');
 
-        $result = $model->touch(['published_at', 'verified_at']);
+        $model->touch(['published_at', 'verified_at']);
 
-        $this->assertTrue($result);
         $this->assertEquals($now->toDateTimeString(), $model->published_at->toDateTimeString());
         $this->assertEquals($now->toDateTimeString(), $model->verified_at->toDateTimeString());
+    }
+
+    #[TestWith([ModelWithUpdatedAtNull::class])]
+    #[TestWith([ModelWithoutTimestamps::class])]
+    public function testTouchRequiresAnExplicitColumnWithoutAnUpdateTimestamp(string $class): void
+    {
+        $model = new $class;
+        $model->exists = true;
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Specify a timestamp column');
+        $class::withoutTimestamps(fn () => $model->touch());
+    }
+
+    public function testWithoutTimestampsSkipsTheDefaultTouch(): void
+    {
+        $model = new ModelStub;
+        $model->exists = true;
+
+        ModelStub::withoutTimestamps(fn () => $model->touch());
+
+        $this->assertFalse($model->isDirty());
     }
 
     public function testTouchingModelWithTimestamps(): void
@@ -5466,27 +5519,6 @@ class ModelStub extends Model
         $this->attributes['password_hash'] = sha1($value);
     }
 
-    public function publicIncrement($column, $amount = 1, $extra = [])
-    {
-        return $this->increment($column, $amount, $extra);
-    }
-
-    /**
-     * Expose quiet multi-column increments for testing.
-     */
-    public function publicIncrementEachQuietly(array $columns, array $extra = []): int
-    {
-        return $this->incrementEachQuietly($columns, $extra);
-    }
-
-    /**
-     * Expose quiet multi-column decrements for testing.
-     */
-    public function publicDecrementEachQuietly(array $columns, array $extra = []): int
-    {
-        return $this->decrementEachQuietly($columns, $extra);
-    }
-
     public function belongsToStub()
     {
         return $this->belongsTo(SaveStub::class);
@@ -5640,17 +5672,13 @@ class SaveStub extends Model
 
     protected array $guarded = [];
 
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
-        if ($this->fireModelEvent('saving') === false) {
-            return false;
-        }
+        $this->fireModelEvent('saving', true);
 
         $_SERVER['__eloquent.saved'] = true;
 
         $this->fireModelEvent('saved', false);
-
-        return true;
     }
 
     public function setIncrementing(bool $value): static
@@ -6257,6 +6285,8 @@ class Address implements Castable
 
 class RecursiveRelationshipsStub extends Model
 {
+    public int $saves = 0;
+
     public array $fillable = ['id', 'parent_id'];
 
     protected static WeakMap $recursionDetectionCache;
@@ -6272,20 +6302,20 @@ class RecursiveRelationshipsStub extends Model
         }
     }
 
-    public function push(): bool
+    public function push(): void
     {
         try {
             $this->stepIn();
 
-            return parent::push();
+            parent::push();
         } finally {
             $this->stepOut();
         }
     }
 
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
-        return true;
+        ++$this->saves;
     }
 
     public function relationsToArray(): array

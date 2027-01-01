@@ -214,9 +214,10 @@ class NotificationSender
             return true;
         }
 
-        return $this->events->until(
-            new NotificationSending($notifiable, $notification, $channel)
-        ) !== false;
+        $event = new NotificationSending($notifiable, $notification, $channel);
+        $this->events->dispatchBefore($event);
+
+        return ! $event->canceled;
     }
 
     /**

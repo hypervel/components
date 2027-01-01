@@ -964,20 +964,21 @@ class GuardTest extends DatabaseTestCase
         $this->assertNotNull($token->fresh()->last_used_at);
     }
 
-    public function testCancelledLastUsedAtUpdateDoesNotFailAuthentication(): void
+    public function testRejectedLastUsedAtUpdateStopsAuthentication(): void
     {
-        [$user, $token, $plainToken] = $this->createUserWithToken();
+        [, $token, $plainToken] = $this->createUserWithToken();
+        $failure = new RuntimeException('Audit rejected.');
+        PersonalAccessToken::updating(static fn (): never => throw $failure);
+        $this->withoutExceptionHandling();
 
-        PersonalAccessToken::updating(static fn (): false => false);
-
-        $this->withHeaders([
-            'Authorization' => 'Bearer ' . $plainToken,
-        ])->getJson('/test/last-used-at')
-            ->assertOk()
-            ->assertJson([
-                'authenticated' => true,
-                'last_used_at' => null,
-            ]);
+        try {
+            $this->withHeaders([
+                'Authorization' => 'Bearer ' . $plainToken,
+            ])->getJson('/test/last-used-at');
+            $this->fail('Expected the audit rejection.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
 
         $this->assertNull($token->fresh()->last_used_at);
     }

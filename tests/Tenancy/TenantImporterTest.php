@@ -1929,13 +1929,15 @@ class TenantImporterTest extends TestCase
         $this->assertSame(DB::transactionLevel(), $observed[0]['txLevel']);
 
         $veto = true;
-        Tenant::updating(static function (Tenant $tenant) use (&$veto): bool {
-            return ! $veto || ! $tenant->isDirty('import_finalization');
+        Tenant::updating(static function (Tenant $tenant) use (&$veto): void {
+            if ($veto && $tenant->isDirty('import_finalization')) {
+                throw new TenancyException('Finalization rejected.');
+            }
         });
         $this->assertThrows(
             fn () => $importer->import($manifest->tenantKey, $operationUuid, $manifest->hash(), 'tenancy-export', $path, $cursor),
             TenancyException::class,
-            'cancelled the save',
+            'Finalization rejected.',
         );
         $this->assertNull(Tenant::findOrFail($manifest->tenantKey)->import_finalization);
         $veto = false;

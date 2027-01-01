@@ -16,6 +16,7 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
+use RuntimeException;
 
 use function sha1;
 
@@ -37,7 +38,7 @@ class EmailVerificationRequestTest extends TestCase
     {
         $user = $this->mockUser(123, 'user@example.com');
         $user->allows('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified')->returns(true);
+        $user->expects('markEmailAsVerified');
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
@@ -74,7 +75,7 @@ class EmailVerificationRequestTest extends TestCase
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified')->returns(true);
+        $user->expects('markEmailAsVerified');
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
@@ -89,7 +90,7 @@ class EmailVerificationRequestTest extends TestCase
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified')->returns(false);
+        $user->expects('markEmailAsVerified')->throws(new RuntimeException('Verification rejected.'));
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
@@ -107,7 +108,7 @@ class EmailVerificationRequestTest extends TestCase
         $user->allows('getAuthIdentifier')->returns(123);
         $user->allows('getEmailForVerification')->returns('user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified')->returns(true);
+        $user->expects('markEmailAsVerified');
 
         $this->assertNotInstanceOf(MustVerifyEmail::class, $user);
 
@@ -130,7 +131,7 @@ class EmailVerificationRequestTest extends TestCase
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified')->returns(true);
+        $user->expects('markEmailAsVerified');
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))

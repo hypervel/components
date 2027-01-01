@@ -277,11 +277,11 @@ class MorphToManyPivotEventsTest extends TestCase
         $relation = $post->tagsWithPivot()
             ->wherePivot(fn (Builder $query): Builder => $query->where('scope_id', 1));
 
-        $deleted = $hydrated
-            ? unserialize(serialize($relation->firstOrFail()))->pivot->delete()
-            : $relation->detach($tag->id);
-
-        $this->assertSame(1, $deleted);
+        if ($hydrated) {
+            unserialize(serialize($relation->firstOrFail()))->pivot->delete();
+        } else {
+            $this->assertSame(1, $relation->detach($tag->id));
+        }
 
         // Video should still have the tag
         $this->assertDatabaseHas('pivot_events_taggables', [

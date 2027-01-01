@@ -1878,48 +1878,26 @@ Notification::assertSentOnDemand(
 <a name="notification-sending-event"></a>
 #### Notification Sending Event
 
-When a notification is sending, the `Hypervel\Notifications\Events\NotificationSending` event is dispatched by the notification system. This contains the "notifiable" entity and the notification instance itself. You may create [event listeners](/docs/{{version}}/events) for this event within your application:
+To skip a channel for one recipient, call `cancel()` in a synchronous `NotificationSending` listener. Other listeners still run. The event exposes the `notifiable`, `notification` and `channel`.
 
 ```php
+use App\Models\User;
 use Hypervel\Notifications\Events\NotificationSending;
 
-class CheckNotificationStatus
+final class CheckMailPreference
 {
-    /**
-     * Handle the event.
-     */
     public function handle(NotificationSending $event): void
     {
-        // ...
+        $recipient = $event->notifiable;
+
+        if ($event->channel === 'mail' && $recipient instanceof User && ! $recipient->wantsEmail()) {
+            $event->cancel();
+        }
     }
 }
 ```
 
-The notification will not be sent if an event listener for the `NotificationSending` event returns `false` from its `handle` method:
-
-```php
-/**
- * Handle the event.
- */
-public function handle(NotificationSending $event): bool
-{
-    return false;
-}
-```
-
-Within an event listener, you may access the `notifiable`, `notification`, and `channel` properties on the event to learn more about the notification recipient or the notification itself:
-
-```php
-/**
- * Handle the event.
- */
-public function handle(NotificationSending $event): void
-{
-    // $event->channel
-    // $event->notifiable
-    // $event->notification
-}
-```
+`NotificationSending` and the attempt's outcome (`NotificationDelivered`, `NotificationSkipped` or `NotificationFailed`) run inside [deferred event blocks](/docs/{{version}}/events#deferring-events). Use `NotificationSent` for work that can wait until the block succeeds.
 
 <a name="notification-skipped-event"></a>
 #### Notification Skipped Event

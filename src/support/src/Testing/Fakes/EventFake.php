@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Support\Testing\Fakes;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
@@ -14,12 +15,13 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\ReflectsClosures;
+use LogicException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use ReflectionFunction;
 
 use function array_merge;
 use function count;
-use function func_get_args;
+use function func_num_args;
 use function is_int;
 use function is_object;
 use function is_string;
@@ -334,20 +336,38 @@ class EventFake implements Fake, DispatcherContract
     {
     }
 
-    /**
-     * Fire an event and call the listeners.
-     */
-    public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
+    public function dispatch(object|string $event, mixed $payload = []): void
     {
-        $name = is_object($event) ? $event::class : (string) $event;
-
-        if ($this->shouldFakeEvent($name, $payload)) {
-            $this->fakeEvent($event, $name, func_get_args());
-
-            return null;
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Event dispatch no longer accepts a halt flag. Use a before event to control the operation.');
         }
 
-        return $this->dispatcher->dispatch($event, $payload, $halt);
+        $name = is_object($event) ? $event::class : $event;
+
+        if ($this->shouldFakeEvent($name, $payload)) {
+            $this->fakeEvent($event, $name, func_num_args() === 1 ? [$event] : [$event, $payload]);
+
+            return;
+        }
+
+        $this->dispatcher->dispatch($event, $payload);
+    }
+
+    public function dispatchBefore(object|string $event, mixed $payload = []): void
+    {
+        if ($event instanceof ShouldDispatchAfterCommit) {
+            throw new LogicException('A before event cannot implement ShouldDispatchAfterCommit.');
+        }
+
+        $name = is_object($event) ? $event::class : $event;
+
+        if ($this->shouldFakeEvent($name, $payload)) {
+            $this->events[$name][] = func_num_args() === 1 ? [$event] : [$event, $payload];
+
+            return;
+        }
+
+        $this->dispatcher->dispatchBefore($event, $payload);
     }
 
     /**
@@ -441,14 +461,6 @@ class EventFake implements Fake, DispatcherContract
     public function isDeferring(): bool
     {
         return $this->dispatcher->isDeferring();
-    }
-
-    /**
-     * Dispatch an event and call the listeners.
-     */
-    public function until(object|string $event, mixed $payload = []): mixed
-    {
-        return $this->dispatch($event, $payload, true);
     }
 
     /**

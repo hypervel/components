@@ -14,7 +14,6 @@ use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 
 use function is_string;
 
@@ -142,9 +141,9 @@ class TenantSettings
 
             $locked->setAttribute('settings', $mutator($settings));
             if ($finalizing) {
-                $locked->withLifecycleMutation(static fn () => ModelPersistence::save($locked));
+                $locked->withLifecycleMutation(static fn () => $locked->save());
             } else {
-                ModelPersistence::save($locked);
+                $locked->save();
             }
 
             if ($claimed) {

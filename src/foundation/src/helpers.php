@@ -493,9 +493,13 @@ if (! function_exists('event')) {
     /**
      * Dispatch an event and call the listeners.
      */
-    function event(mixed ...$args): mixed
+    function event(object|string $event, mixed $payload = []): void
     {
-        return app('events')->dispatch(...$args);
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Event dispatch no longer accepts a halt flag. Use a before event to control the operation.');
+        }
+
+        app('events')->dispatch($event, $payload);
     }
 }
 

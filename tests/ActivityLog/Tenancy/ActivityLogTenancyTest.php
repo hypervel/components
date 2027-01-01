@@ -211,7 +211,7 @@ class ActivityLogTenancyTest extends TestCase
         $direct = new Activity;
         $direct->log_name = 'default';
         $direct->description = 'direct-save';
-        $this->assertTrue($direct->save());
+        $direct->save();
         $this->assertTrue(Str::isUuid((string) $direct->id, 7));
         $this->assertSame($tenantA->id, $direct->tenant_id);
         $this->assertSame(1, Activity::query()->whereKey($direct->id)->delete());
@@ -301,7 +301,7 @@ class ActivityLogTenancyTest extends TestCase
         $tenancy->setTenant($tenantB);
         $this->assertNull(CustomTenantActivity::find($custom->id));
         $custom->description = 'cross-tenant-mutation';
-        $this->assertThrows(static fn (): bool => $custom->save(), TenantMismatchException::class);
+        $this->assertThrows(static fn () => $custom->save(), TenantMismatchException::class);
 
         // Subclass that explicitly uses TenantScoped gets UUIDv7 without duplicate hooks.
         $tenancy->setTenant($tenantA);
@@ -433,7 +433,7 @@ class ActivityLogTenancyTest extends TestCase
                     $direct = new Activity;
                     $direct->log_name = 'default';
                     $direct->description = 'late-direct-global';
-                    $this->assertTrue($direct->save());
+                    $direct->save();
                     $this->assertIsInt($direct->id);
 
                     $this->assertSame(

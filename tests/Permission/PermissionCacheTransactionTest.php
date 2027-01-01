@@ -781,7 +781,7 @@ class PermissionCacheTransactionTest extends TestCase
         $user->exists = false;
         $user->setAttribute($user->getKeyName(), null);
 
-        $subjectConnection->transaction(fn (): bool => $user->save());
+        $subjectConnection->transaction(fn () => $user->save());
 
         $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
         $this->assertTrue($user->hasRole($role));
@@ -795,9 +795,9 @@ class PermissionCacheTransactionTest extends TestCase
         $user->assignRole($role);
         $role->givePermissionTo($permission);
 
-        AliasedPermissionRole::deleting(static fn (): bool => false);
+        AliasedPermissionRole::deleting(static fn () => throw new RuntimeException('Rejected.'));
 
-        $this->assertFalse($role->delete());
+        $this->assertThrows(fn () => $role->delete(), RuntimeException::class, 'Rejected.');
         $this->assertSame(0, $permissionConnection->transactionLevel());
         $this->assertSame(1, $permissionConnection->table('roles')->where('id', $role->getKey())->count());
         $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());

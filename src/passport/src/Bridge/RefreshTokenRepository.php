@@ -17,8 +17,6 @@ use function array_intersect_key;
 
 class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 {
-    use PersistsTokens;
-
     /**
      * Create a new repository instance.
      */
@@ -83,7 +81,7 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
                     $family->setAttribute($family->getKeyName(), $issuance->refreshTokenFamilyId);
                 }
 
-                $this->saveToken($family);
+                $family->save();
                 $familyId = $family->getKey();
             }
 
@@ -98,7 +96,7 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
                 'expires_at' => $refreshTokenEntity->getExpiryDateTime(),
             ]);
 
-            $this->saveToken($token);
+            $token->save();
 
             $token->getConnection()->afterCommitOrNow(function () use ($id, $accessTokenId): void {
                 if ($this->events->hasListeners(RefreshTokenCreated::class)) {

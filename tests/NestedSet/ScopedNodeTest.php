@@ -7,6 +7,8 @@ namespace Hypervel\Tests\NestedSet;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\NestedSet\Fixtures\Models\MenuItem;
+use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class ScopedNodeTest extends ScopedNodeTestBase
 {
@@ -43,11 +45,56 @@ class ScopedNodeTest extends ScopedNodeTestBase
         return $number;
     }
 
+    #[TestWith(['saving'])]
+    #[TestWith(['updating'])]
+    public function testObserverCannotChangeTheTreeScope(string $event): void
+    {
+        MenuItem::{$event}(static function (MenuItem $item): void {
+            $item->menu_id = 2;
+        });
+        $node = MenuItem::findOrFail(5);
+        $node->title = 'changed';
+
+        $this->assertThrows(fn () => $node->save(), LogicException::class, 'scope attribute [menu_id]');
+        $this->assertSame(1, $node->fresh()->menu_id);
+    }
+
+    public function testCounterCannotChangeTheParent(): void
+    {
+        $node = MenuItem::findOrFail(5);
+
+        $this->assertThrows(fn () => $node->increment('views', 1, ['parent_id' => 1]), LogicException::class, 'save()');
+        $this->assertTreeNotBroken(1);
+    }
+
+    public function testPartialCounterChecksTheScopeOnlyWhenSupplied(): void
+    {
+        $node = MenuItem::query()->select(['id', 'views'])->findOrFail(5);
+        DB::flushQueryLog();
+
+        $node->increment('views');
+        $this->assertCount(1, DB::getQueryLog());
+
+        $node->increment('views', 1, ['menu_id' => 1]);
+        $this->assertSame(2, $node->fresh()->views);
+    }
+
+    public function testCounterRejectsAScopeChangeEvenWhenAnObserverResetsIt(): void
+    {
+        MenuItem::updating(static function (MenuItem $item): void {
+            $item->menu_id = 1;
+        });
+        $node = MenuItem::findOrFail(5);
+
+        $this->assertThrows(fn () => $node->incrementEach(['views' => 1], ['menu_id' => 2]), LogicException::class, 'scope attribute [menu_id]');
+        $this->assertSame(1, $node->fresh()->menu_id);
+    }
+
     public function testPresentNullScopeCanBePersisted(): void
     {
         $node = new NullableMenuItem(['menu_id' => null, 'title' => 'null scope']);
 
-        $this->assertTrue($node->save());
+        $node->save();
         $this->assertNull($node->menu_id);
         $this->assertSame(0, $node->getDepth());
     }

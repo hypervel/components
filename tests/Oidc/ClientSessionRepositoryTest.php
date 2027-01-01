@@ -75,7 +75,7 @@ class ClientSessionRepositoryTest extends FeatureTestCase
 
     public function testCanceledCreationCannotBeMistakenForRecordedParticipation(): void
     {
-        ClientSession::creating(static fn (): bool => false);
+        ClientSession::creating(static fn () => throw new RuntimeException('OIDC client session persistence was canceled.'));
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('OIDC client session persistence was canceled.');
         $this->app->make(ClientSessionRepository::class)->record(

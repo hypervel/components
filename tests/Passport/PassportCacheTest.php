@@ -712,7 +712,7 @@ class PassportCacheTest extends TestCase
             };
 
             if ($path === 'query-wrapper') {
-                $this->assertFalse($access->revoke());
+                $access->revoke();
             }
 
             $this->assertTrue(Token::findToken($token->id)->revoked);

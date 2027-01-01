@@ -421,7 +421,7 @@ class SanctumAuthenticationFlowTest extends TestCase
         $other = $this->tenant('other');
         $suspended = $this->tenant('suspended');
         $suspended->status = TenantStatus::Suspended;
-        $suspended->withLifecycleMutation(static fn (): bool => $suspended->save());
+        $suspended->withLifecycleMutation(static fn () => $suspended->save());
 
         $tenancy = $this->app->make(TenancyManager::class);
         foreach ([

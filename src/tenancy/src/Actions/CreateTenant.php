@@ -12,7 +12,6 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantCreated;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantDomainManager;
 
@@ -63,7 +62,7 @@ class CreateTenant
                 $attributes['status'] = $status;
                 $attributes['settings'] ??= [];
                 $tenant->fill($attributes);
-                ModelPersistence::save($tenant);
+                $tenant->save();
 
                 foreach (array_keys($this->config->array(
                     'tenancy.domains.platform_domains',

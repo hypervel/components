@@ -42,7 +42,9 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Database\Fixtures\Enums\Bar;
 use Hypervel\Tests\Database\Fixtures\Models\Integration\Post as IgnoringTouchPost;
 use Hypervel\Tests\Database\Fixtures\Models\Integration\User as IgnoringTouchUser;
+use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Stringable;
 use UnitEnum;
 
@@ -385,7 +387,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
             $table->string('status')->default('active');
         });
 
-        $this->assertTrue($user->save());
+        $user->save();
         $this->assertSame(['id' => 1, 'status' => 'active'], $user->getAttributes());
     }
 
@@ -409,7 +411,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $user->name = 'Taylor';
 
-        $this->assertTrue($user->save());
+        $user->save();
         $this->assertSame(['name' => 'Taylor', 'id' => '12e45678', 'status' => 'active'], $user->getAttributes());
     }
 
@@ -1006,12 +1008,20 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame(7, $counter->fresh()->foo);
     }
 
-    public function testIncrementEachOnANonExistingModelUpdatesEveryRow(): void
+    public function testIncrementEachRequiresAnExplicitQueryToUpdateEveryRow(): void
     {
         Counter::create(['foo' => 1]);
         Counter::create(['foo' => 2]);
 
-        $this->assertSame(2, (new Counter)->incrementEach(['foo' => 1]));
+        try {
+            (new Counter)->incrementEach(['foo' => 1]);
+            $this->fail('An unsaved model must not update the table.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('unsaved', $exception->getMessage());
+            $this->assertStringContainsString('query()->where(...)->incrementEach()', $exception->getMessage());
+        }
+
+        $this->assertSame(2, Counter::query()->incrementEach(['foo' => 1]));
 
         $this->assertSame([2, 3], Counter::orderBy('id')->pluck('foo')->all());
     }
@@ -1079,18 +1089,22 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame([], $events->getArrayCopy());
     }
 
-    public function testIncrementEachReturnsFalseWhenTheUpdatingEventIsCancelled(): void
+    public function testUpdatingListenerCanRejectIncrementEach(): void
     {
         $counter = Counter::create(['foo' => 1]);
 
         $events = new Dispatcher;
-        $events->listen('eloquent.updating: ' . Counter::class, fn () => false);
+        $failure = new RuntimeException('Rejected.');
+        $events->listen('eloquent.updating: ' . Counter::class, static fn () => throw $failure);
         Eloquent::setEventDispatcher($events);
 
-        $this->assertFalse($counter->incrementEach(['foo' => 1]));
+        try {
+            $counter->incrementEach(['foo' => 1]);
+            $this->fail('Expected the listener to reject the increment.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
 
-        // Attributes are set before the event fires, matching increment() behavior.
-        // The in-memory value changes but the database is not updated.
         $this->assertSame(2, $counter->foo);
         Eloquent::unsetEventDispatcher();
         $this->assertSame(1, $counter->fresh()->foo);
@@ -1106,7 +1120,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $counter->name = 'abigail';
 
-        $this->assertTrue($counter->save());
+        $counter->save();
         $this->assertSame(['eloquent.saving', 'eloquent.updating', 'eloquent.updated', 'eloquent.saved'], $events->getArrayCopy());
         $this->assertSame('abigail', $counter->fresh()->name);
         $this->assertSame(99, $counter->fresh()->foo);
@@ -1120,7 +1134,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $counter->id = 100;
         $counter->foo = 2;
 
-        $this->assertTrue($counter->save());
+        $counter->save();
         $this->assertNull(Counter::find($originalKey));
         $this->assertSame(2, Counter::find(100)->foo);
     }
@@ -1798,10 +1812,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
     public function testCreatingModelWithEmptyAttributes(): void
     {
-        $model = NonIncrementing::create([]);
-
-        $this->assertFalse($model->exists);
-        $this->assertFalse($model->wasRecentlyCreated);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('non-incrementing model without attributes');
+        NonIncrementing::create([]);
     }
 
     public function testChunk(): void
@@ -3113,14 +3126,14 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertNull($photo->imageable);
     }
 
-    public function testSaveOrFail(): void
+    public function testSaveInTransaction(): void
     {
         $date = '1970-01-01';
         $post = new Post([
             'user_id' => 1, 'name' => 'Post', 'created_at' => $date, 'updated_at' => $date,
         ]);
 
-        $this->assertTrue($post->saveOrFail());
+        $post->getConnection()->transaction(fn () => $post->save());
         $this->assertEquals(1, Post::count());
     }
 
@@ -3140,7 +3153,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertEquals(['x' => 0, 'y' => 1, 'a' => ['b' => 3]], $model->json);
     }
 
-    public function testSaveOrFailWithDuplicatedEntry(): void
+    public function testSaveInTransactionWithDuplicatedEntry(): void
     {
         $this->expectException(QueryException::class);
         $this->expectExceptionMessageIsOrContains('SQLSTATE[23000]:');
@@ -3154,7 +3167,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
             'id' => 1, 'user_id' => 1, 'name' => 'Post', 'created_at' => $date, 'updated_at' => $date,
         ]);
 
-        $post->saveOrFail();
+        $post->getConnection()->transaction(fn () => $post->save());
     }
 
     public function testMultiInsertsWithDifferentValues(): void
@@ -3199,16 +3212,12 @@ class DatabaseEloquentIntegrationTest extends TestCase
         });
     }
 
-    public function testNestedTransactionsUsingSaveOrFailWillSucceed(): void
+    public function testSaveInNestedTransactionCommits(): void
     {
         $user = User::create(['email' => 'taylor@laravel.com']);
         $this->connection()->transaction(function () use ($user) {
-            try {
-                $user->email = 'otwell@laravel.com';
-                $user->saveOrFail();
-            } catch (Exception) {
-                // ignore the exception
-            }
+            $user->email = 'otwell@laravel.com';
+            $user->getConnection()->transaction(fn () => $user->save());
 
             $user = User::first();
             $this->assertSame('otwell@laravel.com', $user->email);
@@ -3216,16 +3225,17 @@ class DatabaseEloquentIntegrationTest extends TestCase
         });
     }
 
-    public function testNestedTransactionsUsingSaveOrFailWillFails(): void
+    public function testSaveInNestedTransactionRollsBackOnFailure(): void
     {
         $user = User::create(['email' => 'taylor@laravel.com']);
         $this->connection()->transaction(function () use ($user) {
             try {
                 $user->id = 'invalid';
                 $user->email = 'otwell@laravel.com';
-                $user->saveOrFail();
-            } catch (Exception) {
-                // ignore the exception
+                $user->getConnection()->transaction(fn () => $user->save());
+                $this->fail('Expected the invalid key to fail.');
+            } catch (QueryException) {
+                $this->assertSame(1, $user->getConnection()->transactionLevel());
             }
 
             $user = User::first();
@@ -4471,7 +4481,7 @@ class GeneratedUser extends Eloquent
     /**
      * Record the name seen by the created and updated events.
      */
-    protected function fireModelEvent(string $event, bool $halt = true): mixed
+    protected function fireModelEvent(string $event, bool $before): void
     {
         if ($event === 'created') {
             static::$createdName = $this->name;
@@ -4479,7 +4489,7 @@ class GeneratedUser extends Eloquent
             static::$updatedName = $this->name;
         }
 
-        return parent::fireModelEvent($event, $halt);
+        parent::fireModelEvent($event, $before);
     }
 }
 
@@ -4531,14 +4541,14 @@ class IncrementedGeneratedTotal extends GeneratedTotal
     /**
      * Change the key once while the model is updating.
      */
-    protected function fireModelEvent(string $event, bool $halt = true): mixed
+    protected function fireModelEvent(string $event, bool $before): void
     {
         if ($event === 'updating' && static::$updatingKey !== null) {
             $this->id = static::$updatingKey;
             static::$updatingKey = null;
         }
 
-        return parent::fireModelEvent($event, $halt);
+        parent::fireModelEvent($event, $before);
     }
 }
 

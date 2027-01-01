@@ -9,7 +9,6 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantSuspended;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 
 use function in_array;
@@ -58,7 +57,7 @@ class SuspendTenant
 
             $locked->withLifecycleMutation(function () use ($locked): void {
                 $locked->status = TenantStatus::Suspended;
-                ModelPersistence::save($locked);
+                $locked->save();
             });
 
             $connection->afterCommit(function () use ($locked): void {

@@ -53,14 +53,14 @@ class EloquentPersistenceTest extends TestCase
             $loaded->day = '2026-09-10';
             $loaded->labels = ['region' => 'us'];
             $loaded->tags = ['worker'];
-            $this->assertTrue($loaded->save());
+            $loaded->save();
             $this->assertFalse($loaded->isDirty());
 
             $updated = $prototype->newQuery()->findOrFail('event');
             $this->assertSame('2026-09-10', $updated->day->format('Y-m-d'));
             $this->assertSame('us', $updated->labels['region']);
             $this->assertSame(['worker'], $updated->tags);
-            $this->assertTrue($updated->delete());
+            $updated->delete();
             $this->assertSame(0, $prototype->newQuery()->count());
         } finally {
             $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
@@ -105,19 +105,19 @@ class EloquentPersistenceTest extends TestCase
             $this->assertSame(0, $query->touch());
             $this->assertSame('15:00:00.222222', $event->fresh()->updated_at->format('H:i:s.u'));
             Date::setTestNow('2026-09-09 16:00:00.333333');
-            $this->assertTrue($event->touch());
+            $event->touch();
             $this->assertSame('16:00:00.333333', $event->fresh()->updated_at->format('H:i:s.u'));
 
             Date::setTestNow('2026-09-09 17:00:00.444444');
-            $this->assertTrue($event->delete());
+            $event->delete();
             $this->assertTrue($event->trashed());
             $this->assertSame(0, $prototype->newQuery()->count());
             $trashed = $prototype->newQuery()->withTrashed()->findOrFail('event');
             $this->assertSame('17:00:00.444444', $trashed->deleted_at->format('H:i:s.u'));
             $this->assertSame('17:00:00.444444', $trashed->updated_at->format('H:i:s.u'));
-            $this->assertTrue($trashed->restore());
+            $trashed->restore();
             $this->assertSame(1, $prototype->newQuery()->count());
-            $this->assertTrue($trashed->forceDelete());
+            $trashed->forceDelete();
             $this->assertSame(0, $prototype->newQuery()->withTrashed()->count());
         } finally {
             $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");

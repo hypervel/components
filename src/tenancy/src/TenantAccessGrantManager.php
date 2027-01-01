@@ -14,7 +14,6 @@ use Hypervel\Tenancy\Exceptions\TenantAccessGrantException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
-use Hypervel\Tenancy\Support\ModelPersistence;
 
 use function in_array;
 
@@ -74,7 +73,7 @@ class TenantAccessGrantManager
                                 'is_active' => true,
                             ]);
 
-                            ModelPersistence::save($grant);
+                            $grant->save();
 
                             return $grant;
                         });
@@ -128,7 +127,7 @@ class TenantAccessGrantManager
                         return;
                     }
 
-                    ModelPersistence::delete($grant);
+                    $grant->delete();
                 });
             },
         );
@@ -147,7 +146,7 @@ class TenantAccessGrantManager
             $tenant,
             function (TenantAccessGrant $grant) use ($grantType): TenantAccessGrant {
                 $grant->grant_type = $grantType;
-                ModelPersistence::save($grant);
+                $grant->save();
 
                 return $grant;
             },
@@ -166,7 +165,7 @@ class TenantAccessGrantManager
             $tenant,
             function (TenantAccessGrant $grant): TenantAccessGrant {
                 $grant->is_active = true;
-                ModelPersistence::save($grant);
+                $grant->save();
 
                 return $grant;
             },
@@ -185,7 +184,7 @@ class TenantAccessGrantManager
             $tenant,
             function (TenantAccessGrant $grant): TenantAccessGrant {
                 $grant->is_active = false;
-                ModelPersistence::save($grant);
+                $grant->save();
 
                 return $grant;
             },

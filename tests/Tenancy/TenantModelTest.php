@@ -391,7 +391,7 @@ class TenantModelTest extends TestCase
         $tenant->name = 'Changed';
 
         $this->assertWriteOperationsRejected(
-            ['root instance update' => fn (): bool => $tenant->save()],
+            ['root instance update' => fn () => $tenant->save()],
             TenantLifecycleException::class,
             'incomplete import shell',
         );
@@ -471,7 +471,7 @@ class TenantModelTest extends TestCase
             $this->assertDatabaseHas('tenants', ['id' => $tenant->id]);
         }
 
-        $this->assertTrue($tenant->deleteQuietly());
+        $tenant->deleteQuietly();
         $this->assertDatabaseMissing('tenants', ['id' => $tenant->id]);
     }
 
@@ -1338,10 +1338,10 @@ class TenantModelTest extends TestCase
         $record->name = 'Changed';
 
         $this->assertWriteOperationsRejected([
-            'root instance update' => fn (): bool => $tenant->save(),
+            'root instance update' => fn () => $tenant->save(),
             'child create' => fn (): TenantOwnedRecord => TenantOwnedRecord::create(['name' => 'Frozen']),
-            'child instance update' => fn (): bool => $record->save(),
-            'child instance delete' => fn (): ?bool => $record->delete(),
+            'child instance update' => fn () => $record->save(),
+            'child instance delete' => fn () => $record->delete(),
             'child bulk update' => fn (): int => TenantOwnedRecord::query()
                 ->whereKey($record->id)
                 ->update(['name' => 'Bulk']),
@@ -1416,8 +1416,8 @@ class TenantModelTest extends TestCase
 
         $this->assertWriteOperationsRejected([
             'child create' => fn (): TenantOwnedRecord => TenantOwnedRecord::create(['name' => 'Frozen']),
-            'child instance update' => fn (): bool => $record->save(),
-            'child instance delete' => fn (): ?bool => $record->delete(),
+            'child instance update' => fn () => $record->save(),
+            'child instance delete' => fn () => $record->delete(),
             'child bulk update' => fn (): int => TenantOwnedRecord::query()
                 ->whereKey($record->id)
                 ->update(['name' => 'Bulk']),

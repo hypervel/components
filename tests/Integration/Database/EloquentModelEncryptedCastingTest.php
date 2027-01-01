@@ -474,7 +474,7 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
         $subject->{$attribute} = ['valid' => true];
 
         $this->assertTrue($subject->isDirty($attribute));
-        $this->assertTrue($subject->save());
+        $subject->save();
 
         $value = $subject->fresh()->{$attribute};
 

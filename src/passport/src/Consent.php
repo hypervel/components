@@ -125,29 +125,27 @@ class Consent extends Model
     /**
      * Forget the approval without revoking issued credentials.
      */
-    public function forget(): bool
+    public function forget(): void
     {
-        return $this->forceFill(['remembered_until' => Date::now()])->save();
+        $this->forceFill(['remembered_until' => Date::now()])->save();
     }
 
     /**
      * Revoke the authorization and remove its remembered approval.
      */
-    public function revoke(): int|bool|null
+    public function revoke(): void
     {
-        return $this->delete();
+        $this->delete();
     }
 
     /**
      * Delete the consent and its authorization atomically.
      */
-    public function delete(): int|bool|null
+    public function delete(): void
     {
-        if (! $this->exists) {
-            return null;
-        }
+        $this->ensureStored(__FUNCTION__);
 
-        return $this->getConnection()->transaction(fn () => parent::delete());
+        $this->getConnection()->transaction(fn () => parent::delete());
     }
 
     /**

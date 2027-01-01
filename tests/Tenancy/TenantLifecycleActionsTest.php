@@ -194,14 +194,15 @@ class TenantLifecycleActionsTest extends TestCase
     public function testVetoedActivationPreservesTheStoredStatusAndSkipsTheEvent(): void
     {
         $tenant = $this->tenant(TenantStatus::Provisioning);
-        Tenant::updating(static fn () => false);
+        $failure = new TenancyException('Rejected.');
+        Tenant::updating(static fn () => throw $failure);
         $this->app->make('events')->listen(TenantActivated::class, fn () => $this->fail('Activation was vetoed.'));
 
         try {
             $this->app->make(ActivateTenant::class)->handle($tenant);
             $this->fail('Expected activation to stop on the model veto.');
         } catch (TenancyException $exception) {
-            $this->assertStringContainsString(Tenant::class, $exception->getMessage());
+            $this->assertSame($failure, $exception);
         }
         $this->assertSame(TenantStatus::Provisioning, $tenant->refresh()->status);
     }
@@ -218,13 +219,14 @@ class TenantLifecycleActionsTest extends TestCase
         $this->app->instance(Dispatcher::class, $jobs->instance());
         $action = $this->app->make(PurgeTenant::class);
         $plan = $action->plan($tenant);
-        Tenant::updating(static fn () => false);
+        $failure = new TenancyException('Rejected.');
+        Tenant::updating(static fn () => throw $failure);
 
         try {
             $action->handle($tenant, $plan);
             $this->fail('Expected the purge fence to stop on the model veto.');
         } catch (TenancyException $exception) {
-            $this->assertStringContainsString(Tenant::class, $exception->getMessage());
+            $this->assertSame($failure, $exception);
         }
         $this->assertSame(TenantStatus::Provisioning, $tenant->refresh()->status);
         $this->assertFalse(TenantPurgeRecord::query()->where('target_tenant_id', $tenant->getTenantKey())->exists());
@@ -380,7 +382,7 @@ class TenantLifecycleActionsTest extends TestCase
             'imported_manifest_hash' => str_repeat('a', 32),
         ]);
         $tenant->withLifecycleMutation(
-            static fn (): bool => $tenant->save(),
+            static fn () => $tenant->save(),
         );
 
         $this->expectException(TenantLifecycleException::class);

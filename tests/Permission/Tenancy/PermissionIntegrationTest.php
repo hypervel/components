@@ -509,7 +509,7 @@ class PermissionIntegrationTest extends TestCase
             $admin = new PermissionTenantUser(['name' => 'Admin']);
             $admin->assignRole(Role::create(['name' => 'admin']));
             $admin->givePermissionTo(Permission::create(['name' => 'users.manage']));
-            $admin->saveOrFail();
+            $admin->getConnection()->transaction(fn () => $admin->save());
 
             $this->assertTrue($admin->hasRole('admin'));
             $this->assertTrue($admin->hasDirectPermission('users.manage'));

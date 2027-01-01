@@ -120,15 +120,15 @@ class NestedSetIntegrationTest extends TestCase
         $globexRows = $this->rows('tenant_categories', $globex);
 
         $this->tenancy()->forTenant($acme, function () use ($nodes): void {
-            $this->assertTrue($nodes['Laptops']->appendNode(
+            $nodes['Laptops']->appendNode(
                 new SoftDeletingCategory(['name' => 'Ultrabooks']),
-            ));
-            $this->assertTrue($nodes['Android']->appendToNode($nodes['Laptops'])->save());
+            );
+            $nodes['Android']->appendToNode($nodes['Laptops'])->save();
 
             $nodes['Laptops']->name = 'Computers';
-            $this->assertTrue($nodes['Laptops']->save());
+            $nodes['Laptops']->save();
 
-            $this->assertTrue($nodes['Laptops']->delete());
+            $nodes['Laptops']->delete();
         });
 
         // A restore that also cascaded across tenants would hide an unscoped delete.
@@ -144,8 +144,8 @@ class NestedSetIntegrationTest extends TestCase
         $this->assertEquals($globexRows, $this->rows('tenant_categories', $globex));
 
         $this->tenancy()->forTenant($acme, function () use ($nodes): void {
-            $this->assertTrue($nodes['Laptops']->restore());
-            $this->assertTrue($nodes['Phones']->forceDelete());
+            $nodes['Laptops']->restore();
+            $nodes['Phones']->forceDelete();
             $this->assertFalse(SoftDeletingCategory::scoped([])->isBroken());
         });
 
@@ -215,7 +215,7 @@ class NestedSetIntegrationTest extends TestCase
 
             $this->assertRejectedWithoutWrites(
                 LogicException::class,
-                static fn (): bool => (new Category(['name' => 'Tablets']))
+                static fn () => (new Category(['name' => 'Tablets']))
                     ->appendToNode($foreign['Catalog'])
                     ->save(),
             );
@@ -380,14 +380,14 @@ class NestedSetIntegrationTest extends TestCase
     {
         $operations = [
             'create' => static fn (): mixed => SoftDeletingCategory::create(['name' => 'Tablets']),
-            'append' => static fn (array $nodes): mixed => $nodes['Phones']->appendNode(
+            'append' => static fn (array $nodes) => $nodes['Phones']->appendNode(
                 new SoftDeletingCategory(['name' => 'Tablets']),
             ),
-            'move' => static fn (array $nodes): mixed => $nodes['Android']
+            'move' => static fn (array $nodes) => $nodes['Android']
                 ->appendToNode($nodes['Catalog'])
                 ->save(),
-            'delete' => static fn (array $nodes): mixed => $nodes['Phones']->delete(),
-            'restore' => static fn (array $nodes): mixed => $nodes['Laptops']->restore(),
+            'delete' => static fn (array $nodes) => $nodes['Phones']->delete(),
+            'restore' => static fn (array $nodes) => $nodes['Laptops']->restore(),
             'make gap' => static fn (array $nodes): mixed => $nodes['Catalog']
                 ->newNestedSetQuery()
                 ->makeGap(2, 2),
@@ -450,7 +450,7 @@ class NestedSetIntegrationTest extends TestCase
             static fn (array $foreign): int => $scoped($foreign)->rebuildTree([]),
         ];
         yield 'foreign node move' => [
-            static fn (array $foreign): bool => $foreign['Android']
+            static fn (array $foreign) => $foreign['Android']
                 ->appendToNode($foreign['Catalog'])
                 ->save(),
         ];
@@ -485,7 +485,7 @@ class NestedSetIntegrationTest extends TestCase
             static fn (): Category => Category::create(['name' => 'Tablets']),
         ];
         yield 'move' => [
-            static fn (array $nodes): bool => $nodes['Android']
+            static fn (array $nodes) => $nodes['Android']
                 ->appendToNode($nodes['Catalog'])
                 ->save(),
         ];

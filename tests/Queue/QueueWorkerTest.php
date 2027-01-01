@@ -510,16 +510,14 @@ class QueueWorkerTest extends TestCase
         $options->coroutineContext = ['queue.worker.test' => 'configured'];
         CoroutineContext::set('queue.worker.test', 'owner');
 
-        $this->events->expects('until')
+        $this->events->expects('dispatchBefore')
             ->times(1)
             ->with(Argument::type(Looping::class))
-            ->resolves(function () use (&$seen): null {
+            ->resolves(function () use (&$seen): void {
                 $seen[Looping::class] = [
                     EngineCoroutine::id(),
                     CoroutineContext::get('queue.worker.test'),
                 ];
-
-                return null;
             });
         $this->events->allows('dispatch')->resolves(
             function (object $event) use (&$seen): void {
@@ -1787,7 +1785,7 @@ class QueueWorkerTest extends TestCase
     {
         $events = Double::for(EventDispatcher::class)->strict();
         $events->expects('hasListeners')->times(1)->with(Looping::class)->returns(false);
-        $events->expects('until')->never();
+        $events->expects('dispatchBefore')->never();
 
         $worker = new LoopAwareWorker(
             new WorkerFakeManager('default', new WorkerFakeConnection('default', [])),
@@ -1805,12 +1803,12 @@ class QueueWorkerTest extends TestCase
         $options = new WorkerOptions;
         $events = Double::for(EventDispatcher::class)->strict();
         $events->expects('hasListeners')->times(1)->with(Looping::class)->returns(true);
-        $events->expects('until')->times(1)->with(Argument::satisfies(
+        $events->expects('dispatchBefore')->times(1)->with(Argument::satisfies(
             static fn (object $event): bool => $event instanceof Looping
                 && $event->connectionName === 'default'
                 && $event->queue === 'queue'
                 && $event->workerOptions === $options
-        ))->returns(false);
+        ))->resolves(static fn (Looping $event) => $event->cancel());
 
         $worker = new LoopAwareWorker(
             new WorkerFakeManager('default', new WorkerFakeConnection('default', [])),

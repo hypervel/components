@@ -88,10 +88,8 @@ class ConsoleIntegration extends Feature
         $commandScopeOwners = FeatureState::existing()?->commandScopeOwners;
         $ownedScope = $commandScopeOwners[$event->command] ?? null;
 
-        // An unmatched terminal must not pop a scope another command owns: an earlier
-        // BeforeExecute listener can stop propagation before this one runs. Membership
-        // alone is not enough either, because every Sentry feature shares the Hub stack
-        // and another feature may have pushed a newer frame that is not ours to pop.
+        // A listener can throw before this one runs. A nested command or another
+        // Sentry feature may still own the current scope on the shared Hub.
         if ($ownedScope !== null && $this->isCurrentScope($ownedScope)) {
             unset($commandScopeOwners[$event->command]);
 

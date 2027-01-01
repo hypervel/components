@@ -837,7 +837,7 @@ class BelongsToMany extends Relation
             if (! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values));
 
-                $instance->save(['touch' => false]);
+                $instance->save(touch: false);
             }
         });
     }
@@ -1472,7 +1472,7 @@ class BelongsToMany extends Relation
      */
     public function touchIfTouching(): void
     {
-        if ($this->touchingParent()) {
+        if ($this->touchingParent() && $this->getParent()->hasUpdateTimestamp()) {
             $this->getParent()->touch();
         }
 
@@ -1545,7 +1545,7 @@ class BelongsToMany extends Relation
      */
     public function save(Model $model, array $pivotAttributes = [], bool $touch = true): Model
     {
-        $model->save(['touch' => false]);
+        $model->save(touch: false);
 
         $this->attach($model, $pivotAttributes, $touch);
 
@@ -1619,7 +1619,7 @@ class BelongsToMany extends Relation
         // Once we save the related model, we need to attach it to the base model via
         // through intermediate table so we'll use the existing "attach" method to
         // accomplish this which will insert the record and any more attributes.
-        $instance->save(['touch' => false]);
+        $instance->save(touch: false);
 
         $this->attach($instance, $joining, $touch);
 
@@ -1683,7 +1683,7 @@ class BelongsToMany extends Relation
 
         $instance = $this->related->newInstance()->forceFill($attributes);
 
-        $instance->save(['touch' => false]);
+        $instance->save(touch: false);
 
         $this->attach($instance, $joining, $touch);
 

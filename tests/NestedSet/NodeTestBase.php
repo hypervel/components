@@ -324,24 +324,18 @@ abstract class NodeTestBase extends TestCase
         $vetoed = false;
         $caught = null;
 
-        $this->category::updating(function () use (&$vetoed): ?bool {
-            if ($vetoed) {
-                return null;
+        $this->category::updating(function () use (&$vetoed, $veto): void {
+            if (! $vetoed) {
+                $vetoed = true;
+
+                throw $veto;
             }
-
-            $vetoed = true;
-
-            return false;
         });
 
         $node->appendToNode($parent);
 
         try {
-            DB::transaction(function () use ($node, $veto): void {
-                if (! $node->save()) {
-                    throw $veto;
-                }
-            });
+            DB::transaction(fn () => $node->save());
         } catch (LogicException $exception) {
             $caught = $exception;
         }
@@ -349,7 +343,7 @@ abstract class NodeTestBase extends TestCase
         $this->assertSame($veto, $caught);
         $this->assertSame($this->key(2), $this->category::findOrFail($this->key(3))->getParentId());
 
-        $this->assertTrue($node->save());
+        $node->save();
 
         $this->assertSame($this->key(5), $this->category::findOrFail($this->key(3))->getParentId());
         $this->assertTreeNotBroken();
@@ -364,7 +358,7 @@ abstract class NodeTestBase extends TestCase
 
         try {
             DB::transaction(function () use ($node, $parent, $rollback): never {
-                $this->assertTrue($node->appendToNode($parent)->save());
+                $node->appendToNode($parent)->save();
 
                 throw $rollback;
             });
@@ -375,7 +369,7 @@ abstract class NodeTestBase extends TestCase
         $this->assertSame($rollback, $caught);
         $this->assertSame($this->key(2), $this->category::findOrFail($this->key(3))->getParentId());
 
-        $this->assertTrue($node->appendToNode($parent)->save());
+        $node->appendToNode($parent)->save();
 
         $persisted = $this->category::findOrFail($this->key(3));
 
@@ -425,7 +419,7 @@ abstract class NodeTestBase extends TestCase
 
         $this->assertNull($this->category::findOrFail($node->getKey())->getParentId());
 
-        $this->assertTrue($node->save());
+        $node->save();
 
         $this->assertSame($this->key(5), $this->category::findOrFail($node->getKey())->getParentId());
         $this->assertTreeNotBroken();
@@ -556,7 +550,7 @@ abstract class NodeTestBase extends TestCase
         $node = $this->category::with(['parent', 'siblings'])->findOrFail($this->key(3));
         $target = $this->category::with(['parent', 'siblings'])->findOrFail($this->key(9));
 
-        $this->assertTrue($node->insertAfterNode($target));
+        $node->insertAfterNode($target);
 
         $storedTarget = $this->category::findOrFail($this->key(9));
 
@@ -943,7 +937,7 @@ abstract class NodeTestBase extends TestCase
 
         $node->rawNode(23, 24, null, 0);
 
-        $this->assertTrue($node->save());
+        $node->save();
         $this->assertSame([23, 24], $node->fresh()->getBounds());
     }
 
@@ -953,7 +947,7 @@ abstract class NodeTestBase extends TestCase
 
         $node->rawNode(23, 24, null, null);
 
-        $this->assertTrue($node->save());
+        $node->save();
         $this->assertSame(0, $node->fresh()->getDepth());
     }
 
@@ -1452,7 +1446,9 @@ abstract class NodeTestBase extends TestCase
 
         $before = $this->persistedRows();
 
-        $this->assertFalse($node->forceDelete());
+        $node->forceDelete();
+
+        $this->assertFalse($node->exists);
         $this->assertSame($before, $this->persistedRows());
     }
 
@@ -2409,7 +2405,7 @@ abstract class NodeTestBase extends TestCase
     {
         $node = $this->category::query()->select(['id'])->findOrFail($this->key(7));
 
-        $this->assertTrue($node->saveAsRoot());
+        $node->saveAsRoot();
 
         $node = $this->category::findOrFail($this->key(7));
 
@@ -2423,7 +2419,7 @@ abstract class NodeTestBase extends TestCase
         $before = $this->category::findOrFail($this->key(1))->getBounds();
         $node = $this->category::query()->select(['id'])->findOrFail($this->key(1));
 
-        $this->assertTrue($node->saveAsRoot());
+        $node->saveAsRoot();
 
         $this->assertSame($before, $this->category::findOrFail($this->key(1))->getBounds());
         $this->assertTreeNotBroken();
@@ -2434,7 +2430,7 @@ abstract class NodeTestBase extends TestCase
         $node = new $this->category(['name' => 'explicit root']);
         $node->parent_id = null;
 
-        $this->assertTrue($node->saveAsRoot());
+        $node->saveAsRoot();
 
         $this->assertGreaterThan(0, $node->getLft());
         $this->assertSame($node->getLft() + 1, $node->getRgt());
@@ -2446,7 +2442,7 @@ abstract class NodeTestBase extends TestCase
     {
         $node = $this->category::findOrFail($this->key(1));
 
-        $this->assertTrue($node->makeRoot()->save());
+        $node->makeRoot()->save();
 
         $this->assertSame([3, 22], $node->getBounds());
         $this->assertNull($node->getParentId());
@@ -3125,30 +3121,18 @@ abstract class NodeTestBase extends TestCase
             ->map(fn (object $row): array => (array) $row)
             ->all();
         $saves = 0;
-        $vetoedKey = null;
-
-        $this->category::saving(function (Category $model) use (&$saves, &$vetoedKey): ?bool {
-            if (++$saves !== 2) {
-                return null;
+        $failure = new LogicException('Rejected.');
+        $this->category::saving(function () use (&$saves, $failure): void {
+            if (++$saves === 2) {
+                throw $failure;
             }
-
-            $vetoedKey = $model->getKey();
-
-            return false;
         });
 
         try {
             DB::transaction(fn (): int => $this->category::fixTree());
             $this->fail('Expected the repair veto to propagate.');
         } catch (LogicException $exception) {
-            $this->assertSame(
-                sprintf(
-                    'Saving nested set node [%s] with key [%s] during repair was vetoed.',
-                    $this->category,
-                    $vetoedKey,
-                ),
-                $exception->getMessage(),
-            );
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertSame(
@@ -4062,16 +4046,11 @@ abstract class NodeTestBase extends TestCase
             ->map(fn (object $row): array => (array) $row)
             ->all();
         $saves = 0;
-        $vetoedKey = null;
-
-        $this->category::saving(function (Category $model) use (&$saves, &$vetoedKey): ?bool {
-            if (++$saves !== 3) {
-                return null;
+        $failure = new LogicException('Rejected.');
+        $this->category::saving(function () use (&$saves, $failure): void {
+            if (++$saves === 3) {
+                throw $failure;
             }
-
-            $vetoedKey = $model->getKey();
-
-            return false;
         });
 
         try {
@@ -4087,14 +4066,7 @@ abstract class NodeTestBase extends TestCase
             ]));
             $this->fail('Expected the rebuild veto to propagate.');
         } catch (LogicException $exception) {
-            $this->assertSame(
-                sprintf(
-                    'Saving nested set node [%s] with key [%s] during repair was vetoed.',
-                    $this->category,
-                    $vetoedKey,
-                ),
-                $exception->getMessage(),
-            );
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertSame(

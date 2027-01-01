@@ -161,11 +161,17 @@ class ModelHydrationTest extends TestCase
         $retrieved = [];
         $events->listen(PostRetrieved::class, function (PostRetrieved $event) use (&$retrieved) {
             $retrieved[] = $event->post->id;
+
+            return false;
+        });
+        AnnouncingPost::retrieved(function (AnnouncingPost $post) use (&$named): void {
+            $named[] = $post->id;
         });
 
         AnnouncingPost::hydrate($this->rows(3));
 
         $this->assertSame([1, 2, 3], $retrieved);
+        $this->assertSame($retrieved, $named);
     }
 
     public function testAModelsOwnFireModelEventRunsForEveryRowEvenWithoutADispatcher(): void
@@ -175,16 +181,6 @@ class ModelHydrationTest extends TestCase
         FiringPost::hydrate($this->rows(3));
 
         $this->assertSame(['retrieved', 'retrieved', 'retrieved'], FiringPost::$fired);
-    }
-
-    public function testAModelsOwnFireCustomModelEventRunsForEveryRow(): void
-    {
-        Model::setEventDispatcher(new Dispatcher);
-        CustomFiringPost::$fired = [];
-
-        CustomFiringPost::hydrate($this->rows(3));
-
-        $this->assertSame(['retrieved', 'retrieved', 'retrieved'], CustomFiringPost::$fired);
     }
 
     public function testAFakedDispatcherRecordsRetrievedForEveryRow(): void
@@ -584,31 +580,13 @@ class FiringPost extends Post
     /**
      * Fire the given event for the model.
      */
-    protected function fireModelEvent(string $event, bool $halt = true): mixed
+    protected function fireModelEvent(string $event, bool $before): void
     {
         if ($event === 'retrieved') {
             static::$fired[] = $event;
         }
 
-        return parent::fireModelEvent($event, $halt);
-    }
-}
-
-class CustomFiringPost extends Post
-{
-    /** @var list<string> */
-    public static array $fired = [];
-
-    /**
-     * Fire a custom model event for the given event.
-     */
-    protected function fireCustomModelEvent(string $event, string $method): mixed
-    {
-        if ($event === 'retrieved') {
-            static::$fired[] = $event;
-        }
-
-        return parent::fireCustomModelEvent($event, $method);
+        parent::fireModelEvent($event, $before);
     }
 }
 

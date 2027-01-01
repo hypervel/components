@@ -110,7 +110,10 @@ class LogsActivityTest extends TestCase
     public function testCanSkipLoggingIfAskedToForUpdateMethod(): void
     {
         $article = new $this->article;
+        $article->saveQuietly();
         $article->disableLogging()->update(['name' => 'How to log events']);
+
+        $this->assertSame('How to log events', $article->fresh()->name);
 
         $this->assertSame(0, Activity::query()->count());
         $this->assertNull($this->getLastActivity());

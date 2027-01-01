@@ -7,7 +7,6 @@ namespace Hypervel\Foundation\Auth;
 use Hypervel\Auth\Events\Verified;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Foundation\Http\FormRequest;
-use RuntimeException;
 
 use function assert;
 use function hash_equals;
@@ -59,9 +58,7 @@ class EmailVerificationRequest extends FormRequest
             return;
         }
 
-        if (! $user->markEmailAsVerified()) {
-            throw new RuntimeException('Could not save the verified email address.');
-        }
+        $user->markEmailAsVerified();
 
         $events = $this->container->make(Dispatcher::class);
 

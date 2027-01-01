@@ -615,7 +615,7 @@ class SanctumIntegrationTest extends TestCase
         if ($status !== TenantStatus::Active) {
             $tenant->status = $status;
             $tenant->withLifecycleMutation(
-                static fn (): bool => $tenant->save(),
+                static fn () => $tenant->save(),
             );
         }
 

@@ -13,7 +13,6 @@ use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
 use LogicException;
-use RuntimeException;
 use SensitiveParameter;
 use UnexpectedValueException;
 
@@ -132,9 +131,7 @@ trait TwoFactorAuthenticatable
             $user->forceFill([
                 'two_factor_recovery_codes' => $encryptedCodes,
             ]);
-            if (! $user->save()) {
-                throw new RuntimeException('Could not replace the recovery code.');
-            }
+            $user->save();
 
             $this->forceFill([
                 'two_factor_recovery_codes' => $encryptedCodes,

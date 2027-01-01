@@ -202,12 +202,12 @@ function test(
         return $query->where('active', true);
     }));
 
-    assertType('int|false', $user->increment('counter'));
-    assertType('int|false', $user->decrement('counter'));
+    assertType('int', $user->increment('counter'));
+    assertType('int', $user->decrement('counter'));
     assertType('int', $user->incrementQuietly('counter'));
     assertType('int', $user->decrementQuietly('counter'));
-    assertType('int|false', $user->incrementEach(['counter' => 1]));
-    assertType('int|false', $user->decrementEach(['counter' => 1]));
+    assertType('int', $user->incrementEach(['counter' => 1]));
+    assertType('int', $user->decrementEach(['counter' => 1]));
     assertType('int', $user->incrementEachQuietly(['counter' => 1]));
     assertType('int', $user->decrementEachQuietly(['counter' => 1]));
 
@@ -246,7 +246,7 @@ function test(
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', User::withTrashed());
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', User::withTrashed(false));
     assertType('App\User', User::onlyTrashed()->findOrFail(5));
-    assertType('bool', $user->restore());
+    assertType('null', $user->restore());
     assertType('App\User', User::restoreOrCreate(['id' => 1]));
     assertType('App\User|null', User::firstWhere(['email' => 'foo@bar.com']));
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', $user->with('accounts'));

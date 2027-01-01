@@ -681,7 +681,7 @@ class EloquentUserProviderCacheTest extends TestCase
         }
 
         $this->assertSame($originalName, $provider->retrieveById($identifier)->name);
-        $connection->transaction(fn (): bool => $user->forceFill(['name' => 'Committed'])->save());
+        $connection->transaction(fn () => $user->forceFill(['name' => 'Committed'])->save());
         $this->assertSame('Committed', $provider->retrieveById($identifier)->name);
     }
 

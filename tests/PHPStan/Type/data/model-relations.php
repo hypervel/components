@@ -147,8 +147,8 @@ function test(
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createManyQuietly([['name' => 'Main']]));
     assertType('App\Account', $user->accountsCamel()->make());
     assertType('App\Account', $user->accountsCamel()->create());
-    assertType('App\Account|false', $user->accountsCamel()->save(new Account()));
-    assertType('App\Account|false', $user->accountsCamel()->saveQuietly(new Account()));
+    assertType('App\Account', $user->accountsCamel()->save(new Account()));
+    assertType('App\Account', $user->accountsCamel()->saveQuietly(new Account()));
 
     assertType('Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role, App\User, Hypervel\Database\Eloquent\Relations\Pivot, \'pivot\'>', $user->roles());
     assertType('App\RoleCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->getResults());

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Events;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Support\Traits\ForwardsCalls;
+
+use function func_num_args;
 
 class NullDispatcher implements DispatcherContract
 {
@@ -28,9 +31,11 @@ class NullDispatcher implements DispatcherContract
     /**
      * Don't fire an event.
      */
-    public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
+    public function dispatch(object|string $event, mixed $payload = []): void
     {
-        return null;
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Event dispatch no longer accepts a halt flag. Use a before event to control the operation.');
+        }
     }
 
     /**
@@ -43,9 +48,8 @@ class NullDispatcher implements DispatcherContract
     /**
      * Don't dispatch an event.
      */
-    public function until(object|string $event, mixed $payload = []): mixed
+    public function dispatchBefore(object|string $event, mixed $payload = []): void
     {
-        return null;
     }
 
     /**

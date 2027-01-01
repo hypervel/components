@@ -432,17 +432,13 @@ class ClientRepository
         return app('encrypter');
     }
 
-    // The deprecated update() helper is omitted; update the client model directly.
-
     /**
      * Regenerate the client secret.
      */
-    public function regenerateSecret(Client $client): bool
+    public function regenerateSecret(Client $client): void
     {
-        return $client->forceFill([
+        $client->forceFill([
             'secret' => Str::random(40),
         ])->save();
     }
-
-    // The deprecated delete() helper is omitted; use Client::revoke().
 }

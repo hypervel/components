@@ -82,7 +82,7 @@ class ComposerScripts
             $eventName = "composer_package.{$name}:pre_uninstall";
 
             $hypervel->make(ProcessDriver::class)->run(
-                static fn (): mixed => app()->make('events')->dispatch($eventName)
+                static fn () => app()->make('events')->dispatch($eventName)
             );
         } catch (Throwable $e) {
             // Ignore any errors to allow the package removal to complete...

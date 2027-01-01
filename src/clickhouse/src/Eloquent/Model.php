@@ -159,12 +159,12 @@ class Model extends BaseModel
     /**
      * Insert through the normal model lifecycle using an application-assigned key.
      */
-    protected function performInsert(BaseBuilder $query): bool
+    protected function performInsert(BaseBuilder $query): void
     {
         if ($this->getIncrementing()) {
             throw new LogicException('ClickHouse does not generate insert IDs. Disable incrementing and assign the key before inserting.');
         }
 
-        return parent::performInsert($query);
+        parent::performInsert($query);
     }
 }

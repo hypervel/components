@@ -89,7 +89,7 @@ trait CustomEventTrait
     {
         $this->custom_attribute = true;
 
-        $this->fireModelEvent('customEvent');
+        $this->fireModelEvent('customEvent', false);
     }
 
     public function initializeCustomEventTrait()

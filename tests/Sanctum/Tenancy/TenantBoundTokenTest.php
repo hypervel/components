@@ -75,7 +75,7 @@ class TenantBoundTokenTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
 
-        $this->assertTrue($token->save());
+        $token->save();
         $this->assertSame($tenant->id, $token->tenant_id);
     }
 
@@ -174,7 +174,7 @@ class TenantBoundTokenTest extends TestCase
         $token = $tenancy->forTenant($owner, fn () => TenantBoundTokenFixture::create());
         $partial = TenantBoundTokenFixture::query()->select(['id', 'name'])->findOrFail($token->id);
 
-        $this->assertTrue($partial->forceFill(['name' => 'Central'])->save());
+        $partial->forceFill(['name' => 'Central'])->save();
         $this->assertDatabaseHas('tenant_bound_token_fixtures', ['id' => $token->id, 'name' => 'Central']);
 
         $tenancy->setTenant($this->tenant('019bf7ad-4dbc-7a5c-b971-ea427aa542da'));

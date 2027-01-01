@@ -16,7 +16,6 @@ use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use League\OAuth2\Server\CryptKey;
 use LogicException;
-use RuntimeException;
 use SensitiveParameter;
 
 use function ceil;
@@ -255,7 +254,7 @@ class SigningKeyRepository
                 return null;
             }
 
-            $this->deleteKey($target);
+            $target->delete();
             $this->pruneKeys();
 
             return true;
@@ -279,7 +278,7 @@ class SigningKeyRepository
                 $this->storeKey($material, CarbonImmutable::now());
             }
 
-            $this->deleteKey($target);
+            $target->delete();
             $this->pruneKeys();
 
             return true;
@@ -385,7 +384,7 @@ class SigningKeyRepository
     }
 
     /**
-     * Store key material and fail if an observer cancels the mutation.
+     * Store key material.
      *
      * @param array{private: ?string, public: string} $material
      */
@@ -396,21 +395,9 @@ class SigningKeyRepository
             'activates_at' => $activatesAt, 'max_token_lifetime' => $maxTokenLifetime, 'retain_until' => $retainUntil,
         ]);
 
-        if (! $key->save()) {
-            throw new RuntimeException('Signing key persistence was canceled.');
-        }
+        $key->save();
 
         return $key;
-    }
-
-    /**
-     * Delete a key through its model so key-set observers run atomically.
-     */
-    protected function deleteKey(SigningKey $key): void
-    {
-        if (! $key->delete()) {
-            throw new RuntimeException('Signing key deletion was canceled.');
-        }
     }
 
     /**

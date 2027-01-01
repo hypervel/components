@@ -12,7 +12,6 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantEarlyPurgeAuthorized;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Throwable;
 
@@ -74,7 +73,7 @@ class CloseRecoveryWindow
 
                 $locked->withLifecycleMutation(function () use ($locked, $closedAt): void {
                     $locked->purge_eligible_at = $closedAt;
-                    ModelPersistence::save($locked);
+                    $locked->save();
                 });
 
                 $this->locks->releaseAfterTransaction($connection, $lease);

@@ -57,7 +57,6 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use LogicException;
@@ -591,7 +590,7 @@ class TenantImporter
                 if ($shell === null) {
                     throw TenantImportException::staleShellChanged($manifest->tenantKey);
                 }
-                $shell->withLifecycleMutation(static fn () => ModelPersistence::save($shell));
+                $shell->withLifecycleMutation(static fn () => $shell->save());
 
                 // Roll back before cleanup can use a destination changed by a creation listener.
                 $this->insertObject($node, $manifest->tenantKey, [$archiveRow], new TenantArchiveStatementLimits);
@@ -1048,7 +1047,7 @@ class TenantImporter
     private function saveImportState(Tenant $tenant): void
     {
         $tenant->withLifecycleMutation(static fn () => $tenant::withoutTimestamps(
-            static fn () => ModelPersistence::save($tenant),
+            static fn () => $tenant->save(),
         ));
     }
 

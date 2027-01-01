@@ -141,7 +141,7 @@ class AuthorizationFinalizerTest extends PassportTestCase
             'scopes' => ['other'],
         ]) : null;
         $original = $consent?->fresh()->getRawOriginal();
-        Consent::{$event}(static fn (): bool => false);
+        Consent::{$event}(static fn () => throw new RuntimeException('Consent persistence was canceled.'));
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Consent persistence was canceled.');
 

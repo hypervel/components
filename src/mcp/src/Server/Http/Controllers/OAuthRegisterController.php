@@ -143,9 +143,7 @@ class OAuthRegisterController
                     $attributes['token_endpoint_auth_method'] = $authMethod;
                 }
 
-                if (! $client->forceFill($attributes)->save()) {
-                    throw new RuntimeException('The client trust classification could not be saved.');
-                }
+                $client->forceFill($attributes)->save();
 
                 $this->grantMcpScope($client);
 
@@ -322,9 +320,7 @@ class OAuthRegisterController
     {
         $scopes = $this->resolveAnonymousScopes($client->refresh()->scopes);
 
-        if (! $client->forceFill(['scopes' => $scopes])->save()) {
-            throw new RuntimeException('The client scopes could not be saved.');
-        }
+        $client->forceFill(['scopes' => $scopes])->save();
     }
 
     /**
@@ -352,8 +348,8 @@ class OAuthRegisterController
         $supported = $this->supportedMetadataColumns($client);
         $metadata = array_filter(Arr::only($validated, $supported));
 
-        if ($metadata !== [] && ! $client->forceFill($metadata)->save()) {
-            throw new RuntimeException('The client metadata could not be saved.');
+        if ($metadata !== []) {
+            $client->forceFill($metadata)->save();
         }
 
         return array_filter($client->only($supported));

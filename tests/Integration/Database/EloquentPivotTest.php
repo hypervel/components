@@ -179,7 +179,7 @@ class EloquentPivotTest extends DatabaseTestCase
 
         $pivot->permissions = ['read'];
 
-        $this->assertTrue($pivot->save());
+        $pivot->save();
         $this->assertDatabaseMissing('collaborators', [
             'project_id' => $originalProjectId,
             'user_id' => $originalUserId,
@@ -196,7 +196,7 @@ class EloquentPivotTest extends DatabaseTestCase
         $pivot->project_id = 96;
         $pivot->user_id = 97;
 
-        $this->assertSame(1, $pivot->delete());
+        $pivot->delete();
         $this->assertDatabaseMissing('collaborators', [
             'project_id' => $originalProjectId,
             'user_id' => $originalUserId,

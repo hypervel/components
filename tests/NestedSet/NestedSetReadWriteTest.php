@@ -243,7 +243,7 @@ class NestedSetReadWriteTest extends TestCase
         $root = NestedSetReadWriteEventedNode::on('nested_set_split')->findOrFail(1);
         $connection->flushQueryLog();
 
-        $this->assertTrue($root->delete());
+        $root->delete();
         $this->assertSelectQueriesUseConnection($connection->getQueryLog(), 'write');
     }
 

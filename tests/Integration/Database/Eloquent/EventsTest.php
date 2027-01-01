@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\Eloquent;
 
+use DomainException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
@@ -142,9 +143,10 @@ class EventsTest extends DatabaseTestCase
 
     public function testCreatingEventCanPreventCreation(): void
     {
-        EventsTestUser::creating(function (EventsTestUser $user) {
+        $rejection = new DomainException('Blocked.');
+        EventsTestUser::creating(static function (EventsTestUser $user) use ($rejection): void {
             if ($user->name === 'Blocked') {
-                return false;
+                throw $rejection;
             }
         });
 
@@ -153,9 +155,7 @@ class EventsTest extends DatabaseTestCase
             'email' => 'blocked@example.com',
         ]);
 
-        $result = $user->save();
-
-        $this->assertFalse($result);
+        $this->assertThrows($user->save(...), static fn (DomainException $exception): bool => $exception === $rejection);
         $this->assertFalse($user->exists);
         $this->assertNull(EventsTestUser::where('email', 'blocked@example.com')->first());
     }

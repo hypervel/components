@@ -21,8 +21,6 @@ use function array_map;
 
 class AccessTokenRepository implements AccessTokenRepositoryInterface
 {
-    use PersistsTokens;
-
     /**
      * Create a new repository instance.
      */
@@ -96,7 +94,7 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
             $token->name = $issuance->tokenName;
         }
 
-        $this->saveToken($token);
+        $token->save();
         $issuance?->setAccessToken($token);
 
         if ($accessTokenEntity instanceof AccessToken) {

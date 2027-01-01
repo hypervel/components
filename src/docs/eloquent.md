@@ -506,20 +506,18 @@ $flightIds = Flight::where('active', 1)->modelKeys();
 <a name="refreshing-models"></a>
 #### Refreshing Models
 
-If you already have an instance of an Eloquent model that was retrieved from the database, you can "refresh" the model using the `fresh` and `refresh` methods. The `fresh` method will re-retrieve the model from the database. The existing model instance will not be affected:
+Use `fresh()` to load a separate instance from the writer. It returns `null` for an unsaved model or a missing row.
 
 ```php
-$flight = Flight::where('number', 'FR 900')->first();
+$flight = Flight::where('number', 'FR 900')->firstOrFail();
 
 $freshFlight = $flight->fresh();
 ```
 
-A persisted model must have its primary key loaded before calling either method. Otherwise, Hypervel will throw a `Hypervel\Database\Eloquent\MissingAttributeException` exception.
-
-The `refresh` method will re-hydrate the existing model using fresh data from the database. In addition, all of its loaded relationships will be refreshed as well:
+Use `refresh()` to replace the model's attributes in place and reload its loaded relationships, excluding pivots. Both `refresh()` and `refreshForUpdate()` throw for an unsaved model or a missing row. All three methods require the primary key on a stored model.
 
 ```php
-$flight = Flight::where('number', 'FR 900')->first();
+$flight = Flight::where('number', 'FR 900')->firstOrFail();
 
 $flight->number = 'FR 456';
 
@@ -528,13 +526,12 @@ $flight->refresh();
 $flight->number; // "FR 900"
 ```
 
-If you need to refresh a model and acquire a pessimistic lock within a transaction, you may use the `refreshForUpdate` method. This method reloads the model using a `FOR UPDATE` lock:
+Use `refreshForUpdate()` inside a transaction on the same connection to request a row lock on databases that support it.
 
 ```php
-DB::transaction(function () use ($flight) {
+$flight->getConnection()->transaction(function () use ($flight): void {
     $flight->refreshForUpdate();
-
-    // Update the locked model...
+    $flight->update(['number' => 'FR 456']);
 });
 ```
 
@@ -895,11 +892,13 @@ class FlightController extends Controller
 
 In this example, we assign the `name` field from the incoming HTTP request to the `name` attribute of the `App\Models\Flight` model instance. When we call the `save` method, a record will be inserted into the database. The model's `created_at` and `updated_at` timestamps will automatically be set when the `save` method is called, so there is no need to set them manually.
 
-If you would like to save the model within a database transaction, you may use the `saveOrFail` method. If an exception is thrown during the save, the transaction will automatically be rolled back:
+Instance writes such as `save()`, `update()`, `delete()`, `restore()` and `push()` return `void`. Throw from a [before listener](#events) to reject a write. To roll back related changes together, run them in a transaction on the model's connection.
 
 ```php
-$flight->saveOrFail();
+$flight->getConnection()->transaction(fn () => $flight->save());
 ```
+
+Pass `touch: false` to `save()` or `update()` to skip updating related owners' timestamps.
 
 When using PostgreSQL, SQLite, or MariaDB, the `saveOrIgnore` method may be used to insert a new model while ignoring a matching conflict. The method returns `false` when the model was not inserted:
 
@@ -937,18 +936,14 @@ The `save` method may also be used to update models that already exist in the da
 ```php
 use App\Models\Flight;
 
-$flight = Flight::find(1);
+$flight = Flight::findOrFail(1);
 
 $flight->name = 'Paris to London';
 
 $flight->save();
 ```
 
-If you would like to update the model within a database transaction, you may use the `updateOrFail` method. If an exception is thrown during the update, the transaction will automatically be rolled back:
-
-```php
-$flight->updateOrFail(['name' => 'Paris to London']);
-```
+Use `$flight->update(['name' => 'Paris to London'])` to fill and save a stored model. Instance updates and counters require a stored row. To change multiple rows, call the operation on an explicit query.
 
 You may increment or decrement several attributes on a model instance in one query using the `incrementEach` and `decrementEach` methods:
 
@@ -1251,15 +1246,9 @@ To delete a model, you may call the `delete` method on the model instance:
 ```php
 use App\Models\Flight;
 
-$flight = Flight::find(1);
+$flight = Flight::findOrFail(1);
 
 $flight->delete();
-```
-
-If you would like to delete the model within a database transaction, you may use the `deleteOrFail` method. If an exception is thrown during the delete, the transaction will automatically be rolled back:
-
-```php
-$flight->deleteOrFail();
 ```
 
 <a name="deleting-an-existing-model-by-its-primary-key"></a>
@@ -1979,7 +1968,9 @@ if ($post->author()->is($user)) {
 
 Eloquent models dispatch several events, allowing you to hook into the following moments in a model's lifecycle: `retrieved`, `creating`, `created`, `updating`, `updated`, `saving`, `saved`, `deleting`, `deleted`, `trashed`, `forceDeleting`, `forceDeleted`, `restoring`, `restored`, and `replicating`.
 
-The `retrieved` event will dispatch when an existing model is retrieved from the database. When a new model is saved for the first time, the `creating` and `created` events will dispatch. The `updating` / `updated` events will dispatch when an existing model is modified and the `save` method is called. The `saving` / `saved` events will dispatch when a model is created or updated - even if the model's attributes have not been changed. Event names ending with `-ing` are dispatched before any changes to the model are persisted, while events ending with `-ed` are dispatched after the changes to the model are persisted.
+Loading a model fires `retrieved`. Calling `save()` fires `saving` and `saved`, even when nothing changed. Inserts also fire `creating` and `created`. Updates to dirty models fire `updating` and `updated`.
+
+The [before events](/docs/{{version}}/events#before-events) are `saving`, `creating`, `updating`, `deleting`, `forceDeleting` and `restoring`. Their synchronous listeners run immediately, including inside `Event::defer()`. Throw to reject the operation. If a model maps an event to a class, Eloquent dispatches the class event first and then the named model event.
 
 Use a `retrieved` listener for work that must run for each row. When loading several rows, Eloquent may copy a single model, so construction steps such as `fill` can run just once. If you override `newFromBuilder`, forward its `$connection` argument so the model keeps the correct connection for subsequent writes.
 
@@ -2181,7 +2172,7 @@ public function boot(): void
 <a name="observers-and-database-transactions"></a>
 #### Observers and Database Transactions
 
-When models are being created within a database transaction, you may want to instruct an observer to only execute its event handlers after the database transaction is committed. You may accomplish this by implementing the `ShouldHandleEventsAfterCommit` interface on your observer. If a database transaction is not in progress, the event handlers will execute immediately:
+Implement `ShouldHandleEventsAfterCommit` to run observer methods such as `created` after a successful commit. Outside a transaction they run immediately. Before events still run synchronously so they can reject the write.
 
 ```php
 <?php

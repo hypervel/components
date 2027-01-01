@@ -26,7 +26,6 @@ use Hypervel\Tenancy\Models\Builders\TenantEloquentBuilder;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Throwable;
 
 use function count;
@@ -86,7 +85,7 @@ class TenantDomainManager
                     'domain' => $hostname,
                     'type' => $type,
                 ]);
-                ModelPersistence::save($domain);
+                $domain->save();
 
                 $this->dispatchAfterCommit(
                     $domain,
@@ -140,7 +139,7 @@ class TenantDomainManager
                             'type' => $platform['role'],
                             'is_primary' => $primary,
                         ]);
-                        ModelPersistence::save($domain);
+                        $domain->save();
 
                         $this->dispatchAfterCommit(
                             $domain,
@@ -215,12 +214,12 @@ class TenantDomainManager
                     $domain->withRecomposition(
                         function () use ($domain, $label): void {
                             $domain->subdomain = $label;
-                            ModelPersistence::save($domain);
+                            $domain->save();
                         },
                     );
                 } else {
                     $domain->domain = $normalized->hostname;
-                    ModelPersistence::save($domain);
+                    $domain->save();
                 }
 
                 $this->dispatchAfterCommit(
@@ -410,7 +409,7 @@ class TenantDomainManager
                 }
 
                 $domain->activated_at = CarbonImmutable::now();
-                ModelPersistence::save($domain);
+                $domain->save();
 
                 $this->dispatchAfterCommit(
                     $domain,
@@ -449,7 +448,7 @@ class TenantDomainManager
                         $domain->withRecomposition(
                             function () use ($domain): void {
                                 $domain->disabled_at = null;
-                                ModelPersistence::save($domain);
+                                $domain->save();
                             },
                         );
                         $this->dispatchAfterCommit(
@@ -507,12 +506,12 @@ class TenantDomainManager
                                 && $candidate->is_primary
                             ) {
                                 $candidate->is_primary = false;
-                                ModelPersistence::save($candidate);
+                                $candidate->save();
                             }
                         }
 
                         $target->is_primary = true;
-                        ModelPersistence::save($target);
+                        $target->save();
                         $this->dispatchAfterCommit(
                             $target,
                             PrimaryDomainChanged::class,
@@ -547,7 +546,7 @@ class TenantDomainManager
                 }
 
                 $domain->type = $type;
-                ModelPersistence::save($domain);
+                $domain->save();
                 $this->dispatchAfterCommit(
                     $domain,
                     DomainTypeChanged::class,
@@ -575,7 +574,7 @@ class TenantDomainManager
 
                 $domain->disabled_at = CarbonImmutable::now();
                 $domain->activated_at = null;
-                ModelPersistence::save($domain);
+                $domain->save();
                 $this->dispatchAfterCommit(
                     $domain,
                     DomainDisabled::class,
@@ -597,7 +596,7 @@ class TenantDomainManager
         $this->forDomain(
             $domain,
             static function (TenantDomain $domain): void {
-                ModelPersistence::delete($domain);
+                $domain->delete();
             },
         );
     }
@@ -687,7 +686,7 @@ class TenantDomainManager
                 $locked->withRecomposition(
                     function () use ($locked, $base): void {
                         $locked->base_domain = $base;
-                        ModelPersistence::save($locked);
+                        $locked->save();
                     },
                 );
                 $this->dispatchAfterCommit(
@@ -719,7 +718,7 @@ class TenantDomainManager
 
         foreach ($domains as $domain) {
             $domain->is_primary = false;
-            ModelPersistence::save($domain);
+            $domain->save();
         }
     }
 

@@ -59,8 +59,8 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
     assertType('Hypervel\Types\Relations\Post', $user->posts()->make());
     assertType('Hypervel\Types\Relations\Post', $user->posts()->findOrNew($post));
     assertType('Hypervel\Types\Relations\Post', $user->posts()->create());
-    assertType('Hypervel\Types\Relations\Post|false', $user->posts()->save(new Post));
-    assertType('Hypervel\Types\Relations\Post|false', $user->posts()->saveQuietly(new Post));
+    assertType('Hypervel\Types\Relations\Post', $user->posts()->save(new Post));
+    assertType('Hypervel\Types\Relations\Post', $user->posts()->saveQuietly(new Post));
     $posts = $user->posts()->getResults();
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Post>', $user->posts()->saveMany($posts));
     assertType('array<int, Hypervel\Types\Relations\Post>', $user->posts()->saveManyQuietly($posts->all()));

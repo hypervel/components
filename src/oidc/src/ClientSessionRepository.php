@@ -10,7 +10,6 @@ use Hypervel\Oidc\Exceptions\IdentityUnavailableException;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\Token;
 use Hypervel\Support\Facades\Date;
-use RuntimeException;
 
 class ClientSessionRepository
 {
@@ -47,15 +46,9 @@ class ClientSessionRepository
             'expires_at' => Date::createFromTimestamp($browser['expires_at']),
         ]);
 
-        if (! $session->exists) {
-            throw new RuntimeException('OIDC client session persistence was canceled.');
-        }
-
         $session->subject = $identity['sub'];
 
-        if (! $session->save()) {
-            throw new RuntimeException('OIDC client session persistence was canceled.');
-        }
+        $session->save();
 
         return $session;
     }

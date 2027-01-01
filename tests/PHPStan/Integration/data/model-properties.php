@@ -42,28 +42,28 @@ function testKnownColumnNameWithUnknownType(User $user)
     return $user->unknown_column;
 }
 
-function testWriteUUIDProperty(): bool
+function testWriteUUIDProperty(): void
 {
     $role = new Role();
     $role->id = 'abcd-efgh-ijkl';
 
-    return $role->save();
+    $role->save();
 }
 
-function testWriteIdPropertyWhenMigrationsCouldntBeRead(): bool
+function testWriteIdPropertyWhenMigrationsCouldntBeRead(): void
 {
     $group = new Group();
     $group->id = 5;
 
-    return $group->save();
+    $group->save();
 }
 
-function testWriteIdPropertyWhenMigrationsCouldntBeReadAndKeyTypeIsString(): bool
+function testWriteIdPropertyWhenMigrationsCouldntBeReadAndKeyTypeIsString(): void
 {
     $team = new Team();
     $team->id = 'five';
 
-    return $team->save();
+    $team->save();
 }
 
 function testDateCast(User $user): ?BaseCarbon

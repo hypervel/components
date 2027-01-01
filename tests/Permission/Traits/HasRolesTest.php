@@ -516,7 +516,7 @@ class HasRolesTest extends TestCase
             ->where('email', $this->testUser->email)
             ->firstOrFail();
 
-        $this->assertTrue($keylessUser->save());
+        $keylessUser->save();
         $this->assertTrue($keylessUser->exists);
         $this->assertArrayNotHasKey($keylessUser->getKeyName(), $keylessUser->getAttributes());
     }

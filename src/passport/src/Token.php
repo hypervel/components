@@ -152,9 +152,9 @@ class Token extends Model
     /**
      * Revoke the token instance.
      */
-    public function revoke(): bool
+    public function revoke(): void
     {
-        return $this->forceFill(['revoked' => true])->save();
+        $this->forceFill(['revoked' => true])->save();
     }
 
     /**

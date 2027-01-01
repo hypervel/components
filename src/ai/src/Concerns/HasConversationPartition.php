@@ -24,11 +24,11 @@ trait HasConversationPartition
     /**
      * Populate the conversation partition before model creation events run.
      */
-    protected function performInsert(Builder $query): bool
+    protected function performInsert(Builder $query): void
     {
         $this->setConversationPartitionForInsert();
 
-        return parent::performInsert($query);
+        parent::performInsert($query);
     }
 
     /**

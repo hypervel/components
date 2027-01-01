@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Events;
 
+use ArgumentCountError;
 use Closure;
 use Error;
 use Hypervel\Bus\DebounceLock;
@@ -66,6 +67,7 @@ use function call_user_func;
 use function class_exists;
 use function class_implements;
 use function func_get_args;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function interface_exists;
@@ -329,10 +331,8 @@ class Dispatcher implements DispatcherContract
      * lifetime; per-request registration races across coroutines.
      *
      * Observers receive dispatched events but are not counted by hasListeners().
-     * They run after active listener processing ends, including ordinary listener
-     * failure, do not participate in halt or propagation-stop semantics, and run
-     * synchronously (no queue support). Every observer is attempted before the
-     * first ordinary observer failure is rethrown. Cancellation stops observation.
+     * They run synchronously after listeners, even on ordinary listener failure.
+     * The first failure is rethrown after all observers run. Cancellation stops observation.
      *
      * Use this for observability tooling (tracing, metrics, logging) that must
      * not influence whether guarded events fire.
@@ -563,64 +563,43 @@ class Dispatcher implements DispatcherContract
         return $subscriber;
     }
 
-    /**
-     * Fire an event until the first non-null response is returned.
-     */
-    public function until(object|string $event, mixed $payload = []): mixed
+    public function dispatchBefore(object|string $event, mixed $payload = []): void
     {
-        return $this->dispatch($event, $payload, true);
+        if ($event instanceof ShouldDispatchAfterCommit) {
+            throw new LogicException('A before event cannot implement ShouldDispatchAfterCommit.');
+        }
+
+        [$name, $arguments] = $this->parseEventAndPayload($event, $payload);
+        $this->invokeListenersAndObservers($name, $arguments, before: true);
     }
 
-    /**
-     * Fire an event and call the listeners.
-     */
-    public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
+    public function dispatch(object|string $event, mixed $payload = []): void
     {
-        // When the given "event" is actually an object, we will assume it is an event
-        // object, and use the class as the event name and this event itself as the
-        // payload to the handler, which makes object-based events quite simple.
-        [$parsedEvent, $parsedPayload] = $this->parseEventAndPayload($event, $payload);
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Event dispatch no longer accepts a halt flag. Use a before event to control the operation.');
+        }
 
-        // Deferred connection setup or cleanup could affect the next borrower.
-        if ($this->shouldDeferEvent($parsedEvent) && ! $event instanceof ShouldNotBeDeferred) {
-            CoroutineContext::override($this->deferredEventsContextKey, function (?array $events) use ($event, $payload, $halt) {
-                $events = $events ?? [];
-                $events[] = [$event, $payload, $halt];
+        [$name, $arguments] = $this->parseEventAndPayload($event, $payload);
+
+        if ($this->shouldDeferEvent($name) && ! $event instanceof ShouldNotBeDeferred) {
+            CoroutineContext::override($this->deferredEventsContextKey, static function (?array $events) use ($event, $payload) {
+                $events[] = [$event, $payload];
 
                 return $events;
             });
 
-            return null;
+            return;
         }
 
-        // If the event is not intended to be dispatched unless the current database
-        // transaction is successful, we'll register a callback which will handle
-        // dispatching this event on the next successful DB transaction commit.
-        if (is_object($event)
-            && $parsedPayload[0] instanceof ShouldDispatchAfterCommit
-            && ! is_null($transactions = $this->resolveTransactionManager())) {
-            $transactions->addCallback(function () use ($parsedEvent, $parsedPayload, $halt) {
-                $this->invokeListenersAndObservers($parsedEvent, $parsedPayload, $halt);
+        if ($event instanceof ShouldDispatchAfterCommit && ($transactions = $this->resolveTransactionManager()) !== null) {
+            $transactions->addCallback(function () use ($name, $arguments) {
+                $this->invokeListenersAndObservers($name, $arguments);
             });
 
-            return null;
+            return;
         }
 
-        // A model fires many events with no active listeners. Passive observers still
-        // receive them, and a dispatcher subclass may supply listeners of its own.
-        if (static::class === self::class
-            && ! isset($this->listeners[$parsedEvent])
-            && $this->wildcards === []
-            && $this->interfaceListeners === []
-            && ! (($parsedPayload[0] ?? null) instanceof ShouldBroadcast)) {
-            if ($this->observerWildcards !== [] || isset($this->observers[$parsedEvent])) {
-                $this->invokeObservers($parsedEvent, $parsedPayload);
-            }
-
-            return $halt ? null : [];
-        }
-
-        return $this->invokeListenersAndObservers($parsedEvent, $parsedPayload, $halt);
+        $this->invokeListenersAndObservers($name, $arguments);
     }
 
     /**
@@ -628,7 +607,7 @@ class Dispatcher implements DispatcherContract
      *
      * @param array<array-key, mixed> $payload
      */
-    protected function invokeListeners(string $event, array $payload, bool $halt = false): mixed
+    protected function invokeListeners(string $event, array $payload, bool $before): void
     {
         if ($this->shouldBroadcast($payload)) {
             // Broadcasting is a dispatch side effect, not a listener. Broadcast
@@ -636,29 +615,13 @@ class Dispatcher implements DispatcherContract
             $this->broadcastEvent($payload[0]);
         }
 
-        $responses = [];
-
         foreach ($this->getListeners($event) as $listener) {
-            $response = $listener($event, $payload);
+            $response = $listener($event, $payload, $before);
 
-            // If a response is returned from the listener and event halting is enabled
-            // we will just return this response, and not call the rest of the event
-            // listeners. Otherwise we will add the response on the response list.
-            if ($halt && ! is_null($response)) {
-                return $response;
+            if ($before && $response !== null) {
+                throw new LogicException("Listeners for [{$event}] must return nothing. Throw to stop the operation or call cancel() on a cancelable event.");
             }
-
-            // If a boolean false is returned from a listener, we will stop propagating
-            // the event to any further listeners down in the chain, else we keep on
-            // looping through the listeners and firing every one in our sequence.
-            if ($response === false) {
-                break;
-            }
-
-            $responses[] = $response;
         }
-
-        return $halt ? null : $responses;
     }
 
     /**
@@ -669,10 +632,23 @@ class Dispatcher implements DispatcherContract
      *
      * @param array<array-key, mixed> $payload
      */
-    protected function invokeListenersAndObservers(string $event, array $payload, bool $halt = false): mixed
+    protected function invokeListenersAndObservers(string $event, array $payload, bool $before = false): void
     {
+        // A model fires many events with no active listeners. Subclasses can supply their own.
+        if (static::class === self::class
+            && ! isset($this->listeners[$event])
+            && $this->wildcards === []
+            && $this->interfaceListeners === []
+            && ! (($payload[0] ?? null) instanceof ShouldBroadcast)) {
+            if ($this->observerWildcards !== [] || isset($this->observers[$event])) {
+                $this->invokeObservers($event, $payload);
+            }
+
+            return;
+        }
+
         try {
-            $result = $this->invokeListeners($event, $payload, $halt);
+            $this->invokeListeners($event, $payload, $before);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -694,14 +670,11 @@ class Dispatcher implements DispatcherContract
         if (static::class !== self::class || $this->observerWildcards !== [] || isset($this->observers[$event])) {
             $this->invokeObservers($event, $payload);
         }
-
-        return $result;
     }
 
     /**
      * Invoke passive observers for the event.
      *
-     * Observers do not participate in halt or propagation-stop semantics.
      * Every observer is attempted after ordinary failure, their return values are
      * ignored, and the first ordinary failure is rethrown. Cancellation stops the
      * observer sequence immediately.
@@ -1037,8 +1010,8 @@ class Dispatcher implements DispatcherContract
             ? $this->parseClassCallable($listener)
             : null;
 
-        return function ($event, $payload) use ($listener, $wildcard, $parsed) {
-            $callable = $this->createClassCallable($parsed ?? $listener);
+        return function ($event, $payload, bool $before = false) use ($listener, $wildcard, $parsed) {
+            $callable = $this->createClassCallable($parsed ?? $listener, $before);
 
             return $wildcard ? $callable($event, $payload) : $callable(...array_values($payload));
         };
@@ -1049,7 +1022,7 @@ class Dispatcher implements DispatcherContract
      *
      * @param array{class-string, string}|string $listener
      */
-    protected function createClassCallable(array|string $listener): callable
+    protected function createClassCallable(array|string $listener, bool $before): callable
     {
         [$class, $method] = is_array($listener)
             ? $listener
@@ -1070,8 +1043,7 @@ class Dispatcher implements DispatcherContract
         }
 
         // @phpstan-ignore return.type (method_exists confirmed the listener method)
-        return $this->handlerShouldBeDispatchedAfterDatabaseTransactions($listener)
-                && ! in_array($method, ['creating', 'updating', 'saving', 'deleting', 'restoring', 'forceDeleting'])
+        return ! $before && $this->handlerShouldBeDispatchedAfterDatabaseTransactions($listener)
             ? $this->createCallbackForListenerRunningAfterCommits($listener, $method)
             : [$listener, $method];
     }

@@ -101,10 +101,12 @@ class AccessToken implements ScopeAuthorizable, Arrayable, Jsonable, JsonSeriali
     /**
      * Revoke the token instance.
      */
-    public function revoke(): bool
+    public function revoke(): void
     {
         if ($this->token) {
-            return $this->token->revoke();
+            $this->token->revoke();
+
+            return;
         }
 
         if (isset($this->attributes['oauth_access_token_id'])) {
@@ -120,11 +122,7 @@ class AccessToken implements ScopeAuthorizable, Arrayable, Jsonable, JsonSeriali
                     }
                 });
             }
-
-            return $revoked;
         }
-
-        return false;
     }
 
     /**

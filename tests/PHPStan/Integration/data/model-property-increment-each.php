@@ -18,3 +18,5 @@ User::query()->decrementEach(['id' => 1], ['name' => 'bar']);
 
 User::query()->increment(DB::raw('counter'));
 User::query()->decrement(DB::raw('counter'));
+
+User::increment('id');

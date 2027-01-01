@@ -174,19 +174,19 @@ class TenantNotificationTest extends TestCase
         };
 
         $this->assertThrows(
-            static fn (): bool => $makeDirectNotification()->save(),
+            static fn () => $makeDirectNotification()->save(),
             TenantContextMissingException::class,
         );
 
         $tenancy->setTenant($archived);
         $this->assertThrows(
-            static fn (): bool => $makeDirectNotification()->save(),
+            static fn () => $makeDirectNotification()->save(),
             TenantArchivedException::class,
         );
 
         $tenancy->setTenant($tenant);
         $saved = $makeDirectNotification();
-        $this->assertTrue($saved->save());
+        $saved->save();
         $this->assertSame($tenant->id, $saved->tenant_id);
         $this->assertSame([$saved->id], $user->notifications()->pluck('id')->all());
     }

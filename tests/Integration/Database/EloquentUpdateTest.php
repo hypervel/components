@@ -214,7 +214,7 @@ class EloquentUpdateTest extends DatabaseTestCase
             'counter' => 0,
         ])->delete();
 
-        TestUpdateModel3::increment('counter');
+        TestUpdateModel3::query()->increment('counter');
 
         $models = TestUpdateModel3::withoutGlobalScopes()->orderBy('id')->get();
         $this->assertEquals(1, $models[0]->counter);
@@ -511,7 +511,7 @@ class EloquentUpdateTest extends DatabaseTestCase
         TestUpdateModel4::create(['views' => 10, 'likes' => 5]);
         TestUpdateModel4::create(['views' => 50, 'likes' => 20]);
 
-        TestUpdateModel4::incrementEach(['views' => 1]);
+        TestUpdateModel4::query()->incrementEach(['views' => 1]);
 
         $models = TestUpdateModel4::orderBy('id')->get();
         $this->assertEquals(11, $models[0]->views);

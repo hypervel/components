@@ -11,7 +11,6 @@ use Hypervel\Fortify\Events\RecoveryCodesGenerated;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Fortify\RecoveryCode;
 use Hypervel\Support\Collection;
-use RuntimeException;
 
 use function json_encode;
 
@@ -27,9 +26,7 @@ class GenerateNewRecoveryCodes
         $user->forceFill([
             'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode(Collection::times(8, static fn (): string => RecoveryCode::generate())->all(), JSON_THROW_ON_ERROR)),
         ]);
-        if (! $user->save()) {
-            throw new RuntimeException('Could not save the new recovery codes.');
-        }
+        $user->save();
 
         $this->dispatchIfListening(
             RecoveryCodesGenerated::class,

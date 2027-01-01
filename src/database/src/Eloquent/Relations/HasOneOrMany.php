@@ -397,22 +397,24 @@ abstract class HasOneOrMany extends Relation
      * Attach a model instance to the parent model.
      *
      * @param TRelatedModel $model
-     * @return false|TRelatedModel
+     * @return TRelatedModel
      */
-    public function save(Model $model): Model|false
+    public function save(Model $model): Model
     {
         $this->setForeignAttributesForCreate($model);
 
-        return $model->save() ? $model : false;
+        $model->save();
+
+        return $model;
     }
 
     /**
      * Attach a model instance without raising any events to the parent model.
      *
      * @param TRelatedModel $model
-     * @return false|TRelatedModel
+     * @return TRelatedModel
      */
-    public function saveQuietly(Model $model): Model|false
+    public function saveQuietly(Model $model): Model
     {
         return Model::withoutEvents(function () use ($model) {
             return $this->save($model);

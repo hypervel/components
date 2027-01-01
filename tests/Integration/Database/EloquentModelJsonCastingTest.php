@@ -101,7 +101,7 @@ class EloquentModelJsonCastingTest extends DatabaseTestCase
         $model->object_field = 2.5;
 
         $this->assertTrue($model->isDirty(['array_field', 'object_field']));
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertSame(['id' => $id, 'array_field' => 6, 'object_field' => 2.5, 'array_object_field' => 5], JsonNumber::query()->findOrFail($id)->getRawOriginal());
     }
 
@@ -121,7 +121,7 @@ class EloquentModelJsonCastingTest extends DatabaseTestCase
             $model->malformed_json_field = $replacement['value'];
 
             $this->assertTrue($model->isDirty('malformed_json_field'));
-            $this->assertTrue($model->save());
+            $model->save();
             $this->assertSame(
                 $replacement['stored'],
                 JsonCast::query()->whereKey($id)->value('malformed_json_field'),

@@ -11,7 +11,6 @@ use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use Hypervel\Passport\PassportCache;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
-use RuntimeException;
 use SensitiveParameter;
 
 use function array_intersect;
@@ -86,9 +85,7 @@ class ClientRepository implements ClientRepositoryInterface
             TokenIssuance::current()?->begin();
 
             try {
-                if (! $record->newQuery()->withSavepointIfNeeded(fn () => $record->save())) {
-                    throw new RuntimeException('Client persistence was canceled.');
-                }
+                $record->newQuery()->withSavepointIfNeeded(fn () => $record->save());
             } catch (UniqueConstraintViolationException $exception) {
                 $record = $record->newQuery()->useWritePdo()->where('registration_id', $registrationId)->first()
                     ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.', previous: $exception);

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database;
 
+use Hypervel\Contracts\Events\ShouldHandleEventsAfterCommit;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Factories\UserFactory;
 use Hypervel\Tests\Queue\Fixtures\EloquentTransactionWithAfterCommitTestsJob;
@@ -173,13 +175,24 @@ trait EloquentTransactionWithAfterCommitTests
     {
         User::observe($observer = EloquentTransactionWithAfterCommitTestsCancellingObserver::resetting());
 
-        $user = DB::transaction(
-            fn () => User::unguarded(fn () => User::create(UserFactory::new()->raw()))
-        );
+        $user = User::unguarded(fn () => new User(UserFactory::new()->raw()));
+        $this->assertThrows(fn () => DB::transaction(fn () => $user->save()), RuntimeException::class, 'Creation rejected.');
 
-        $this->assertFalse($user->exists, 'Model should not be persisted when creating returns false');
+        $this->assertFalse($user->exists);
         $this->assertTrue($observer::$creatingCalled, 'creating should have been called');
         $this->assertFalse($observer::$createdCalled, 'created should not fire when creating was cancelled');
+    }
+
+    public function testCreatingClassListenerRunsBeforeInsertEvenWhenEventsAreDeferred(): void
+    {
+        User::creating(RejectUserCreation::class);
+        $user = User::unguarded(fn () => new User(UserFactory::new()->raw()));
+
+        DB::transaction(function () use ($user): void {
+            $this->assertThrows(fn () => Event::defer(fn () => $user->save()), RuntimeException::class, 'Creation rejected.');
+            $this->assertFalse($user->exists);
+            $this->assertFalse(User::where('email', $user->email)->exists());
+        });
     }
 
     public function testTransactionCallbackExceptions(): void
@@ -219,6 +232,14 @@ trait EloquentTransactionWithAfterCommitTests
             $this->assertTrue($secondObject->ran);
             $this->assertEquals(1, $firstObject->runs);
         }
+    }
+}
+
+class RejectUserCreation implements ShouldHandleEventsAfterCommit
+{
+    public function handle(User $user): void
+    {
+        throw new RuntimeException('Creation rejected.');
     }
 }
 
@@ -334,11 +355,11 @@ class EloquentTransactionWithAfterCommitTestsCancellingObserver
         return new static;
     }
 
-    public function creating(User $user): bool
+    public function creating(User $user): void
     {
         static::$creatingCalled = true;
 
-        return false;
+        throw new RuntimeException('Creation rejected.');
     }
 
     public function created(User $user): void

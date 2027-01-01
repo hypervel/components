@@ -24,9 +24,9 @@ trait MustVerifyEmail
     /**
      * Mark the user's email as verified.
      */
-    public function markEmailAsVerified(): bool
+    public function markEmailAsVerified(): void
     {
-        return $this->forceFill([
+        $this->forceFill([
             'email_verified_at' => $this->freshTimestamp(),
         ])->save();
     }
@@ -34,9 +34,9 @@ trait MustVerifyEmail
     /**
      * Mark the user's email as unverified.
      */
-    public function markEmailAsUnverified(): bool
+    public function markEmailAsUnverified(): void
     {
-        return $this->forceFill([
+        $this->forceFill([
             'email_verified_at' => null,
         ])->save();
     }

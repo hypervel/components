@@ -90,7 +90,11 @@ class EloquentConnectionRoleTest extends TestCase
                     }
 
                     $model = new User(['name' => 'created']);
-                    $this->assertTrue($model->{$creation}());
+                    if ($creation === 'saveOrIgnore') {
+                        $this->assertTrue($model->saveOrIgnore());
+                    } else {
+                        $model->save();
+                    }
 
                     return $model;
                 });

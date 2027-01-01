@@ -106,7 +106,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         $structuralUuidBytes = Uuid::fromString($structuralUuid)->toBinary();
         $model->uuid = $structuralUuid;
 
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertSame($structuralUuidBytes, $model->getAttributes()['uuid']);
         $this->assertSame($structuralUuidBytes, $model->getRawOriginal('uuid'));
         $this->assertSame($structuralUuidBytes, $model->getChanges()['uuid']);
@@ -536,7 +536,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
 
         $model->name = 'updated';
 
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertSame('updated', AsBinaryPrimaryKeyModel::query()->findOrFail($primaryKey)->name);
 
         $unsynced = new AsBinaryPrimaryKeyModel;
@@ -547,14 +547,14 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         ]);
         $unsynced->exists = true;
 
-        $this->assertTrue($unsynced->save());
+        $unsynced->save();
         $this->assertSame('updated without an original', AsBinaryPrimaryKeyModel::query()->findOrFail($otherKey)->name);
 
         $hydrated = AsBinaryPrimaryKeyModel::query()->findOrFail($primaryKey);
         $hydrated->name = 'first hydrated update';
-        $this->assertTrue($hydrated->save());
+        $hydrated->save();
         $hydrated->name = 'second hydrated update';
-        $this->assertTrue($hydrated->save());
+        $hydrated->save();
 
         $originalKeyStream = $hydrated->getRawOriginal('id');
 
@@ -594,7 +594,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         }
 
         $this->assertSame($primaryBytes, $storedPrimaryKey);
-        $this->assertTrue($hydrated->delete());
+        $hydrated->delete();
         $this->assertNull(AsBinaryPrimaryKeyModel::query()->find($primaryKey));
 
         $softDeleted = SoftDeletingAsBinaryPrimaryKeyModel::create([
@@ -603,9 +603,9 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         ]);
         $softDeletedKey = new BinaryParameter($softDeletedBytes);
 
-        $this->assertTrue($softDeleted->delete());
+        $softDeleted->delete();
         $this->assertNotNull(SoftDeletingAsBinaryPrimaryKeyModel::withTrashed()->find($softDeletedKey));
-        $this->assertTrue($softDeleted->forceDelete());
+        $softDeleted->forceDelete();
         $this->assertNull(SoftDeletingAsBinaryPrimaryKeyModel::withTrashed()->find($softDeletedKey));
     }
 }

@@ -26,7 +26,7 @@ class BroadcastChannel
     /**
      * Send the given notification.
      */
-    public function send(mixed $notifiable, Notification $notification): mixed
+    public function send(mixed $notifiable, Notification $notification): void
     {
         $message = $this->getData($notifiable, $notification);
 
@@ -41,7 +41,7 @@ class BroadcastChannel
                 ->onQueue($message->queue);
         }
 
-        return $this->events->dispatch($event);
+        $this->events->dispatch($event);
     }
 
     /**

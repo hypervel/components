@@ -9,7 +9,6 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantEnteredMaintenance;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 
 class EnterMaintenance
@@ -48,7 +47,7 @@ class EnterMaintenance
 
             $locked->withLifecycleMutation(function () use ($locked): void {
                 $locked->status = TenantStatus::Maintenance;
-                ModelPersistence::save($locked);
+                $locked->save();
             });
 
             $connection->afterCommit(function () use ($locked): void {

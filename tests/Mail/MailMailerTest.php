@@ -348,6 +348,22 @@ class MailMailerTest extends TestCase
         $events->assertDispatchedOnce(MessageSent::class);
     }
 
+    public function testCancelingMessageSendingSkipsDelivery(): void
+    {
+        $events = new EventDispatcher;
+        $events->listen(MessageSending::class, static fn (MessageSending $event) => $event->cancel());
+        $events->listen(MessageSent::class, fn () => $this->fail('Canceled mail fired MessageSent.'));
+        $transport = new ArrayTransport;
+        $mailer = new Mailer('array', $this->viewFactory('rendered.view'), $transport, $events);
+
+        $sent = $mailer->send('foo', [], static function (Message $message): void {
+            $message->to('taylor@hypervel.org')->from('hello@hypervel.org');
+        });
+
+        $this->assertNull($sent);
+        $this->assertEmpty($transport->messages());
+    }
+
     public function testEventsAreSkippedWhenNoListenersAreRegistered(): void
     {
         $view = $this->viewFactory('rendered.view');
@@ -355,7 +371,7 @@ class MailMailerTest extends TestCase
         $events = Double::for(Dispatcher::class)->strict();
         $events->expects('hasListeners')->with(MessageSending::class)->returns(false);
         $events->expects('hasListeners')->with(MessageSent::class)->returns(false);
-        $events->expects('until')->never();
+        $events->expects('dispatchBefore')->never();
         $events->expects('dispatch')->never();
 
         $mailer = new Mailer('array', $view, new ArrayTransport, $events);

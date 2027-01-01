@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\FoundationHelpersTest;
 
+use ArgumentCountError;
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use DateTimeZone;
 use Hypervel\Broadcasting\FakePendingBroadcast;
@@ -269,47 +270,22 @@ class FoundationHelpersTest extends TestCase
 
     public function testEvents(): void
     {
-        $this->app->make('events')->listen('a', fn (string $payload): ?string => $payload === 'b' ? 'foo' : null);
-
-        $this->assertSame('foo', event('a', 'b', true));
-    }
-
-    public function testEventHelperReturnsArrayForNormalDispatch(): void
-    {
-        Event::listen('test.event', function () {
-            return 'response';
+        $received = [];
+        Event::listen('a', function (string $payload) use (&$received): void {
+            $received[] = $payload;
         });
 
-        $result = event('test.event');
+        event('a', 'b');
+        event('test.no-listeners');
 
-        $this->assertIsArray($result);
-        $this->assertSame(['response'], $result);
+        $this->assertSame(['b'], $received);
     }
 
-    public function testEventHelperReturnsNonArrayForHaltedDispatch(): void
+    public function testEventHelperRejectsTheRemovedHaltFlag(): void
     {
-        Event::listen('test.halted', function () {
-            return 42;
-        });
+        $this->expectException(ArgumentCountError::class);
 
-        $result = event('test.halted', [], true);
-
-        $this->assertSame(42, $result);
-    }
-
-    public function testEventHelperReturnsNullWhenNoListenersAndHalted(): void
-    {
-        $result = event('test.no-listeners', [], true);
-
-        $this->assertNull($result);
-    }
-
-    public function testEventHelperReturnsEmptyArrayWhenNoListeners(): void
-    {
-        $result = event('test.no-listeners');
-
-        $this->assertIsArray($result);
-        $this->assertEmpty($result);
+        event('a', [], true); // @phpstan-ignore hypervel.extraArguments (Exercise runtime rejection of the halt flag.)
     }
 
     public function testAbortReceivesCodeAsSymfonyResponseInstance(): void

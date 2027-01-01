@@ -92,7 +92,8 @@ class TenancyDatabaseTest extends TestCase
         // A MySQL update can affect zero rows if another writer saved the same value.
         Tenant::withoutTimestamps(function () use ($first, $stale): void {
             $first->update(['name' => 'Shared name']);
-            $this->assertTrue($stale->update(['name' => 'Shared name']));
+            $stale->update(['name' => 'Shared name']);
+            $this->assertSame('Shared name', $stale->getRawOriginal('name'));
         });
 
         $first->withLifecycleMutation(function () use ($first): void {

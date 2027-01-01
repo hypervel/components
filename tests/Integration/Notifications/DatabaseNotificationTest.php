@@ -154,11 +154,9 @@ class TrackedDatabaseNotification extends DatabaseNotification
 {
     public int $saveCalls = 0;
 
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
         ++$this->saveCalls;
-
-        return true;
     }
 }
 

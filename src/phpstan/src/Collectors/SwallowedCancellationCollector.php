@@ -193,12 +193,12 @@ class SwallowedCancellationCollector implements Collector
     ];
 
     /**
-     * The lowercase model methods that run a query, including the protected increments its __call() runs.
+     * The lowercase model methods that run a query.
      */
     private const array MODEL_METHODS = [
         'all' => true, 'destroy' => true, 'forcedestroy' => true, 'save' => true, 'savequietly' => true,
-        'saveorfail' => true, 'saveorignore' => true, 'update' => true, 'updatequietly' => true, 'updateorfail' => true,
-        'push' => true, 'pushquietly' => true, 'delete' => true, 'deletequietly' => true, 'deleteorfail' => true,
+        'saveorignore' => true, 'update' => true, 'updatequietly' => true,
+        'push' => true, 'pushquietly' => true, 'delete' => true, 'deletequietly' => true,
         'forcedelete' => true, 'refresh' => true, 'refreshforupdate' => true, 'fresh' => true, 'touch' => true,
         'touchquietly' => true, 'increment' => true, 'incrementquietly' => true, 'incrementeach' => true,
         'incrementeachquietly' => true, 'decrement' => true, 'decrementquietly' => true, 'decrementeach' => true,

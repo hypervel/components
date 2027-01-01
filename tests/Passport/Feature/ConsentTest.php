@@ -78,7 +78,7 @@ class ConsentTest extends PassportTestCase
         $token = Token::create(['id' => 'access', 'client_id' => $consent->client_id, 'consent_id' => $consent->id, 'revoked' => false]);
 
         $this->assertTrue($consent->isRemembered());
-        $this->assertTrue($consent->forget());
+        $consent->forget();
         $this->assertFalse($consent->fresh()->isRemembered());
         $this->assertFalse($token->fresh()->revoked);
     }
@@ -104,7 +104,7 @@ class ConsentTest extends PassportTestCase
             ]);
         }
 
-        $this->assertTrue($consent->{$method}());
+        $consent->{$method}();
         $this->assertNull($consent->fresh());
         $this->assertNotNull($other->fresh());
 
@@ -121,9 +121,9 @@ class ConsentTest extends PassportTestCase
     {
         $consent = Consent::factory()->create();
         $token = Token::create(['id' => 'access', 'client_id' => $consent->client_id, 'consent_id' => $consent->id, 'revoked' => false]);
-        Consent::deleting(static fn (): bool => false);
+        Consent::deleting(static fn () => throw new RuntimeException('Rejected.'));
 
-        $this->assertFalse($consent->delete());
+        $this->assertThrows(fn () => $consent->delete(), RuntimeException::class, 'Rejected.');
         $this->assertNotNull($consent->fresh());
         $this->assertFalse($token->fresh()->revoked);
     }

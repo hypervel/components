@@ -43,6 +43,8 @@ Hypervel Nested Set is based on [laravel-nestedset](https://github.com/lazychase
 
 A [nested set](https://en.wikipedia.org/wiki/Nested_set_model) gives each node a left and right bound that enclose the bounds of all of its descendants. Finding a node's ancestors or descendants only compares these numbers, while inserting, moving, or deleting a node updates the bounds of other nodes in the tree. Nested sets are therefore best suited to trees that are read much more often than they change.
 
+Quiet writes and [seeders using `WithoutModelEvents`](/docs/{{version}}/seeding#muting-model-events) still maintain the tree while suppressing model events.
+
 <a name="installation"></a>
 ## Installation
 
@@ -422,9 +424,8 @@ Both methods return `false` when there is no sibling to move past.
 Saving a node does not always move it. For example, calling `saveAsRoot` on a node that is already a root leaves it in place. You may use the `hasMoved` method to determine whether the last save changed the node's position:
 
 ```php
-if ($category->save()) {
-    $moved = $category->hasMoved();
-}
+$category->save();
+$moved = $category->hasMoved();
 ```
 
 Hypervel will throw a `LogicException` if you try to move a node into itself or one of its descendants.
@@ -449,6 +450,8 @@ Category::destroy([$computers->id, $laptops->id]);
 
 Rows are removed children first, so deleting a subtree works with a restricting foreign key on `parent_id`. Descendants hidden by your model's global scopes are deleted along with the others.
 
+Hypervel rereads the node by primary key just before deleting its descendants. If an observer on the node or its parent moved a child out of the subtree, that child survives. Hypervel skips the descendant delete for leaves.
+
 By default, descendants are deleted with a single query, so their model events are not fired. If your application relies on those events, enable descendant events on the model:
 
 ```php
@@ -458,12 +461,10 @@ protected function shouldFireDescendantEvents(): bool
 }
 ```
 
-Descendants are then deleted through their models, children first, in chunks of 1,000. You may change the chunk size by overriding the `getDescendantChunkSize` method. If an observer prevents a descendant from being deleted, a `LogicException` is thrown.
-
-A delete that fails partway through, such as when an observer prevents a descendant's deletion or another table's foreign key still references a node, leaves the earlier changes in place. Use `deleteOrFail` to run the whole delete in a transaction:
+Descendants are then deleted through their models, children first, in chunks of 1,000. Override `getDescendantChunkSize()` to change the chunk size. Throw from a before listener to reject a deletion. Use a [transaction](#transactions-and-concurrency) to roll back earlier changes if a listener or foreign key blocks the delete.
 
 ```php
-$electronics->deleteOrFail();
+$electronics->getConnection()->transaction(fn () => $electronics->delete());
 ```
 
 <a name="transactions-and-concurrency"></a>
@@ -472,21 +473,19 @@ $electronics->deleteOrFail();
 Creating, moving, and deleting nodes, as well as repairing and rebuilding trees, run several statements that update the bounds of other rows. Hypervel does not start a transaction for you, so wrap each change in a database transaction:
 
 ```php
-use Hypervel\Support\Facades\DB;
-use RuntimeException;
-
-DB::transaction(function () use ($electronics, $computers, $phones): void {
-    if (! $computers->appendToNode($electronics)->save()) {
-        throw new RuntimeException('Unable to save the computers category.');
-    }
-
-    if (! $phones->prependToNode($electronics)->save()) {
-        throw new RuntimeException('Unable to save the phones category.');
-    }
+$electronics->getConnection()->transaction(function () use ($electronics, $computers, $phones): void {
+    $computers->appendToNode($electronics)->save();
+    $phones->prependToNode($electronics)->save();
 });
 ```
 
-A structural save updates the bounds of other rows before `saving` observers run. It can therefore return `false` after changing the tree, when an observer vetoes the save or `saveOrIgnore()` ignores a conflict. Throw from the transaction closure, as above, so those changes are rolled back. The `saveOrFail` method does not help here, because it also returns `false` instead of throwing. The node keeps its queued operation, so you can save it again afterward, but Eloquent does not restore the model's other state after a rollback.
+Hypervel places a new node after its `saving` and `creating` observers run. Read its final position in `created`.
+
+Queue a move before `save()` or in a `saving` observer. After `$node->appendToNode($parent)`, a `saving` observer sees the new `$node->parent` but the old bounds. Read the node's new position in `saved`.
+
+The move can change other rows before `updating` runs. Queuing a move in `updating` throws a `LogicException`. Save pending moves before calling `increment()` or `decrement()`.
+
+Let exceptions escape the transaction. If `saveOrIgnore()` returns `false`, throw to roll back those changes too. A failed or ignored save keeps the move chosen by the last observer or caller. A rollback does not restore the rest of the model's state.
 
 A transaction does not stop two requests from changing the same tree at the same time. Serialize writes to each tree, for example using an [atomic lock](/docs/{{version}}/cache#atomic-locks):
 
@@ -494,11 +493,7 @@ A transaction does not stop two requests from changing the same tree at the same
 use Hypervel\Support\Facades\Cache;
 
 Cache::lock('category-tree', 10)->block(5, function () use ($electronics, $laptops): void {
-    DB::transaction(function () use ($electronics, $laptops): void {
-        if (! $laptops->appendToNode($electronics)->save()) {
-            throw new RuntimeException('Unable to save the laptops category.');
-        }
-    });
+    $electronics->getConnection()->transaction(fn () => $laptops->appendToNode($electronics)->save());
 });
 ```
 
@@ -1107,6 +1102,8 @@ $electronics->delete();
 
 Soft deleted nodes keep their place in the tree so they can be restored. As a result, a node whose children are all soft deleted is not a leaf: `isLeaf` returns `false` and `whereIsLeaf` does not match the node until its children are force deleted.
 
+A restore reads the node's deletion time before clearing it. After save observers and owner touches run, Hypervel rereads the node by primary key so it restores the correct branch even if an observer moved nodes. Leaves skip the descendant update.
+
 Restoring the node restores descendants whose stored deletion time is the same as or later than the node's. Descendants deleted earlier remain deleted:
 
 ```php
@@ -1124,7 +1121,7 @@ Descendants hidden by your model's global scopes are restored along with the oth
 Like a delete, a force delete or restore may fail partway through, so wrap it in a transaction:
 
 ```php
-DB::transaction(fn () => $electronics->forceDelete());
+$electronics->getConnection()->transaction(fn () => $electronics->forceDelete());
 ```
 
 <a name="rendering-trees"></a>

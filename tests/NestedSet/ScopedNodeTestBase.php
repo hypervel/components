@@ -855,7 +855,7 @@ abstract class ScopedNodeTestBase extends TestCase
         $node->menu_id = 1;
         $node->title = 'updated';
 
-        $this->assertTrue($node->save());
+        $node->save();
         $this->assertSame(1, $this->menuItem::findOrFail($this->key(5))->menu_id);
     }
 

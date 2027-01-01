@@ -34,7 +34,6 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\Support\RelativePathValidator;
 use Hypervel\Tenancy\Support\StatefulGuardResolver;
 use Hypervel\Tenancy\Support\TenantSession;
@@ -251,7 +250,7 @@ class TenantImpersonation
             ),
         ]);
         $this->tenancy->forTenant($targetTenant, static function () use ($impersonation): void {
-            ModelPersistence::save($impersonation);
+            $impersonation->save();
         });
 
         return $url;

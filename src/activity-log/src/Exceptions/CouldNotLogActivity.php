@@ -57,7 +57,7 @@ class CouldNotLogActivity extends Exception
     {
         return new self(
             'Refreshing [' . $subject::class . '] before activity logging requires an active transaction. '
-            . 'Use saveOrFail() for saves, or wrap the write, including restore(), in DB::transaction().',
+            . 'Wrap the write in a transaction on the subject’s connection.',
         );
     }
 

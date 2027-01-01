@@ -27,7 +27,7 @@ class EloquentPersistenceGuardTest extends TestCase
     use VerifiesDoubles;
 
     #[DataProvider('transactionalHelpers')]
-    public function testTransactionalModelHelpersRejectBeforeOpening(string $method, bool $exists, array $arguments): void
+    public function testTransactionalModelWritesRejectBeforeOpening(string $method, bool $exists, array $arguments): void
     {
         $this->connection();
         $model = new GuardedPersistenceClickHouseModel(['id' => 'event']);
@@ -35,24 +35,31 @@ class EloquentPersistenceGuardTest extends TestCase
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Database driver [clickhouse] does not support transactions.');
-        $model->{$method}(...$arguments);
+        $model->getConnection()->transaction(fn () => $model->{$method}(...$arguments));
     }
 
     public static function transactionalHelpers(): iterable
     {
-        yield 'new save' => ['saveOrFail', false, []];
-        yield 'existing save' => ['saveOrFail', true, []];
-        yield 'update' => ['updateOrFail', true, [['name' => 'updated']]];
-        yield 'delete' => ['deleteOrFail', true, []];
+        yield 'new save' => ['save', false, []];
+        yield 'existing save' => ['save', true, []];
+        yield 'update' => ['update', true, [['name' => 'updated']]];
+        yield 'delete' => ['delete', true, []];
     }
 
-    public function testUnsavedTransactionalUpdateAndDeleteRetainTheirNoOpResults(): void
+    public function testUnsavedUpdateAndDeleteFailBeforeMutation(): void
     {
         $this->connection();
         $model = new GuardedPersistenceClickHouseModel(['id' => 'event']);
 
-        $this->assertFalse($model->updateOrFail(['name' => 'unused']));
-        $this->assertFalse($model->deleteOrFail());
+        foreach (['update' => [['name' => 'unused']], 'delete' => []] as $method => $arguments) {
+            try {
+                $model->{$method}(...$arguments);
+                $this->fail('Expected an unsaved model to reject ' . $method);
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('unsaved', $exception->getMessage());
+            }
+        }
+
         $this->assertNull($model->name);
     }
 

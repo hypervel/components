@@ -15,6 +15,7 @@ use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function json_encode;
@@ -120,6 +121,16 @@ class DatabaseEloquentPivotTest extends TestCase
         $this->assertSame('other', $pivot->getOtherKey());
     }
 
+    public function testDeleteRejectsAnUnsavedPivotEvenWithBothKeys(): void
+    {
+        $pivot = new Pivot(['foreign' => 1, 'other' => 2]);
+        $pivot->setPivotKeys('foreign', 'other');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Cannot call delete() on an unsaved');
+        $pivot->delete();
+    }
+
     public function testDeleteMethodDeletesModelByKeys(): void
     {
         $pivot = $this->getMockBuilder(Pivot::class)->onlyMethods(['newQueryWithoutRelationships'])->getMock();
@@ -131,30 +142,20 @@ class DatabaseEloquentPivotTest extends TestCase
         $query->expects('delete')->returns(1);
         $pivot->expects($this->once())->method('newQueryWithoutRelationships')->willReturn($query);
 
-        $rowsAffected = $pivot->delete();
-        $this->assertEquals(1, $rowsAffected);
+        $pivot->exists = true;
+        $pivot->delete();
+        $this->assertFalse($pivot->exists);
     }
 
-    public function testModelDeleteWrappersReturnAffectedRowCountForPivots(): void
+    public function testPivotDeletionUsesTheCustomDeleteMethod(): void
     {
-        $pivot = new DeleteReturnPivotStub;
+        $pivot = new PrunablePivotStub;
         $pivot->exists = true;
+        $pivot->deleteQuietly();
+        $pivot->forceDelete();
+        $pivot->prune();
 
-        $pivot->setConnectionResolver($resolver = Double::for(ConnectionResolverInterface::class)->strict());
-        $resolver->expects('connection')->returns($connection = Double::for(Connection::class)->strict());
-        $connection->expects('transaction')->resolves(fn ($callback) => $callback());
-
-        $this->assertSame(1, $pivot->deleteQuietly());
-        $this->assertSame(1, $pivot->deleteOrFail());
-        $this->assertSame(1, $pivot->forceDelete());
-    }
-
-    public function testPrunableReturnsAffectedRowCountForPivots(): void
-    {
-        $pivot = new PrunableDeleteReturnPivotStub;
-        $pivot->exists = true;
-
-        $this->assertSame(1, $pivot->prune());
+        $this->assertSame(3, $pivot->deletes);
     }
 
     public function testPivotModelTableNameIsSingular(): void
@@ -272,20 +273,16 @@ class JsonCastStub extends Pivot
     ];
 }
 
-class DeleteReturnPivotStub extends Pivot
-{
-    /**
-     * Return a simulated affected-row count.
-     */
-    public function delete(): int
-    {
-        return 1;
-    }
-}
-
-class PrunableDeleteReturnPivotStub extends DeleteReturnPivotStub
+class PrunablePivotStub extends Pivot
 {
     use Prunable;
+
+    public int $deletes = 0;
+
+    public function delete(): void
+    {
+        ++$this->deletes;
+    }
 }
 
 class DummyModel extends Model

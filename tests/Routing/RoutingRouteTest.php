@@ -1944,21 +1944,23 @@ class RoutingRouteTest extends TestCase
 
     public function testMatchedResolvesAListenerClassAndMethod(): void
     {
-        $router = new Router($events = new Dispatcher);
+        $router = new Router($events = new Dispatcher($container = new Container));
         $listener = new class {
-            /**
-             * Return the matched route.
-             */
-            public function onMatch(RouteMatched $event): Route
+            public Route $route;
+
+            public function onMatch(RouteMatched $event): void
             {
-                return $event->route;
+                $this->route = $event->route;
             }
         };
+        $container->instance($listener::class, $listener);
 
         $router->matched([$listener::class, 'onMatch']);
         $route = $router->get('orders', fn () => '');
 
-        $this->assertSame($route, $events->until(new RouteMatched($route, Request::create('/orders'))));
+        $events->dispatch(new RouteMatched($route, Request::create('/orders')));
+
+        $this->assertSame($route, $listener->route);
     }
 
     public function testRouterFiresRouteMatchingEvent(): void

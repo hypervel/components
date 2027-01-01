@@ -38,11 +38,9 @@ class RefreshDatabaseNonCoroutineModelBootTest extends TestCase
 #[ObservedBy(RefreshDatabaseNonCoroutineObserver::class)]
 class RefreshDatabaseNonCoroutineObservedModel extends Model
 {
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
-        $this->fireModelEvent('creating');
-
-        return true;
+        $this->fireModelEvent('creating', true);
     }
 }
 

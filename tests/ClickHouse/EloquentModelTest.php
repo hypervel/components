@@ -219,7 +219,7 @@ class EloquentModelTest extends TestCase
             ->newFromBuilder(['id' => 'event', 'day' => '2026-09-09', 'tags' => ['api']]);
         $model->day = new DateTimeImmutable('2026-09-10T01:00:00+09:00');
 
-        $this->assertTrue($model->save());
+        $model->save();
         $this->assertFalse($model->isDirty());
         $this->assertSame(['day'], array_keys($model->getChanges()));
         $this->assertSame('2026-09-10', $model->day->format('Y-m-d'));

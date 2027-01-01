@@ -471,10 +471,14 @@ class RegistrarTest extends TestCase
     #[TestWith(['third_party'])]
     #[TestWith(['scopes'])]
     #[TestWith(['logo_uri'])]
-    public function testRollsBackRegistrationWhenAnObserverCancelsSaving(string $attribute): void
+    public function testRollsBackRegistrationWhenAnObserverRejectsSaving(string $attribute): void
     {
         $this->createOauthClientsTable(scopesDefault: '[]', metadataColumns: ['logo_uri']);
-        PassportClient::updating(fn (PassportClient $client): bool => ! $client->isDirty($attribute));
+        PassportClient::updating(static function (PassportClient $client) use ($attribute): void {
+            if ($client->isDirty($attribute)) {
+                throw new RuntimeException("Rejected change to {$attribute}.");
+            }
+        });
         (new Registrar)->oauthRoutes();
 
         $this->postJson('/oauth/register', [

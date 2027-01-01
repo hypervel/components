@@ -28,7 +28,6 @@ use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantPurgeRecord;
-use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantExternalStateCleanupResult;
 use Hypervel\Tenancy\TenantRepository;
@@ -193,7 +192,7 @@ class TenantPurger
             if ($record !== null) {
                 $cleanup = $this->cleanExternalState($tenant, $cleaners, $record->cleaner_progress, static function (array $progress) use ($record): void {
                     $record->cleaner_progress = $progress;
-                    ModelPersistence::save($record);
+                    $record->save();
                 });
             } elseif ($cleaners !== []) {
                 $cleanup = $this->cleanExternalState(
@@ -480,7 +479,7 @@ class TenantPurger
                 }
 
                 if ($locked->isDirty()) {
-                    ModelPersistence::save($locked);
+                    $locked->save();
                 }
             });
 
@@ -492,7 +491,7 @@ class TenantPurger
                 : null;
 
             if ($record !== null && ! $record->exists) {
-                ModelPersistence::save($record);
+                $record->save();
             }
 
             return [$locked, $record];
@@ -541,7 +540,7 @@ class TenantPurger
                 $stats = $record->table_stats;
                 $stats[$node->table] = ($stats[$node->table] ?? 0) + $affected;
                 $record->table_stats = $stats;
-                ModelPersistence::save($record);
+                $record->save();
             }
 
             return $affected;
@@ -625,21 +624,12 @@ class TenantPurger
             ->orderBy($model->getQualifiedKeyName())
             ->limit($this->chunkSize());
         $models = $query->getModels();
-        $deleted = 0;
 
         foreach ($models as $candidate) {
-            if (! $candidate->forceDelete()) {
-                $modelClass = $candidate::class;
-
-                throw new RuntimeException(
-                    "Deletion of model [{$modelClass}] from tenant table [{$node->table}] was cancelled. Repair its deleting listener or select a raw purge policy before retrying.",
-                );
-            }
-
-            ++$deleted;
+            $candidate->forceDelete();
         }
 
-        return $deleted;
+        return count($models);
     }
 
     /**
@@ -676,7 +666,7 @@ class TenantPurger
             $tableStats[$rootTable] = ($tableStats[$rootTable] ?? 0) + 1;
             $record->table_stats = $tableStats;
             $record->completed_at = CarbonImmutable::now();
-            ModelPersistence::save($record);
+            $record->save();
 
             $deleted = $connection->table($rootTable)
                 ->where($tenant->getKeyName(), $tenant->getTenantKey())
@@ -750,7 +740,7 @@ class TenantPurger
             // @phpstan-ignore arrayUnpacking.nonIterable (a shell with datasets or cleaners to discard has a finalization record)
             $locked->import_finalization = [...$locked->import_finalization, $field => $progress];
             $locked->withLifecycleMutation(static fn () => $locked::withoutTimestamps(
-                static fn () => ModelPersistence::save($locked),
+                static fn () => $locked->save(),
             ));
         });
     }

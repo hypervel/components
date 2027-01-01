@@ -269,14 +269,12 @@ class EloquentProviderRememberUserStub extends User
     /**
      * Capture the timestamp state and optionally fail the save.
      */
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
         $this->timestampsDuringSave = $this->timestamps;
 
         if ($this->saveException !== null) {
             throw $this->saveException;
         }
-
-        return true;
     }
 }

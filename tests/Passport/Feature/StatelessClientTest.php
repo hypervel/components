@@ -366,7 +366,9 @@ class StatelessClientTest extends PassportTestCase
         $identifier = $this->clients()->createStatelessAuthorizationCodeGrantClient('Example', [self::REDIRECT]);
         $this->actingAs(UserFactory::new()->create(), 'web');
         $authToken = $this->get('/oauth/authorize?' . $this->authorizeQuery($identifier))->assertOk()->json('authToken');
-        Client::creating(static fn (Client $client) => $client->forceFill($changes));
+        Client::creating(static function (Client $client) use ($changes): void {
+            $client->forceFill($changes);
+        });
 
         $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])
             ->assertUnauthorized()->assertHeaderMissing('Location')->assertJsonPath('error', 'access_denied');
@@ -379,7 +381,9 @@ class StatelessClientTest extends PassportTestCase
         $identifier = $this->clients()->createStatelessAuthorizationCodeGrantClient('Example', [self::REDIRECT]);
         $this->actingAs(UserFactory::new()->create(), 'web');
         $authToken = $this->get('/oauth/authorize?' . $this->authorizeQuery($identifier))->assertOk()->json('authToken');
-        Client::creating(static fn (Client $client) => $client->forceFill(['provider' => 'admins']));
+        Client::creating(static function (Client $client): void {
+            $client->forceFill(['provider' => 'admins']);
+        });
 
         $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirectContains('error=unauthorized_client');
         $this->assertDatabaseCount('oauth_clients', 0);

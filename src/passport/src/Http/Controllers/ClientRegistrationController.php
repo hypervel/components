@@ -23,7 +23,6 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use JsonException;
 use League\OAuth2\Server\Exception\OAuthServerException;
-use RuntimeException;
 use Throwable;
 
 use function array_diff;
@@ -201,9 +200,7 @@ class ClientRegistrationController
             $client = Passport::client()->forceFill($attributes);
         }
 
-        if (! $client->save()) {
-            throw new RuntimeException('Client registration was canceled by a model observer.');
-        }
+        $client->save();
 
         return $client;
     }

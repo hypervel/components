@@ -7,16 +7,14 @@ use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Facades\Event;
 use function PHPStan\Testing\assertType;
 
-function dispatch(Dispatcher $dispatcher, DispatcherContract $contract, bool $halt): void
+function dispatch(Dispatcher $dispatcher, DispatcherContract $contract): void
 {
-    assertType('mixed', $dispatcher->dispatch('event', [], true));
-    assertType('mixed', $contract->dispatch('event', [], true));
-    assertType('mixed', Event::dispatch('event', [], true));
-    assertType('mixed', $dispatcher->dispatch('event', halt: $halt));
-    assertType('list<mixed>|null', $dispatcher->dispatch('event'));
-    assertType('list<mixed>|null', $contract->dispatch('event'));
-    assertType('list<mixed>|null', Event::dispatch('event'));
-    assertType('mixed', Event::dispatch(halt: true, event: new \stdClass()));
+    assertType('null', $dispatcher->dispatch('event'));
+    assertType('null', $contract->dispatch('event'));
+    assertType('null', Event::dispatch('event'));
+    assertType('null', $dispatcher->dispatchBefore('event'));
+    assertType('null', $contract->dispatchBefore('event'));
+    assertType('null', Event::dispatchBefore(new \stdClass()));
 }
 
 function fake(): void

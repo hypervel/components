@@ -13,6 +13,7 @@ use Hypervel\Notifications\Events\NotificationSkipped;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Notifications\Notification as BaseNotification;
 use Hypervel\Sentry\Features\NotificationsIntegration;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Mail;
 use Hypervel\Support\Facades\Notification;
 use Hypervel\Tests\Sentry\TestCase;
@@ -49,6 +50,21 @@ class NotificationsIntegrationTest extends TestCase
         $this->assertEquals('mail', $span->getData()['channel']);
         $this->assertEquals('notification.send', $span->getOp());
         $this->assertEquals(SpanStatus::ok(), $span->getStatus());
+    }
+
+    public function testDeferredEventsDoNotLeaveNotificationSpansOpen(): void
+    {
+        $transaction = $this->startTransaction();
+
+        Event::defer(function (): void {
+            $this->sendTestNotification();
+            $this->sendTestNotification();
+        });
+
+        $spans = $transaction->getSpanRecorder()->getSpans();
+        $this->assertCount(3, $spans);
+        $this->assertSame($transaction->getSpanId(), $spans[2]->getParentSpanId());
+        $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
     }
 
     public function testSkippedNotificationFinishesItsSpanSuccessfully(): void

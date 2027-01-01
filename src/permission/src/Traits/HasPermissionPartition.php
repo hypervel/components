@@ -124,11 +124,11 @@ trait HasPermissionPartition
     /**
      * Populate the permission partition before model creation events run.
      */
-    protected function performInsert(Builder $query): bool
+    protected function performInsert(Builder $query): void
     {
         $this->setPermissionPartitionForInsert();
 
-        return parent::performInsert($query);
+        parent::performInsert($query);
     }
 
     /**

@@ -21,14 +21,12 @@ use InvalidArgumentException;
 use ReflectionClass;
 
 use function array_diff;
-use function array_filter;
 use function array_merge;
 use function array_unique;
 use function class_exists;
 use function func_get_args;
 use function get_parent_class;
 use function is_array;
-use function is_null;
 use function is_object;
 use function is_subclass_of;
 use function method_exists;
@@ -232,32 +230,29 @@ trait HasEvents
         }
     }
 
-    /**
-     * Fire the given event for the model.
-     */
-    protected function fireModelEvent(string $event, bool $halt = true): mixed
+    protected function fireModelEvent(string $event, bool $before): void
     {
         if (! isset(static::$dispatcher) || static::eventsDisabled()) {
-            return true;
+            return;
         }
 
-        // First, we will get the proper method to call on the event dispatcher, and then we
-        // will attempt to fire a custom, object based event for the given event. If that
-        // returns a result we can return that result, or we'll call the string events.
-        $method = $halt ? 'until' : 'dispatch';
+        if (isset($this->dispatchesEvents[$event])) {
+            $mapped = new $this->dispatchesEvents[$event]($this);
 
-        $result = $this->filterModelEventResults(
-            $this->fireCustomModelEvent($event, $method)
-        );
-
-        if ($result === false) {
-            return false;
+            if ($before) {
+                static::$dispatcher->dispatchBefore($mapped);
+            } else {
+                static::$dispatcher->dispatch($mapped);
+            }
         }
 
-        return ! empty($result) ? $result : static::$dispatcher->{$method}(
-            "eloquent.{$event}: " . static::class,
-            $this
-        );
+        $name = "eloquent.{$event}: " . static::class;
+
+        if ($before) {
+            static::$dispatcher->dispatchBefore($name, $this);
+        } else {
+            static::$dispatcher->dispatch($name, $this);
+        }
     }
 
     /**
@@ -267,7 +262,7 @@ trait HasEvents
      */
     protected function ignoresModelEvent(string $event): bool
     {
-        if (! (static::$defaultEventFiring[static::class] ??= static::inheritsModelMethods(['fireModelEvent', 'fireCustomModelEvent', 'filterModelEventResults']))) {
+        if (! (static::$defaultEventFiring[static::class] ??= static::inheritsModelMethods(['fireModelEvent']))) {
             return false;
         }
 
@@ -283,39 +278,6 @@ trait HasEvents
             && static::$dispatcher->ignores("eloquent.{$event}: " . static::class))
             // Asked last: it reads coroutine context, and an event nothing listens to never needs the answer.
             || static::eventsDisabled();
-    }
-
-    /**
-     * Fire a custom model event for the given event.
-     *
-     * @param 'dispatch'|'until' $method
-     */
-    protected function fireCustomModelEvent(string $event, string $method): mixed
-    {
-        if (! isset($this->dispatchesEvents[$event])) {
-            return null;
-        }
-
-        // @phpstan-ignore method.nonObject (the caller checks that a dispatcher is set), method.nonObject (the caller checks that a dispatcher is set)
-        $result = static::$dispatcher->{$method}(new $this->dispatchesEvents[$event]($this));
-
-        if (! is_null($result)) {
-            return $result;
-        }
-
-        return null;
-    }
-
-    /**
-     * Filter the model event results.
-     */
-    protected function filterModelEventResults(mixed $result): mixed
-    {
-        if (is_array($result)) {
-            $result = array_filter($result, fn ($response) => ! is_null($response));
-        }
-
-        return $result;
     }
 
     /**

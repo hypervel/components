@@ -148,15 +148,21 @@ class NotificationChannelManagerTest extends TestCase
         $this->assertInstanceOf(NotificationChannelManagerTestCustomChannel::class, $manager->driver(NotificationChannelManagerTestChannelEnum::Custom));
     }
 
-    public function testNotificationNotSentOnHalt(): void
+    public function testSendingListenersCanCancelOneChannel(): void
     {
         $container = $this->getContainer();
 
         $events = new EventsDispatcher;
         $container->instance(Dispatcher::class, $events);
         $calls = 0;
-        $events->listen(NotificationSending::class, function () use (&$calls): bool {
-            return $calls++ > 0;
+        $events->listen(NotificationSending::class, function (NotificationSending $event) use (&$calls): void {
+            if ($calls++ === 0) {
+                $event->cancel();
+            }
+        });
+        $decisions = [];
+        $events->listen(NotificationSending::class, function (NotificationSending $event) use (&$decisions): void {
+            $decisions[] = $event->canceled;
         });
         $skipped = [];
         $events->listen(NotificationSkipped::class, function (NotificationSkipped $event) use (&$skipped): void {
@@ -176,6 +182,7 @@ class NotificationChannelManagerTest extends TestCase
 
         $manager->send([new NotificationChannelManagerTestNotifiable], new NotificationChannelManagerTestNotificationWithTwoChannels);
 
+        $this->assertSame([true, false], $decisions);
         $this->assertCount(1, $driver->sent);
         $this->assertCount(1, $skipped);
         $this->assertCount(1, $delivered);

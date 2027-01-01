@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Server\Entry;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Events\QueuedClosure;
+
+use function func_num_args;
 
 /**
  * No-op fallback dispatcher used by ServerFactory when no real dispatcher is set.
@@ -30,14 +33,15 @@ class EventDispatcher implements Dispatcher
     {
     }
 
-    public function until(object|string $event, mixed $payload = []): mixed
+    public function dispatchBefore(object|string $event, mixed $payload = []): void
     {
-        return null;
     }
 
-    public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
+    public function dispatch(object|string $event, mixed $payload = []): void
     {
-        return null;
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Event dispatch no longer accepts a halt flag. Use a before event to control the operation.');
+        }
     }
 
     /**

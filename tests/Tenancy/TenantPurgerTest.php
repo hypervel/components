@@ -1437,13 +1437,14 @@ class TenantPurgerTest extends TestCase
         $operation = (string) Str::uuid7();
         $id = (string) Str::uuid7();
         DB::table('purge_items')->insert(['id' => $id, 'tenant_id' => $tenant->getTenantKey()]);
-        TenantPurgeRecord::updating(static fn () => false);
+        $failure = new TenancyException('Rejected.');
+        TenantPurgeRecord::updating(static fn () => throw $failure);
 
         try {
             $this->purger(Double::for(TenantExternalStatePurger::class)->strict())->purge($tenant->getTenantKey(), $operation);
             $this->fail('Expected the progress veto to stop the purge.');
         } catch (TenancyException $exception) {
-            $this->assertStringContainsString(TenantPurgeRecord::class, $exception->getMessage());
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertTrue(DB::table('purge_items')->where('id', $id)->exists());

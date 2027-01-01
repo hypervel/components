@@ -36,11 +36,9 @@ class DatabaseMigrationsModelBootTest extends TestCase
 #[ObservedBy(DatabaseMigrationsObserver::class)]
 class DatabaseMigrationsObservedModel extends Model
 {
-    public function save(array $options = []): bool
+    public function save(bool $touch = true): void
     {
-        $this->fireModelEvent('creating');
-
-        return true;
+        $this->fireModelEvent('creating', true);
     }
 }
 

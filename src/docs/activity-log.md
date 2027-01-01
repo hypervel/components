@@ -428,18 +428,14 @@ public function getActivityLogOptions(): LogOptions
 }
 ```
 
-The option applies only to `created`, `updated`, and `restored`. It requires an active transaction on the subject's connection and performs one additional read using that connection without dispatching a `retrieved` event. The `saveOrFail()` method provides a transaction for saves, or you may wrap the write explicitly:
+The option applies only to `created`, `updated`, and `restored`. It adds one read without dispatching a `retrieved` event. Wrap the write, including `restore()`, in a transaction on the model's connection so another writer cannot change the row before the read.
 
 ```php
-use Hypervel\Support\Facades\DB;
-
-DB::transaction(function () use ($invoice): void {
+$invoice->getConnection()->transaction(function () use ($invoice): void {
     $invoice->status = 'paid';
     $invoice->save();
 });
 ```
-
-`restore()` does not create its own transaction, so a refreshed restore must always be wrapped in `DB::transaction()`.
 
 When refresh is enabled, the package selects wildcard, fillable, unguarded, and explicit attributes from the refreshed model. If you override the protected `resolveModelForLogging()` method, selection is re-run against the model returned by your override.
 

@@ -141,15 +141,14 @@ class ActivityLogManagerTest extends TestCase
 
     public function testBuilderResetsAfterAFailedLog(): void
     {
+        $failure = new CouldNotLogActivity('Rejected.');
         $rejectNextSave = true;
-        Activity::saving(static function () use (&$rejectNextSave): ?bool {
-            if (! $rejectNextSave) {
-                return null;
+        Activity::saving(static function () use (&$rejectNextSave, $failure): void {
+            if ($rejectNextSave) {
+                $rejectNextSave = false;
+
+                throw $failure;
             }
-
-            $rejectNextSave = false;
-
-            return false;
         });
         $logger = activity('transient log')
             ->event('transient event')
@@ -159,7 +158,7 @@ class ActivityLogManagerTest extends TestCase
             $logger->log('rejected');
             $this->fail('Expected the first activity save to be rejected.');
         } catch (CouldNotLogActivity $exception) {
-            $this->assertSame('Could not persist the activity.', $exception->getMessage());
+            $this->assertSame($failure, $exception);
         }
 
         $activity = $logger->log('persisted after failure');

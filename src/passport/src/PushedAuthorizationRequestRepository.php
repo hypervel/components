@@ -13,7 +13,6 @@ use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use LogicException;
-use RuntimeException;
 
 use function array_map;
 use function hash;
@@ -60,9 +59,7 @@ class PushedAuthorizationRequestRepository
             'expires_at' => Date::now()->addSeconds($this->config->integer('passport.par.lifetime')),
         ]);
 
-        if (! $model->save()) {
-            throw new RuntimeException('Pushed authorization request creation was canceled by a model observer.');
-        }
+        $model->save();
 
         return $uri;
     }
