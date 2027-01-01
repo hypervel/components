@@ -9,6 +9,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
@@ -51,10 +52,10 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
         if ($lazy) {
             $actual = $query->{$method}(2, 'id', 'value')->take(8)->pluck('value')->all();
         } else {
-            $this->assertTrue($query->{$method}(2, function (Collection $rows) use (&$actual): bool {
+            $this->assertTrue($query->{$method}(2, function (Collection $rows) use (&$actual): ?Iteration {
                 array_push($actual, ...$rows->pluck('value')->all());
 
-                return count($actual) < 8;
+                return count($actual) >= 8 ? Iteration::Stop : null;
             }, 'id', 'value'));
         }
 
@@ -96,10 +97,10 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
             if ($lazy) {
                 $ids = $query->{$method}(2)->take(8)->pluck('id')->all();
             } else {
-                $this->assertTrue($query->{$method}(2, function (Collection $rows) use (&$ids): bool {
+                $this->assertTrue($query->{$method}(2, function (Collection $rows) use (&$ids): ?Iteration {
                     array_push($ids, ...$rows->pluck('id')->all());
 
-                    return count($ids) < 8;
+                    return count($ids) >= 8 ? Iteration::Stop : null;
                 }));
             }
 
@@ -223,10 +224,10 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
             if ($lazy) {
                 $actual = $query->{$method}(2, 'id', 'original_id')->take(8)->pluck('original_id')->all();
             } else {
-                $this->assertTrue($query->{$method}(2, function (Collection $rows) use (&$actual): bool {
+                $this->assertTrue($query->{$method}(2, function (Collection $rows) use (&$actual): ?Iteration {
                     array_push($actual, ...$rows->pluck('original_id')->all());
 
-                    return count($actual) < 8;
+                    return count($actual) >= 8 ? Iteration::Stop : null;
                 }, 'id', 'original_id'));
             }
 
@@ -547,10 +548,10 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
             foreach ($rows as $row) {
                 $row->cursor = new BinaryParameter($row->hash);
             }
-        })->chunkById(2, function (Collection $rows) use (&$actual): bool {
+        })->chunkById(2, function (Collection $rows) use (&$actual): ?Iteration {
             array_push($actual, ...$rows->pluck('hash')->all());
 
-            return count($actual) < 4;
+            return count($actual) >= 4 ? Iteration::Stop : null;
         }, 'hash', 'cursor');
 
         $this->assertSame($hashes, $actual);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 use BadMethodCallException;
+use Carbon\CarbonInterface;
 use Closure;
 use Exception;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
@@ -18,6 +19,7 @@ use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\RecordsNotFoundException;
@@ -33,6 +35,7 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ForwardsCalls;
 use InvalidArgumentException;
+use LogicException;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
@@ -1117,7 +1120,7 @@ class Builder implements BuilderContract
      *
      * @internal
      *
-     * @param callable(ArrayBatch|BaseCollection<int, TModel>, int): mixed $callback
+     * @param callable(ArrayBatch|BaseCollection<int, TModel>, int): (null|Iteration|void) $callback
      */
     public function chunkForArrayReader(int $count, callable $callback): bool
     {
@@ -1785,37 +1788,42 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Update the column's update timestamp.
+     * Touch the selected columns and return the affected row count.
      *
      * @param null|array<int, string>|string $column
      */
-    public function touch(array|string|null $column = null): false|int
+    public function touch(array|string|null $column = null): int
     {
-        $time = $this->model->freshTimestamp();
+        if ($column === null) {
+            $column = $this->model->getUpdatedAtColumn();
 
-        if ($column !== null && $column !== '' && $column !== []) {
-            $columns = (new BaseCollection(Arr::wrap($column)))
-                ->mapWithKeys(fn ($column) => [$column => $time])
-                ->all();
+            if (! $this->model->timestamps || $column === null) {
+                throw new LogicException('Specify a timestamp column when touching ' . $this->model::class . '.');
+            }
 
-            return $this->toBase()->update($columns);
+            if (! $this->model->usesTimestamps()) {
+                return 0;
+            }
         }
 
-        $column = $this->model->getUpdatedAtColumn();
+        $columns = Arr::wrap($column);
 
-        if (! $this->model->usesTimestamps() || is_null($column)) {
-            return false;
+        if ($columns === [] || in_array('', $columns, true)) {
+            throw new InvalidArgumentException('Specify non-empty timestamp columns.');
         }
 
-        // Global scopes may add joins or alias the table, so qualify against the scoped builder.
+        // A scope can add a join or alias the target table.
         $builder = $this->applyScopes()->withoutGlobalScopes();
         $query = $builder->toBase();
+        $time = $this->model->freshTimestamp();
+        $values = [];
 
-        if (! empty($query->joins)) {
-            $column = $builder->qualifyColumn($column);
+        foreach ($columns as $name) {
+            $key = empty($query->joins) ? $name : $builder->qualifyColumn($name);
+            $values[$key] = $this->timestampForUpdate(Str::afterLast($name, '.'), $time);
         }
 
-        return $query->update([$column => $time]);
+        return $query->update($values);
     }
 
     /**
@@ -1890,12 +1898,9 @@ class Builder implements BuilderContract
      */
     protected function addUpdatedAtColumn(array $values): array
     {
-        if (! $this->model->usesTimestamps()
-            || is_null($this->model->getUpdatedAtColumn())) {
+        if (! $this->model->usesTimestamps() || ($column = $this->model->getUpdatedAtColumn()) === null) {
             return $values;
         }
-
-        $column = $this->model->getUpdatedAtColumn();
 
         // Scopes may alias the table; writes that retain this qualifier must prepare scopes first.
         $alias = $this->query->getFromAlias();
@@ -1909,28 +1914,30 @@ class Builder implements BuilderContract
 
         // A dotted lookup could read the timestamp from an array stored under the table name.
         if (! array_key_exists($qualifiedColumn, $values)) {
-            if (array_key_exists($column, $values)) {
-                $timestamp = $values[$column];
-            } else {
-                $timestamp = $this->model->freshTimestampString();
-
-                if (
-                    $this->model->hasSetMutator($column)
-                    || $this->model->hasAttributeSetMutator($column)
-                    || $this->model->hasCast($column)
-                ) {
-                    $timestamp = $this->model->newInstance()
-                        ->forceFill([$column => $timestamp])
-                        ->getAttributes()[$column] ?? $timestamp;
-                }
-            }
-
-            $values[$qualifiedColumn] = $timestamp;
+            $values[$qualifiedColumn] = array_key_exists($column, $values)
+                ? $values[$column]
+                : $this->timestampForUpdate($column, $this->model->freshTimestampString());
         }
 
         unset($values[$column]);
 
         return $values;
+    }
+
+    private function timestampForUpdate(string $column, CarbonInterface|string $timestamp): mixed
+    {
+        if ($this->model->hasSetMutator($column)
+            || $this->model->hasAttributeSetMutator($column)
+            || $this->model->hasCast($column)) {
+            $attributes = $this->model->newInstance()->forceFill([$column => $timestamp])->getAttributes();
+            if (isset($attributes[$column])) {
+                return $attributes[$column];
+            }
+        }
+
+        return $timestamp instanceof CarbonInterface && in_array($column, $this->model->getDates(), true)
+            ? $this->model->fromDateTime($timestamp)
+            : $timestamp;
     }
 
     /**
@@ -1980,7 +1987,7 @@ class Builder implements BuilderContract
 
         // Keep the updated column first and let each row supply its own timestamps.
         foreach ([$updatedAt, $createdAt] as $column) {
-            if ($column !== null && $column !== '') {
+            if ($column !== null) {
                 $defaults[$column] = $timestamp;
             }
         }
@@ -2008,7 +2015,7 @@ class Builder implements BuilderContract
 
         $column = $this->model->getUpdatedAtColumn();
 
-        if (is_null($column)) {
+        if ($column === null) {
             return $update;
         }
 

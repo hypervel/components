@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
@@ -20,13 +21,17 @@ use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Auth\EmailVerificationRequest;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
+use Hypervel\Foundation\Exceptions\ReportableHandler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
@@ -89,6 +94,10 @@ class RemovedMethodRule implements Rule
 
     private const array DATABASE_CLIENT = [[DbCommand::class], 'Register a client resolver with DatabaseCliManager::extend() during boot.'];
 
+    private const array QUERIES = [QueryBuilder::class, EloquentBuilder::class, Model::class, Relation::class];
+
+    private const array EVENT_BUFFER = [[EventDispatcher::class, EventFacade::class], 'Dispatch explicitly after the work succeeds or use an after-commit event.'];
+
     private const array HTTP_CLIENTS = [Http::class, HttpFactory::class, PendingRequest::class, ApiPendingRequest::class, Response::class];
 
     private const string HTTP_ERROR = 'Inspect the response on the request exception. HTTP error messages omit response bodies.';
@@ -108,6 +117,17 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'id' => [[StoreDocument::class], 'Read $document->id.'],
+        'fileid' => [[StoreDocument::class], 'Read $document->fileId.'],
+        'stop' => [[ReportableHandler::class], 'Use withoutDefaultLogging() to skip the default logger. Other reporters still run.'],
+        'each' => [self::QUERIES, 'Iterate over lazy() with foreach.'],
+        'eachbyid' => [self::QUERIES, 'Iterate over lazyById() with foreach.'],
+        'chunkmap' => [self::QUERIES, 'Use lazy()->map($callback)->collect().'],
+        'defer' => self::EVENT_BUFFER,
+        'isdeferring' => self::EVENT_BUFFER,
+        'push' => self::EVENT_BUFFER,
+        'flush' => self::EVENT_BUFFER,
+        'forgetpushed' => self::EVENT_BUFFER,
         'until' => [[EventDispatcher::class, EventFacade::class], 'Use dispatchBefore() and throw or cancel the event to stop the operation.'],
         'saveorfail' => [[Model::class], 'Use $model->getConnection()->transaction(fn () => $model->save()).'],
         'updateorfail' => [[Model::class], 'Use $model->getConnection()->transaction(fn () => $model->update($attributes)).'],

@@ -163,7 +163,7 @@ class TenantRootBuilder extends Builder
     /**
      * Touch tenant-root timestamps.
      */
-    public function touch(array|string|null $column = null): false|int
+    public function touch(array|string|null $column = null): int
     {
         $this->tenantForWrite('touch');
 

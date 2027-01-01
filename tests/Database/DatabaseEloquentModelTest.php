@@ -59,6 +59,7 @@ use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Query\Builder as BaseBuilder;
+use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Grammars\PostgresGrammar;
 use Hypervel\Database\Query\Processors\Processor;
@@ -1113,10 +1114,10 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame(['eloquent.saving', 'eloquent.creating'], $events->getArrayCopy());
     }
 
-    #[TestWith([true, ['tags' => ['api'], 'name' => 'taylor'], ['name'], 'insert into "stub" ("name", "tags") values (?, ?) on conflict ("name") do nothing returning *', ['taylor', ['api']]])]
-    #[TestWith([false, ['tags' => ['api'], 'name' => 'taylor'], ['name'], 'insert into "stub" ("name", "tags") values (?, ?) on conflict ("name") do nothing returning *', ['taylor', ['api']]])]
-    #[TestWith([false, ['tags' => [], 'labels' => ['region' => 'eu']], ['labels'], 'insert into "stub" ("labels", "tags") values (?, ?) on conflict ("labels") do nothing returning *', [['region' => 'eu'], []]])]
-    #[TestWith([true, ['name' => 'taylor'], ['name'], 'insert into "stub" ("name") values (?) on conflict ("name") do nothing returning *', ['taylor']])]
+    #[TestWith([true, ['tags' => ['api'], 'name' => 'taylor'], ['name'], 'insert into "stub" ("name", "tags") values (?, ?) on conflict ("name") do nothing returning "id"', ['taylor', ['api']]])]
+    #[TestWith([false, ['tags' => ['api'], 'name' => 'taylor'], ['name'], 'insert into "stub" ("name", "tags") values (?, ?) on conflict ("name") do nothing returning 1', ['taylor', ['api']]])]
+    #[TestWith([false, ['tags' => [], 'labels' => ['region' => 'eu']], ['labels'], 'insert into "stub" ("labels", "tags") values (?, ?) on conflict ("labels") do nothing returning 1', [['region' => 'eu'], []]])]
+    #[TestWith([true, ['name' => 'taylor'], ['name'], 'insert into "stub" ("name") values (?) on conflict ("name") do nothing returning "id"', ['taylor']])]
     public function testInsertOrIgnorePreservesOneModelRow(bool $incrementing, array $attributes, array $uniqueBy, string $sql, array $bindings): void
     {
         $connection = Double::for(Connection::class)->strict();
@@ -1127,8 +1128,11 @@ class DatabaseEloquentModelTest extends TestCase
         $connection->allows('query')->resolves(
             fn () => new BaseBuilder($connection, $grammar, $processor)
         );
+        if (! $incrementing) {
+            $connection->expects('raw')->with(1)->returns(new Expression(1));
+        }
         $connection->expects('selectFromWriteConnection')
-            ->with($sql, $bindings)->returns([(object) ['id' => 1, ...$attributes]]);
+            ->with($sql, $bindings)->returns([(object) ($incrementing ? ['id' => 1] : ['?column?' => 1])]);
         $connection->expects('recordsHaveBeenModified')->with(true);
 
         Model::setConnectionResolver($resolver = Double::for(ConnectionResolverInterface::class)->strict());
@@ -4651,6 +4655,29 @@ class DatabaseEloquentModelTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Specify a timestamp column');
         $class::withoutTimestamps(fn () => $model->touch());
+    }
+
+    #[TestWith([[]])]
+    #[TestWith([''])]
+    #[TestWith([['published_at', '']])]
+    public function testEmptyTouchTargetsFailBeforeWriting(array|string $columns): void
+    {
+        $connection = $this->newStubConnection();
+        $model = new ModelStub;
+        $model->name = 'original';
+        $model->save();
+        $model->name = 'dirty';
+
+        foreach ([$model, $model->newQuery()] as $target) {
+            try {
+                $target->touch($columns);
+                $this->fail('An empty touch target must be rejected.');
+            } catch (InvalidArgumentException) {
+                $this->assertSame(['name' => 'dirty'], $model->getDirty());
+            }
+        }
+
+        $this->assertSame('original', $connection->table('stub')->value('name'));
     }
 
     public function testWithoutTimestampsSkipsTheDefaultTouch(): void

@@ -229,18 +229,18 @@ function test(
         assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $users);
         assertType('int', $page);
     });
-    $query->chunkMap(function ($users) {
+    $query->lazy()->map(function ($users) {
         assertType('Hypervel\Types\Builder\User', $users);
     });
     $query->chunkByIdDesc(1, function ($users, $page) {
         assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $users);
         assertType('int', $page);
     });
-    $query->each(function ($users, $page) {
+    $query->lazy()->each(function ($users, $page): void {
         assertType('Hypervel\Types\Builder\User', $users);
         assertType('int', $page);
     });
-    $query->eachById(function ($users, $page) {
+    $query->lazyById()->each(function ($users, $page): void {
         assertType('Hypervel\Types\Builder\User', $users);
         assertType('int', $page);
     });

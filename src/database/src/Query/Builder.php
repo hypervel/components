@@ -5497,7 +5497,7 @@ class Builder implements BuilderContract
      * Insert records while ignoring conflicts and return the inserted rows.
      *
      * @param array<array-key, mixed> $values
-     * @param non-empty-array<string> $returning
+     * @param non-empty-array<ExpressionContract|string> $returning
      * @param null|non-empty-array<non-empty-string>|non-empty-string $uniqueBy
      * @return Collection<int, object>
      */

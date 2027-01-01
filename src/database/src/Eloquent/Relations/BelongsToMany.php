@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Relations;
 
 use Closure;
+use Generator;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Contracts\Pagination\CursorPaginator;
 use Hypervel\Contracts\Pagination\Paginator;
@@ -16,7 +17,9 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithPivotTable;
+use Hypervel\Database\Eloquent\Relations\Concerns\SelectsRelationColumns;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsPivotInverseRelations;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\UniqueConstraintViolationException;
@@ -61,6 +64,9 @@ class BelongsToMany extends Relation
 
     /** @use InteractsWithPivotTable<TPivotModel> */
     use InteractsWithPivotTable;
+
+    /** @use SelectsRelationColumns<TRelatedModel> */
+    use SelectsRelationColumns;
 
     use SupportsPivotInverseRelations;
 
@@ -1072,22 +1078,11 @@ class BelongsToMany extends Relation
      */
     public function get(array $columns = ['*']): BaseCollection
     {
-        // First we'll add the proper select columns onto the query so it is run with
-        // the proper columns. Then, we will get the results and hydrate our pivot
-        // models with the result of those columns as a separate model relation.
         $builder = $this->query->applyScopes();
-
-        $columns = $builder->getQuery()->columns ? [] : $columns;
-
-        $models = $builder->addSelect(
-            $this->shouldSelect($columns)
-        )->getModels();
+        $models = $this->getRelationModels($builder, $columns);
 
         $this->hydratePivotRelation($models);
 
-        // If we actually found models we will also eager load any relationships that
-        // have been specified as needing to be eager loaded. This will solve the
-        // n + 1 query problem for the developer and also increase performance.
         if (count($models) > 0) {
             $models = $builder->eagerLoadRelations($models);
         }
@@ -1155,9 +1150,7 @@ class BelongsToMany extends Relation
      */
     public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
     {
-        $this->query->addSelect($this->shouldSelect($columns));
-
-        return tap($this->query->paginate($perPage, $columns, $pageName, $page, $total), function ($paginator) {
+        return tap($this->prepareQueryBuilder($columns)->paginate($perPage, $columns, $pageName, $page, $total), function ($paginator) {
             $this->hydratePivotRelation($paginator->items());
         });
     }
@@ -1170,9 +1163,7 @@ class BelongsToMany extends Relation
      */
     public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): mixed
     {
-        $this->query->addSelect($this->shouldSelect($columns));
-
-        return tap($this->query->simplePaginate($perPage, $columns, $pageName, $page), function ($paginator) {
+        return tap($this->prepareQueryBuilder($columns)->simplePaginate($perPage, $columns, $pageName, $page), function ($paginator) {
             $this->hydratePivotRelation($paginator->items());
         });
     }
@@ -1189,8 +1180,6 @@ class BelongsToMany extends Relation
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
     ): mixed {
-        $this->query->addSelect($this->shouldSelect($columns));
-
         $casts = [];
 
         // Cursor parameters from the pivot must be encoded with the pivot's casts, not the related model's.
@@ -1198,9 +1187,9 @@ class BelongsToMany extends Relation
             $casts[$this->qualifyPivotColumn((string) $key)] = $cast;
         }
 
-        $this->query->withCasts($casts);
+        $builder = $this->prepareQueryBuilder($columns)->withCasts($casts);
 
-        return tap($this->query->cursorPaginate($perPage, $columns, $cursorName, $cursor), function ($paginator) {
+        return tap($builder->cursorPaginate($perPage, $columns, $cursorName, $cursor), function ($paginator) {
             $this->hydratePivotRelation($paginator->items());
         });
     }
@@ -1208,7 +1197,7 @@ class BelongsToMany extends Relation
     /**
      * Chunk the results of the query.
      *
-     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -1222,7 +1211,7 @@ class BelongsToMany extends Relation
     /**
      * Chunk the results of a query by comparing numeric IDs.
      *
-     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function chunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -1232,7 +1221,7 @@ class BelongsToMany extends Relation
     /**
      * Chunk the results of a query by comparing IDs in descending order.
      *
-     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function chunkByIdDesc(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -1240,25 +1229,9 @@ class BelongsToMany extends Relation
     }
 
     /**
-     * Execute a callback over each item while chunking by ID.
-     *
-     * @param callable(object{TAccessor: TPivotModel}&TRelatedModel, int): mixed $callback
-     */
-    public function eachById(callable $callback, int $count = 1000, ?string $column = null, ?string $alias = null): bool
-    {
-        return $this->chunkById($count, function ($results, $page) use ($callback, $count) {
-            foreach ($results as $key => $value) {
-                if ($callback($value, (($page - 1) * $count) + $key) === false) {
-                    return false;
-                }
-            }
-        }, $column, $alias);
-    }
-
-    /**
      * Chunk the results of a query by comparing IDs in a given order.
      *
-     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function orderedChunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null, SortDirection|bool $descending = false): bool
     {
@@ -1276,54 +1249,13 @@ class BelongsToMany extends Relation
     }
 
     /**
-     * Execute a callback over each item while chunking.
-     *
-     * @param callable(object{TAccessor: TPivotModel}&TRelatedModel, int): mixed $callback
-     */
-    public function each(callable $callback, int $count = 1000): bool
-    {
-        return $this->chunk($count, function ($results) use ($callback) {
-            foreach ($results as $key => $value) {
-                if ($callback($value, $key) === false) {
-                    return false;
-                }
-            }
-        });
-    }
-
-    /**
-     * Run a map over each item while chunking.
-     *
-     * @template TReturn
-     *
-     * @param callable(object{TAccessor: TPivotModel}&TRelatedModel): TReturn $callback
-     * @return BaseCollection<int, TReturn>
-     */
-    public function chunkMap(callable $callback, int $count = 1000): BaseCollection
-    {
-        $collection = new BaseCollection;
-
-        $this->chunk($count, function (BaseCollection $items) use ($collection, $callback): void {
-            $items->each(function (mixed $item) use ($collection, $callback): void {
-                $collection->push($callback($item));
-            });
-        });
-
-        return $collection;
-    }
-
-    /**
      * Query lazily, by chunks of the given size.
      *
      * @return LazyCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
-    public function lazy(int $chunkSize = 1000): mixed
+    public function lazy(int $chunkSize = 1000): LazyCollection
     {
-        return $this->prepareQueryBuilder()->lazy($chunkSize)->map(function ($model) {
-            $this->hydratePivotRelation([$model]);
-
-            return $model;
-        });
+        return $this->hydrateLazyPivots($this->prepareQueryBuilder()->lazy($chunkSize));
     }
 
     /**
@@ -1331,7 +1263,7 @@ class BelongsToMany extends Relation
      *
      * @return LazyCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
-    public function lazyById(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): mixed
+    public function lazyById(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): LazyCollection
     {
         $column ??= $this->getRelated()->qualifyColumn(
             $this->getRelatedKeyName()
@@ -1339,11 +1271,7 @@ class BelongsToMany extends Relation
 
         $alias ??= $this->getRelatedKeyName();
 
-        return $this->prepareQueryBuilder()->lazyById($chunkSize, $column, $alias)->map(function ($model) {
-            $this->hydratePivotRelation([$model]);
-
-            return $model;
-        });
+        return $this->hydrateLazyPivots($this->prepareQueryBuilder()->lazyById($chunkSize, $column, $alias));
     }
 
     /**
@@ -1351,7 +1279,7 @@ class BelongsToMany extends Relation
      *
      * @return LazyCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
-    public function lazyByIdDesc(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): mixed
+    public function lazyByIdDesc(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): LazyCollection
     {
         $column ??= $this->getRelated()->qualifyColumn(
             $this->getRelatedKeyName()
@@ -1359,11 +1287,7 @@ class BelongsToMany extends Relation
 
         $alias ??= $this->getRelatedKeyName();
 
-        return $this->prepareQueryBuilder()->lazyByIdDesc($chunkSize, $column, $alias)->map(function ($model) {
-            $this->hydratePivotRelation([$model]);
-
-            return $model;
-        });
+        return $this->hydrateLazyPivots($this->prepareQueryBuilder()->lazyByIdDesc($chunkSize, $column, $alias));
     }
 
     /**
@@ -1371,23 +1295,9 @@ class BelongsToMany extends Relation
      *
      * @return LazyCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
-    public function cursor(): mixed
+    public function cursor(): LazyCollection
     {
-        return $this->prepareQueryBuilder()->cursor()->map(function ($model) {
-            $this->hydratePivotRelation([$model]);
-
-            return $model;
-        });
-    }
-
-    /**
-     * Prepare the query builder for query execution.
-     *
-     * @return Builder<TRelatedModel>
-     */
-    protected function prepareQueryBuilder(): Builder
-    {
-        return $this->query->addSelect($this->shouldSelect());
+        return $this->hydrateLazyPivots($this->prepareQueryBuilder()->cursor());
     }
 
     /**
@@ -1397,39 +1307,66 @@ class BelongsToMany extends Relation
      */
     protected function hydratePivotRelation(array $models): void
     {
-        // To hydrate the pivot relationship, we will just gather the pivot attributes
-        // and create a new Pivot model, which is basically a dynamic model that we
-        // will set the attributes, table, and connections on it so it will work.
-        $prototype = $prototypeAttributes = $prototypeKeys = null;
-        $canCopyPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
+        $prototype = $defaults = $keys = null;
+        $canCopy = count($models) > 1 && $this->canCopyPivots();
 
         foreach ($models as $model) {
-            $attributes = $this->migratePivotAttributes($model);
+            $this->hydratePivotModel($model, $canCopy, $prototype, $defaults, $keys);
+        }
+    }
 
-            // Reuse pivot setup only for rows with the same columns as the prototype.
-            if ($prototype !== null && array_keys($attributes) === $prototypeKeys) {
-                if ($prototypeAttributes !== null) {
-                    $attributes = array_replace($prototypeAttributes, $attributes);
+    /**
+     * @param LazyCollection<int, TRelatedModel> $models
+     * @return LazyCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
+     */
+    private function hydrateLazyPivots(LazyCollection $models): LazyCollection
+    {
+        return new LazyCollection(function () use ($models): Generator {
+            $prototype = $defaults = $keys = null;
+            $canCopy = $this->canCopyPivots();
+
+            foreach ($models as $key => $model) {
+                if ($canCopy) {
+                    $this->hydratePivotModel($model, true, $prototype, $defaults, $keys);
+                } else {
+                    $this->hydratePivotRelation([$model]);
                 }
 
-                $pivot = (clone $prototype)->setRawAttributes($attributes, true);
-            } else {
-                $pivot = $this->newExistingPivot($attributes);
+                yield $key => $model;
+            }
+        });
+    }
+
+    /**
+     * @param TRelatedModel $model
+     * @param null|TPivotModel $prototype
+     * @param null|array<array-key, mixed> $defaults
+     * @param null|list<array-key> $keys
+     */
+    private function hydratePivotModel(Model $model, bool $canCopy, ?Model &$prototype, ?array &$defaults, ?array &$keys): void
+    {
+        $attributes = $this->migratePivotAttributes($model);
+
+        if ($prototype !== null && array_keys($attributes) === $keys) {
+            if ($defaults !== null) {
+                $attributes = array_replace($defaults, $attributes);
             }
 
-            if ($canCopyPivot && $prototype === null) {
+            $pivot = (clone $prototype)->setRawAttributes($attributes, true);
+        } else {
+            $pivot = $this->newExistingPivot($attributes);
+
+            if ($canCopy && $prototype === null) {
+                // Keep the prototype independent of inverse relations and caller mutations.
                 $prototype = clone $pivot;
-
-                // Only merge when the factory supplied extra values or changed the column order.
                 $defaults = $pivot->getAttributes();
-                $prototypeAttributes = $defaults === $attributes ? null : $defaults;
-                $prototypeKeys = array_keys($attributes);
+                $defaults = $defaults === $attributes ? null : $defaults;
+                $keys = array_keys($attributes);
             }
-
-            $this->applyChaperonesToPivot($pivot, $this->parent, $model);
-
-            $model->setRelation($this->accessor, $pivot);
         }
+
+        $this->applyChaperonesToPivot($pivot, $this->parent, $model);
+        $model->setRelation($this->accessor, $pivot);
     }
 
     /**
@@ -1461,7 +1398,8 @@ class BelongsToMany extends Relation
 
         foreach ($this->pivotAliases as $key => $name) {
             $values[$name] = $row[$key];
-            unset($model->{$key});
+            // Remove the attribute through the model hook even if a PHP property has the same name.
+            $model->__unset($key);
         }
 
         return $values;
@@ -1779,11 +1717,11 @@ class BelongsToMany extends Relation
         $this->pivotCreatedAt = $createdAt !== false ? $createdAt : null;
         $this->pivotUpdatedAt = $updatedAt !== false ? $updatedAt : null;
 
-        $created = $createdAt !== false ? $this->createdAt() : null;
-        $updated = $updatedAt !== false ? $this->updatedAt() : null;
-
         // A disabled timestamp may still be selected as an ordinary column via withPivot().
-        $this->pivotTimestamps = [$created === '' ? null : $created, $updated === '' ? null : $updated];
+        $this->pivotTimestamps = [
+            $createdAt !== false ? $this->createdAt() : null,
+            $updatedAt !== false ? $this->updatedAt() : null,
+        ];
         $pivots = array_filter($this->pivotTimestamps, 'is_string');
 
         $this->withTimestamps = ! empty($pivots);

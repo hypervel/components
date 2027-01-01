@@ -12,6 +12,7 @@ use PHPStan\Testing\PHPStanTestCase;
 use function array_map;
 use function array_slice;
 use function dirname;
+use function range;
 
 class TestConfigurationTest extends PHPStanTestCase
 {
@@ -53,14 +54,24 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertSame('argument.missing', $errors[4]->getIdentifier());
     }
 
+    public function testIterationHints(): void
+    {
+        $errors = $this->analyseFixture('iteration.php', withExtension: false);
+
+        $this->assertSame([12, 13, 14, 17, 20, 21], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertStringContainsString('lazyById()', $errors[1]->getMessage());
+        $this->assertStringContainsString('foreach and break', $errors[3]->getMessage());
+    }
+
     public function testModelWritesAndEventDispatch(): void
     {
         $errors = $this->analyseFixture('model-events.php', withExtension: false);
 
-        $this->assertSame([14, 15, 16, 17, 18, 19, 20, 21, 22], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame(range(14, 27), array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('getConnection()->transaction', $errors[0]->getMessage());
         $this->assertStringContainsString('dispatchBefore()', $errors[3]->getMessage());
-        foreach (array_slice($errors, 5) as $error) {
+        $this->assertStringContainsString('after-commit event', $errors[5]->getMessage());
+        foreach (array_slice($errors, 10) as $error) {
             $this->assertSame('hypervel.extraArguments', $error->getIdentifier());
         }
     }

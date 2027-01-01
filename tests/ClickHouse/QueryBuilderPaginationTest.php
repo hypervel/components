@@ -95,7 +95,7 @@ class QueryBuilderPaginationTest extends TestCase
         $this->expectExceptionMessage('fromSub()');
         match ($method) {
             'cursorPaginate' => $query->cursorPaginate(2, cursor: $late ? new Cursor(['bucket' => 1]) : null),
-            'chunkById' => $query->chunkById(2, static fn () => true, 'bucket'),
+            'chunkById' => $query->chunkById(2, static fn () => null, 'bucket'),
             'lazyById' => $query->lazyById(2, 'bucket')->first(),
             default => $query->{$method}(2, 1, 'bucket'),
         };

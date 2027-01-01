@@ -1659,6 +1659,10 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $tags = $post->tagsWithGlobalScope;
 
         $this->assertEquals(['id' => 1], $tags[0]->getAttributes());
+
+        $relation = $post->tagsWithGlobalScope();
+        $this->assertEquals($post->id, $relation->lazyById()->first()->pivot->post_id);
+        $this->assertEquals($tag->id, $relation->paginate(1)->items()[0]->pivot->tag_id);
     }
 
     public function testPivotDoesntHavePrimaryKey(): void

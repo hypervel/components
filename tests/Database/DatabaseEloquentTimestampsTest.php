@@ -100,6 +100,11 @@ class DatabaseEloquentTimestampsTest extends TestCase
         ]);
 
         $this->assertSame($now->toDateTimeString(), $user->updated_at->toDateTimeString());
+
+        CarbonImmutable::setTestNow($now = $now->addSecond());
+        UserWithUpdated::query()->touch();
+
+        $this->assertSame($now->format('U'), $user->fresh()->getRawOriginal('updated_at'));
     }
 
     public function testWithoutTimestamp(): void

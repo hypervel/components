@@ -16,6 +16,11 @@ function inspect(Model $model, Dispatcher $events, EventFake $fake): void
     $model->deleteOrFail();
     $events->until('before');
     Event::until('before');
+    Event::defer(fn () => null);
+    $events->isDeferring();
+    $events->push('after');
+    $fake->flush('after');
+    Event::forgetPushed();
     Event::dispatch('before', [], true);
     event('before', [], true);
     $fake->dispatch('before', [], true);

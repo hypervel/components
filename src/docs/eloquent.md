@@ -299,7 +299,7 @@ class Flight extends Model
 }
 ```
 
-If you need to customize the names of the columns used to store the timestamps, you may define `CREATED_AT` and `UPDATED_AT` constants on your model:
+Define `CREATED_AT` and `UPDATED_AT` to name the timestamp columns on your model. Set either constant to `null` to disable that timestamp.
 
 ```php
 <?php
@@ -329,6 +329,8 @@ To set one or more timestamp attributes to the current time and save the model, 
 ```php
 $post->touch(['published_at', 'verified_at']);
 ```
+
+Use `Post::query()->where('author_id', $authorId)->touch()` to update matching rows in one statement and get the affected row count. Without a column name, `touch()` requires an update timestamp. Inside `withoutTimestamps()`, the default query touch returns zero without writing. Explicit columns still work.
 
 <a name="database-connections"></a>
 ### Database Connections
@@ -588,67 +590,40 @@ Use `get` without `asArray` when you need model instances. If you already have t
 <a name="chunking-results"></a>
 ### Chunking Results
 
-Your application may run out of memory if you attempt to load tens of thousands of Eloquent records via the `all` or `get` methods. Instead of using these methods, the `chunk` method may be used to process large numbers of models more efficiently.
+Use `chunk()` or `chunkById()` to process a full page of models at a time. This avoids holding all the results in memory. The callback receives an Eloquent collection and the page number. Return [`Iteration::Stop`](/docs/{{version}}/queries#chunking-results) to stop before the next page.
 
-The `chunk` method will retrieve a subset of Eloquent models, passing them to a closure for processing. Since only the current chunk of Eloquent models is retrieved at a time, the `chunk` method will provide significantly reduced memory usage when working with a large number of models:
+Use `chunkById()` when updates can remove rows from the result. It continues from the last ID on the previous page, so the updates cannot shift the offset and skip rows. [Group conditions](/docs/{{version}}/queries#logical-grouping) joined by `orWhere()` because `chunkById()` and `lazyById()` add their own ID comparison.
 
 ```php
 use App\Models\Flight;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 
-Flight::chunk(200, function (Collection $flights) {
+Flight::where('departed', true)->where(function (Builder $query): void {
+    $query->where('delayed', true)->orWhere('cancelled', true);
+})->chunkById(200, function (Collection $flights): void {
     foreach ($flights as $flight) {
-        // ...
+        $flight->update(['departed' => false]);
     }
 });
-```
-
-The first argument passed to the `chunk` method is the number of records you wish to receive per "chunk". The closure passed as the second argument will be invoked for each chunk that is retrieved from the database. A database query will be executed to retrieve each chunk of records passed to the closure.
-
-If you are filtering the results of the `chunk` method based on a column that you will also be updating while iterating over the results, you should use the `chunkById` method. Using the `chunk` method in these scenarios could lead to unexpected and inconsistent results. Internally, the `chunkById` method will always retrieve models with an `id` column greater than the last model in the previous chunk:
-
-```php
-Flight::where('departed', true)
-    ->chunkById(200, function (Collection $flights) {
-        $flights->each->update(['departed' => false]);
-    }, column: 'id');
-```
-
-Since the `chunkById` and `lazyById` methods add their own "where" conditions to the query being executed, you should typically [logically group](/docs/{{version}}/queries#logical-grouping) your own conditions within a closure:
-
-```php
-Flight::where(function ($query) {
-    $query->where('delayed', true)->orWhere('cancelled', true);
-})->chunkById(200, function (Collection $flights) {
-    $flights->each->update([
-        'departed' => false,
-        'cancelled' => true
-    ]);
-}, column: 'id');
 ```
 
 <a name="chunking-using-lazy-collections"></a>
 ### Chunking Using Lazy Collections
 
-The `lazy` method works similarly to [the `chunk` method](#chunking-results) in the sense that, behind the scenes, it executes the query in chunks. However, instead of passing each chunk directly into a callback as is, the `lazy` method returns a flattened [LazyCollection](/docs/{{version}}/collections#lazy-collections) of Eloquent models, which lets you interact with the results as a single stream:
+Use `lazy()` to loop over individual models and stop at any row. The [lazy collection](/docs/{{version}}/collections#lazy-collections) fetches one page at a time.
+
+Use `lazyById()` or `lazyByIdDesc()` when updates change which rows match. Include the paging column in any explicit selection. The next query continues from the last ID on the page.
 
 ```php
 use App\Models\Flight;
 
-foreach (Flight::lazy() as $flight) {
-    // ...
+foreach (Flight::where('departed', true)->lazyById(200) as $flight) {
+    $flight->update(['departed' => false]);
 }
 ```
 
-If you are filtering the results of the `lazy` method based on a column that you will also be updating while iterating over the results, you should use the `lazyById` method. Internally, the `lazyById` method will always retrieve models with an `id` column greater than the last model in the previous chunk:
-
-```php
-Flight::where('departed', true)
-    ->lazyById(200, column: 'id')
-    ->each->update(['departed' => false]);
-```
-
-You may filter the results based on the descending order of the `id` using the `lazyByIdDesc` method.
+On a many-to-many relationship, Hypervel loads a page of related models but builds each pivot only when you reach that row. Use `break` to skip the remaining pivots and later queries.
 
 <a name="cursors"></a>
 ### Cursors
@@ -1970,7 +1945,7 @@ Eloquent models dispatch several events, allowing you to hook into the following
 
 Loading a model fires `retrieved`. Calling `save()` fires `saving` and `saved`, even when nothing changed. Inserts also fire `creating` and `created`. Updates to dirty models fire `updating` and `updated`.
 
-The [before events](/docs/{{version}}/events#before-events) are `saving`, `creating`, `updating`, `deleting`, `forceDeleting` and `restoring`. Their synchronous listeners run immediately, including inside `Event::defer()`. Throw to reject the operation. If a model maps an event to a class, Eloquent dispatches the class event first and then the named model event.
+The [before events](/docs/{{version}}/events#before-events) are `saving`, `creating`, `updating`, `deleting`, `forceDeleting` and `restoring`. Their synchronous listeners run immediately. Throw to reject the operation. If a model maps an event to a class, Eloquent dispatches the class event first and then the named model event.
 
 Use a `retrieved` listener for work that must run for each row. When loading several rows, Eloquent may copy a single model, so construction steps such as `fill` can run just once. If you override `newFromBuilder`, forward its `$connection` argument so the model keeps the correct connection for subsequent writes.
 

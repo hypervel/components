@@ -150,7 +150,7 @@ trait SoftDeletes
 
         $this->{$this->getDeletedAtColumn()} = $time;
 
-        if ($this->usesTimestamps() && ! is_null($updatedAtColumn = $this->getUpdatedAtColumn())) {
+        if ($this->usesTimestamps() && ($updatedAtColumn = $this->getUpdatedAtColumn()) !== null) {
             $this->{$updatedAtColumn} = $time;
 
             $columns[$updatedAtColumn] = $this->fromDateTime($time);

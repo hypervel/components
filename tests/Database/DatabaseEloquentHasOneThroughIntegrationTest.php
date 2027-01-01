@@ -247,32 +247,15 @@ class DatabaseEloquentHasOneThroughIntegrationTest extends TestCase
         }
     }
 
-    public function testEachReturnsCorrectModels(): void
-    {
-        $this->seedData();
-        $this->seedDataExtended();
-        $position = Position::find(1);
-
-        $position->contract()->each(function ($contract) {
-            $this->assertEquals([
-                'id',
-                'user_id',
-                'title',
-                'body',
-                'email',
-                'created_at',
-                'updated_at',
-                'hypervel_through_key', ], array_keys($contract->getAttributes()));
-        });
-    }
-
     public function testLazyReturnsCorrectModels(): void
     {
         $this->seedData();
         $this->seedDataExtended();
         $position = Position::find(1);
 
-        $position->contract()->lazy()->each(function ($contract) {
+        $positions = [];
+        foreach ($position->contract()->lazy() as $index => $contract) {
+            $positions[] = $index;
             $this->assertEquals([
                 'id',
                 'user_id',
@@ -281,8 +264,11 @@ class DatabaseEloquentHasOneThroughIntegrationTest extends TestCase
                 'email',
                 'created_at',
                 'updated_at',
-                'hypervel_through_key', ], array_keys($contract->getAttributes()));
-        });
+                'hypervel_through_key',
+            ], array_keys($contract->getAttributes()));
+        }
+
+        $this->assertSame([0], $positions);
     }
 
     public function testIntermediateSoftDeletesAreIgnored(): void

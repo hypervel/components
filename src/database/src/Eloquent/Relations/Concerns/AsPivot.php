@@ -351,7 +351,6 @@ trait AsPivot
         // An insert would also write the creation column, even if only updated_at was selected.
         return $exists
             || ($column = $this->getCreatedAtColumn()) === null
-            || $column === ''
             || array_key_exists($column, $attributes);
     }
 
@@ -369,13 +368,13 @@ trait AsPivot
         $attributes ??= $this->attributes;
         $createdAt = $this->getCreatedAtColumn();
 
-        if ($createdAt !== null && $createdAt !== '' && array_key_exists($createdAt, $attributes)) {
+        if ($createdAt !== null && array_key_exists($createdAt, $attributes)) {
             return true;
         }
 
         $updatedAt = $this->getUpdatedAtColumn();
 
-        return $updatedAt !== null && $updatedAt !== '' && array_key_exists($updatedAt, $attributes);
+        return $updatedAt !== null && array_key_exists($updatedAt, $attributes);
     }
 
     /**

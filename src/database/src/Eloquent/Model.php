@@ -951,7 +951,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class = $class ?: static::class;
 
-        if ($class::UPDATED_AT === null || $class::UPDATED_AT === '') {
+        if ($class::UPDATED_AT === null) {
             return true;
         }
 
@@ -2142,9 +2142,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         // Keep array-valued attributes inside the model's single row.
-        $result = $query->toBase()->insertOrIgnoreReturning(
+        $builder = $query->toBase();
+        $keyName = $this->getIncrementing() ? $this->getKeyName() : null;
+        $result = $builder->insertOrIgnoreReturning(
             [$attributes],
-            ['*'],
+            [$keyName ?? $builder->raw(1)],
             $uniqueBy
         );
 
@@ -2152,11 +2154,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return false;
         }
 
-        if ($this->getIncrementing()) {
-            $this->setAttribute(
-                $keyName = $this->getKeyName(),
-                $result->first()->{$keyName}
-            );
+        if ($keyName !== null) {
+            $this->setAttribute($keyName, $result->first()->{$keyName});
         }
 
         $this->exists = true;

@@ -9,6 +9,7 @@ use Hypervel\ClickHouse\Eloquent\Model;
 use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\ClickHouse\Query\Builder;
 use Hypervel\ClickHouse\Query\InsertOptions;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Support\Str;
@@ -183,10 +184,10 @@ class QueryFeatureTest extends TestCase
             $this->assertSame([], $query(false)->cursorPaginate(1, cursor: new Cursor(['number' => 3]))->items(), $clause);
 
             $descending = [];
-            $this->assertTrue($query(false)->chunkByIdDesc(1, function ($rows) use (&$descending): bool {
+            $this->assertTrue($query(false)->chunkByIdDesc(1, function ($rows) use (&$descending): ?Iteration {
                 array_push($descending, ...$rows->pluck('number')->all());
 
-                return count($descending) < 3;
+                return count($descending) >= 3 ? Iteration::Stop : null;
             }, 'number'));
             $this->assertSame(['3', '2'], $descending, $clause);
             $this->assertSame(['2', '3'], $query(false)->lazyById(1, 'number')->take(3)->pluck('number')->all(), $clause);
@@ -207,10 +208,10 @@ class QueryFeatureTest extends TestCase
             ->settings(['prefer_column_name_to_alias' => 0]);
         $visited = [];
 
-        $this->assertTrue($query->chunkById(2, function ($rows) use (&$visited): bool {
+        $this->assertTrue($query->chunkById(2, function ($rows) use (&$visited): ?Iteration {
             array_push($visited, ...$rows->pluck('id')->all());
 
-            return count($visited) < 6;
+            return count($visited) >= 6 ? Iteration::Stop : null;
         }));
         $this->assertSame([10, 20, 30, 40], $visited);
     }
@@ -289,10 +290,10 @@ class QueryFeatureTest extends TestCase
         $this->assertSame([], $query()->cursorPaginate(3, cursor: new Cursor(['number' => $rows->last()->number]))->items());
 
         $ids = [];
-        $this->assertTrue($query()->chunkById(2, function ($chunk) use (&$ids): bool {
+        $this->assertTrue($query()->chunkById(2, function ($chunk) use (&$ids): ?Iteration {
             array_push($ids, ...$chunk->pluck('number')->all());
 
-            return count($ids) < 10;
+            return count($ids) >= 10 ? Iteration::Stop : null;
         }, 'number'));
         $this->assertSame($rows->pluck('number')->sort(SORT_NUMERIC)->values()->all(), $ids);
         $iterated = $query()->lazyByIdDesc(2, 'number')->take(10)->collect();

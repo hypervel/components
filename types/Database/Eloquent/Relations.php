@@ -120,7 +120,7 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
         assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $roles);
         assertType('int', $page);
     });
-    $user->roles()->each(function ($role, $key) {
+    $user->roles()->lazy()->each(function ($role, $key): void {
         assertType('Hypervel\Types\Relations\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}', $role);
         assertType('int', $key);
     });
@@ -169,7 +169,7 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
         assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Part>', $parts);
         assertType('int', $page);
     });
-    $user->parts()->each(function ($part, $key) {
+    $user->parts()->lazy()->each(function ($part, $key): void {
         assertType('Hypervel\Types\Relations\Part', $part);
         assertType('int', $key);
     });

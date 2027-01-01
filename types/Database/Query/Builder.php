@@ -68,18 +68,18 @@ function test(Builder $query, EloquentBuilder $userQuery): void
         assertType('Hypervel\Support\Collection<int, stdClass>', $users);
         assertType('int', $page);
     });
-    $query->chunkMap(function ($users) {
+    $query->lazy()->map(function ($users) {
         assertType('stdClass', $users);
     });
     $query->chunkByIdDesc(1, function ($users, $page) {
         assertType('Hypervel\Support\Collection<int, stdClass>', $users);
         assertType('int', $page);
     });
-    $query->each(function ($users, $page) {
+    $query->lazy()->each(function ($users, $page): void {
         assertType('stdClass', $users);
         assertType('int', $page);
     });
-    $query->eachById(function ($users, $page) {
+    $query->lazyById()->each(function ($users, $page): void {
         assertType('stdClass', $users);
         assertType('int', $page);
     });
@@ -156,7 +156,7 @@ function testStatementFetchUsing(Builder $query): void
         assertType('Hypervel\Support\Collection<(int|string), mixed>', $items);
         assertType('int', $page);
     });
-    $query->each(function ($item, $position): void {
+    $query->lazy()->each(function ($item, $position): void {
         assertType('mixed', $item);
         assertType('int', $position);
     });

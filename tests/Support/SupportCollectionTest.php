@@ -2017,11 +2017,9 @@ class SupportCollectionTest extends TestCase
         $result = [];
         $c->each(function ($item, $key) use (&$result) {
             $result[$key] = $item;
-            if (is_string($key)) {
-                return false;
-            }
+            return ! is_string($key);
         });
-        $this->assertEquals([1, 2, 'foo' => 'bar'], $result);
+        $this->assertSame($original, $result);
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -2039,9 +2037,9 @@ class SupportCollectionTest extends TestCase
         $c->eachSpread(function ($number, $character) use (&$result) {
             $result[] = [$number, $character];
 
-            return false;
+            return false; // @phpstan-ignore hypervel.ignoredIterationResult (Exercise an ignored false result.)
         });
-        $this->assertEquals([[1, 'a']], $result);
+        $this->assertSame([[1, 'a'], [2, 'b']], $result);
 
         $result = [];
         $c->eachSpread(function ($number, $character, $key) use (&$result) {

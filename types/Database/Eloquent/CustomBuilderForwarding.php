@@ -33,7 +33,7 @@ function test(User $user, ScopedUser $scoped, FixedUser $fixed): void
     assertType('Hypervel\Support\Collection<int, Hypervel\Types\CustomBuilderForwarding\User>', User::tenant('one')->models());
     assertType('Hypervel\Support\Collection<int, Hypervel\Types\CustomBuilderForwarding\Admin>', Admin::tenant('one')->models());
 
-    User::query()->tenant('one')->each(function ($model, $key): void {
+    User::query()->tenant('one')->lazy()->each(function ($model, $key): void {
         assertType('Hypervel\Types\CustomBuilderForwarding\User', $model);
         assertType('int', $key);
     });

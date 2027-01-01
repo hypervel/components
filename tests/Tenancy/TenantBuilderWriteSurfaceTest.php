@@ -31,10 +31,10 @@ class TenantBuilderWriteSurfaceTest extends TestCase
     private const string QUERY_BUILDER_PUBLIC_METHODS = <<<'METHODS'
 __call __callStatic __construct addBinding addCursorPaginationConditions addNestedHavingQuery addNestedWhereQuery addSelect addWhereExistsQuery
 afterQuery aggregate applyAfterQueryCallbacks applyBeforeQueryCallbacks average avg beforeQuery canIterateById castBinding
-chunk chunkById chunkByIdDesc chunkMap cleanBindings clone cloneWithout cloneWithoutBindings copyFromClause
+chunk chunkById chunkByIdDesc cleanBindings clone cloneWithout cloneWithoutBindings copyFromClause
 count crossJoin crossJoinSub cursor cursorPaginate dd ddRawSql decrement
 decrementEach delete distinct doesntExist doesntExistOr dump dumpRawSql dynamicWhere
-each eachById ensureLimitedIterationOrdersById exists existsOr explain fetchUsing find findOr
+ensureLimitedIterationOrdersById exists existsOr explain fetchUsing find findOr
 first firstOrFail flushMacros flushState forNestedWhere forPage forPageAfterId forPageBeforeId
 forceIndex from fromRaw fromSub get getBindings getColumns getConnection
 getCountForPagination getDefaultSelectColumn getForModels getFromAlias getGrammar getKeysetOutputColumn getLimit getOffset getProcessor getRawBindings groupBy groupByRaw
@@ -67,9 +67,9 @@ METHODS;
 
     private const string ELOQUENT_BUILDER_PUBLIC_METHODS = <<<'METHODS'
 __call __callStatic __clone __construct __get afterQuery applyAfterQueryCallbacks applyForceDeleteScopes applyScopeCallback applyScopes
-asArray baseSole chunk chunkById chunkByIdDesc chunkForArrayReader chunkMap clone cloneWithout cloneWithoutBindings create createOrFirst
+asArray baseSole chunk chunkById chunkByIdDesc chunkForArrayReader clone cloneWithout cloneWithoutBindings create createOrFirst
 createQuietly cursor cursorPaginate decrement decrementEach delete doesntHave doesntHaveMorph
-each eachById eagerLoadArguments eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert
+eagerLoadArguments eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert
 find findMany findOr findOrFail findOrNew findSole first firstOr
 firstOrCreate firstOrFail firstOrNew firstWhere flushState forceCreate forceCreateQuietly forceDelete
 fromQuery get getEagerLoads getForArrayReader getGlobalMacro getLimit getMacro getModel getModels

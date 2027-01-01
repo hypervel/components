@@ -14,6 +14,8 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
+use Hypervel\Database\Eloquent\Relations\Concerns\SelectsRelationColumns;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\UniqueConstraintViolationException;
@@ -46,6 +48,9 @@ use function is_string;
 abstract class HasOneOrManyThrough extends Relation
 {
     use InteractsWithDictionary;
+
+    /** @use SelectsRelationColumns<TRelatedModel> */
+    use SelectsRelationColumns;
 
     /** @internal */
     public const string THROUGH_ALIAS = 'hypervel_reserved_through';
@@ -619,13 +624,9 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function get(array $columns = ['*']): BaseCollection
     {
-        $builder = $this->prepareQueryBuilder($columns);
+        $builder = $this->query->applyScopes();
+        $models = $this->getRelationModels($builder, $columns);
 
-        $models = $builder->getModels();
-
-        // If we actually found models we will also eager load any relationships that
-        // have been specified as needing to be eager loaded. This will solve the
-        // n + 1 query problem for the developer and also increase performance.
         if (count($models) > 0) {
             $models = $builder->eagerLoadRelations($models);
         }
@@ -645,9 +646,7 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
     {
-        $this->query->addSelect($this->shouldSelect($columns));
-
-        return $this->query->paginate($perPage, $columns, $pageName, $page, $total);
+        return $this->prepareQueryBuilder($columns)->paginate($perPage, $columns, $pageName, $page, $total);
     }
 
     /**
@@ -658,9 +657,7 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): mixed
     {
-        $this->query->addSelect($this->shouldSelect($columns));
-
-        return $this->query->simplePaginate($perPage, $columns, $pageName, $page);
+        return $this->prepareQueryBuilder($columns)->simplePaginate($perPage, $columns, $pageName, $page);
     }
 
     /**
@@ -675,9 +672,7 @@ abstract class HasOneOrManyThrough extends Relation
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
     ): mixed {
-        $this->query->addSelect($this->shouldSelect($columns));
-
-        return $this->query->cursorPaginate($perPage, $columns, $cursorName, $cursor);
+        return $this->prepareQueryBuilder($columns)->cursorPaginate($perPage, $columns, $cursorName, $cursor);
     }
 
     /**
@@ -737,7 +732,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Chunk the results of the query.
      *
-     * @param callable(EloquentCollection<int, TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -747,7 +742,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Chunk the results of a query by comparing numeric IDs.
      *
-     * @param callable(EloquentCollection<int, TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function chunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -761,7 +756,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Chunk the results of a query by comparing IDs in descending order.
      *
-     * @param callable(EloquentCollection<int, TRelatedModel>, int): mixed $callback
+     * @param callable(EloquentCollection<int, TRelatedModel>, int): (null|Iteration|void) $callback
      */
     public function chunkByIdDesc(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -773,64 +768,13 @@ abstract class HasOneOrManyThrough extends Relation
     }
 
     /**
-     * Execute a callback over each item while chunking by ID.
-     *
-     * @param callable(TRelatedModel, int): mixed $callback
-     */
-    public function eachById(callable $callback, int $count = 1000, ?string $column = null, ?string $alias = null): bool
-    {
-        $column ??= $this->getRelated()->getQualifiedKeyName();
-
-        $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
-
-        return $this->prepareQueryBuilder()->eachById($callback, $count, $column, $alias);
-    }
-
-    /**
      * Get a generator for the given query.
      *
      * @return LazyCollection<int, TRelatedModel>
      */
-    public function cursor(): mixed
+    public function cursor(): LazyCollection
     {
         return $this->prepareQueryBuilder()->cursor();
-    }
-
-    /**
-     * Execute a callback over each item while chunking.
-     *
-     * @param callable(TRelatedModel, int): mixed $callback
-     */
-    public function each(callable $callback, int $count = 1000): bool
-    {
-        return $this->chunk($count, function ($results) use ($callback) {
-            foreach ($results as $key => $value) {
-                if ($callback($value, $key) === false) {
-                    return false;
-                }
-            }
-        });
-    }
-
-    /**
-     * Run a map over each item while chunking.
-     *
-     * @template TReturn
-     *
-     * @param callable(TRelatedModel): TReturn $callback
-     * @return BaseCollection<int, TReturn>
-     */
-    public function chunkMap(callable $callback, int $count = 1000): BaseCollection
-    {
-        $collection = new BaseCollection;
-
-        $this->chunk($count, function (BaseCollection $items) use ($collection, $callback): void {
-            $items->each(function (mixed $item) use ($collection, $callback): void {
-                $collection->push($callback($item));
-            });
-        });
-
-        return $collection;
     }
 
     /**
@@ -838,7 +782,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @return LazyCollection<int, TRelatedModel>
      */
-    public function lazy(int $chunkSize = 1000): mixed
+    public function lazy(int $chunkSize = 1000): LazyCollection
     {
         return $this->prepareQueryBuilder()->lazy($chunkSize);
     }
@@ -848,7 +792,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @return LazyCollection<int, TRelatedModel>
      */
-    public function lazyById(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): mixed
+    public function lazyById(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): LazyCollection
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
@@ -862,28 +806,13 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @return LazyCollection<int, TRelatedModel>
      */
-    public function lazyByIdDesc(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): mixed
+    public function lazyByIdDesc(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): LazyCollection
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
         $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
 
         return $this->prepareQueryBuilder()->lazyByIdDesc($chunkSize, $column, $alias);
-    }
-
-    /**
-     * Prepare the query builder for query execution.
-     *
-     * @param array<int, Expression|string> $columns
-     * @return Builder<TRelatedModel>
-     */
-    protected function prepareQueryBuilder(array $columns = ['*']): Builder
-    {
-        $builder = $this->query->applyScopes();
-
-        return $builder->addSelect(
-            $this->shouldSelect($builder->getQuery()->columns ? [] : $columns)
-        );
     }
 
     /**

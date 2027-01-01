@@ -171,30 +171,21 @@ foreach ($titles as $name => $title) {
 <a name="chunking-results"></a>
 ### Chunking Results
 
-If you need to work with thousands of database records, consider using the `chunk` method provided by the `DB` facade. This method retrieves a small chunk of results at a time and feeds each chunk into a closure for processing. For example, let's retrieve the entire `users` table in chunks of 100 records at a time:
+Use `lazy()` or `lazyById()` with `foreach` to process individual rows. Use `break` to stop. To work on a whole batch, use `chunk()` or `chunkById()`. The callback receives the collection and the page number, starting at 1. Return `Iteration::Stop` to stop before the next query. The method returns `false` on early exit and `true` on completion.
 
 ```php
+use Hypervel\Database\Iteration;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
 
-DB::table('users')->orderBy('id')->chunk(100, function (Collection $users) {
-    foreach ($users as $user) {
-        // ...
-    }
+DB::table('users')->orderBy('id')->chunk(100, function (Collection $users, int $page) use ($export): ?Iteration {
+    $export->write($users);
+
+    return $page === 10 ? Iteration::Stop : null;
 });
 ```
 
-You may stop further chunks from being processed by returning `false` from the closure:
-
-```php
-DB::table('users')->orderBy('id')->chunk(100, function (Collection $users) {
-    // Process the records...
-
-    return false;
-});
-```
-
-If you are updating database records while chunking results, your chunk results could change in unexpected ways. If you plan to update the retrieved records while chunking, it is always best to use the `chunkById` method instead. This method will automatically paginate the results based on the record's primary key:
+Use `chunkById()` when updating rows that can drop out of the result. It starts each page after the last key of the previous page, so earlier updates cannot shift the offset and skip rows.
 
 ```php
 DB::table('users')->where('active', false)
@@ -243,25 +234,24 @@ DB::table('users')->where(function ($query) {
 <a name="streaming-results-lazily"></a>
 ### Streaming Results Lazily
 
-The `lazy` method works similarly to [the chunk method](#chunking-results) in the sense that it executes the query in chunks. However, instead of passing each chunk into a callback, the `lazy()` method returns a [LazyCollection](/docs/{{version}}/collections#lazy-collections), which lets you interact with the results as a single stream:
+Use `lazy()` to read rows in pages through a [LazyCollection](/docs/{{version}}/collections#lazy-collections). Breaking out of the loop skips later pages. Choose a smaller page size if you often stop early.
 
 ```php
 use Hypervel\Support\Facades\DB;
 
-DB::table('users')->orderBy('id')->lazy()->each(function (object $user) {
-    // ...
-});
+foreach (DB::table('users')->orderBy('id')->lazy(100) as $user) {
+    $export->writeRow($user);
+}
 ```
 
-Once again, if you plan to update the retrieved records while iterating over them, it is best to use the `lazyById` or `lazyByIdDesc` methods instead. These methods will automatically paginate the results based on the record's primary key:
+When updates change which rows match the query, use `lazyById()` or `lazyByIdDesc()` to continue from the last ID.
 
 ```php
-DB::table('users')->where('active', false)
-    ->lazyById()->each(function (object $user) {
-        DB::table('users')
-            ->where('id', $user->id)
-            ->update(['active' => true]);
-    });
+$inactive = DB::table('users')->where('active', false);
+
+foreach ($inactive->lazyById() as $user) {
+    DB::table('users')->where('id', $user->id)->update(['active' => true]);
+}
 ```
 
 > [!WARNING]

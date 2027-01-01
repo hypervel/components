@@ -22,6 +22,7 @@ use Hypervel\Database\Eloquent\RelationNotFoundException;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Builder as BaseBuilder;
 use Hypervel\Database\Query\Expression;
@@ -38,6 +39,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use Override;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -519,17 +521,18 @@ class DatabaseEloquentBuilderTest extends TestCase
         ], array_column($connection->getQueryLog(), 'query'));
     }
 
-    public function testChunkCanBeStoppedByReturningFalse(): void
+    public function testChunkCanBeStoppedExplicitly(): void
     {
         [$connection, $builder] = $this->newPagedBuilder([1, 2, 3]);
 
         $chunks = [];
-        $builder->orderBy('id')->chunk(2, function (Collection $results) use (&$chunks): bool {
+        $completed = $builder->orderBy('id')->chunk(2, function (Collection $results) use (&$chunks): Iteration {
             $chunks[] = $results->pluck('id')->all();
 
-            return false;
+            return Iteration::Stop;
         });
 
+        $this->assertFalse($completed);
         $this->assertSame([[1, 2]], $chunks);
         $this->assertSame([
             'select * from "table" order by "id" asc limit 2 offset 0',
@@ -617,7 +620,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
         $builder = $model->newQuery();
 
-        $builder->chunk(2, fn (Collection $results): bool => true);
+        $builder->chunk(2, fn (Collection $results) => null);
 
         $this->assertNull($builder->getQuery()->offset);
         $this->assertNull($builder->getQuery()->limit);
@@ -693,7 +696,14 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         [$connection, $builder] = $this->newPagedBuilder([1, 2, 10, 11], 'someIdField');
 
-        $this->assertSame([1, 2, 10, 11], $builder->lazyById(2, 'someIdField')->map(fn (Stub $model): int => $model->someIdField)->all());
+        $ids = [];
+        foreach ($builder->lazyById(2, 'someIdField') as $model) {
+            $ids[] = $model->someIdField;
+            $model->someIdField = 20;
+            $model->syncOriginal();
+        }
+
+        $this->assertSame([1, 2, 10, 11], $ids);
         $this->assertSame([[], [2], [11]], $this->pagedBindings($connection));
     }
 
@@ -718,10 +728,10 @@ class DatabaseEloquentBuilderTest extends TestCase
         [$connection, $builder, $ids] = $this->newBinaryUuidPagedBuilder();
 
         $chunks = [];
-        $builder->chunkById(2, function (Collection $results) use (&$chunks): bool {
+        $builder->chunkById(2, function (Collection $results) use (&$chunks): ?Iteration {
             $chunks[] = $results->pluck('id')->all();
 
-            return count($chunks) < 3;
+            return count($chunks) >= 3 ? Iteration::Stop : null;
         });
 
         $this->assertSame([[$ids[0], $ids[1]], [$ids[2]]], $chunks);
@@ -759,10 +769,10 @@ class DatabaseEloquentBuilderTest extends TestCase
         if ($method === 'lazyById') {
             $actual = $builder->lazyById(2, 'id', 'cursor')->take(4)->pluck('id')->all();
         } else {
-            $builder->chunkById(2, function (Collection $models) use (&$actual): bool {
+            $builder->chunkById(2, function (Collection $models) use (&$actual): ?Iteration {
                 array_push($actual, ...$models->pluck('id')->all());
 
-                return count($actual) < 4;
+                return count($actual) >= 4 ? Iteration::Stop : null;
             }, 'id', 'cursor');
         }
 
@@ -795,10 +805,10 @@ class DatabaseEloquentBuilderTest extends TestCase
         if ($method === 'lazyById') {
             $actual = $builder->lazyById(2, $column, 'cursor')->take(4)->pluck('id')->all();
         } else {
-            $builder->chunkById(2, function (Collection $models) use (&$actual): bool {
+            $builder->chunkById(2, function (Collection $models) use (&$actual): ?Iteration {
                 array_push($actual, ...$models->pluck('id')->all());
 
-                return count($actual) < 4;
+                return count($actual) >= 4 ? Iteration::Stop : null;
             }, $column, 'cursor');
         }
 
@@ -3741,21 +3751,19 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testTouch(): void
     {
-        CarbonImmutable::setTestNow('2017-10-10 10:10:10');
+        CarbonImmutable::setTestNow('2017-10-10 10:10:10.123456');
 
         $query = Double::for(BaseBuilder::class)->strict();
         $query->expects('from')->with('foo_table')->returns($query);
         $query->from = 'foo_table';
 
         $builder = new Builder($query);
-        $model = new StubStringPrimaryKey;
-        $builder->setModel($model);
+        $builder->setModel((new StubStringPrimaryKey)->setDateFormat('Y-m-d H:i:s.u'));
 
-        $query->expects('update')->with(['updated_at' => CarbonImmutable::now()])->returns(2);
+        $query->expects('update')->with(['updated_at' => '2017-10-10 10:10:10.123456'])->returns(2);
 
-        $result = $builder->touch();
-
-        $this->assertEquals(2, $result);
+        $this->assertSame(0, StubStringPrimaryKey::withoutTimestamps($builder->touch(...)));
+        $this->assertSame(2, $builder->touch());
     }
 
     public function testTouchWithCustomColumn(): void
@@ -3770,6 +3778,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $model = new StubStringPrimaryKey;
         $builder->setModel($model);
 
+        $model->timestamps = false;
         $query->expects('update')->with(['published_at' => CarbonImmutable::now()])->returns(2);
 
         $result = $builder->touch('published_at');
@@ -3810,9 +3819,8 @@ class DatabaseEloquentBuilderTest extends TestCase
 
         $query->expects('update')->never();
 
-        $result = $builder->touch();
-
-        $this->assertFalse($result);
+        $this->expectException(LogicException::class);
+        $builder->touch();
     }
 
     public function testClone(): void
@@ -4003,7 +4011,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder = new Builder($query);
         $model = $this->getMockModel();
         $model->expects('usesTimestamps')->returns(true);
-        $model->expects('getUpdatedAtColumn')->times(2)->returns('updated_at');
+        $model->expects('getUpdatedAtColumn')->returns('updated_at');
         $model->expects('freshTimestampString')->returns('2026-03-26 00:00:00');
         $model->expects('hasSetMutator')->returns(false);
         $model->expects('hasAttributeSetMutator')->returns(false);
@@ -4028,7 +4036,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder = new Builder($query);
         $model = $this->getMockModel();
         $model->expects('usesTimestamps')->returns(true);
-        $model->expects('getUpdatedAtColumn')->times(2)->returns('updated_at');
+        $model->expects('getUpdatedAtColumn')->returns('updated_at');
         $model->expects('freshTimestampString')->returns('2026-03-26 00:00:00');
         $model->expects('hasSetMutator')->returns(false);
         $model->expects('hasAttributeSetMutator')->returns(false);

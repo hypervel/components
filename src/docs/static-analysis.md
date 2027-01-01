@@ -864,7 +864,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Sleeping](#sleeping) | `hypervel.rawSleep` |
 | [Worker State](#worker-state) | `hypervel.workerSharedState`, `hypervel.staticStateMutation`, `hypervel.unboundedWorkerCache` |
 | [Restricted Methods](#restricted-methods) | `hypervel.restrictedCall`, `hypervel.restrictedAttribute` |
-| [Removed APIs](#removed-apis) | `hypervel.removedMethod`, `hypervel.extraArguments` |
+| [Removed APIs](#removed-apis) | `hypervel.removedMethod`, `hypervel.extraArguments`, `hypervel.ignoredIterationResult` |
 | [Unsupported Methods](#unsupported-methods) | `hypervel.unsupportedCall` |
 | [Runtime Configuration](#runtime-configuration) | `hypervel.runtimeConfigMutation` |
 | [Socialite Providers](#socialite-providers) | `hypervel.socialiteProperty` |
@@ -1359,6 +1359,8 @@ If a restriction depends on an argument, choose either `whenNotDefault` or `when
 ### Removed APIs
 
 Application and test analysis report removed helpers and methods with `hypervel.removedMethod`. Use the replacement named in the message.
+
+`hypervel.ignoredIterationResult` flags literal `return false` in inline callbacks to collection `each()` and `eachSpread()` and AI stream `each()`. These methods ignore return values. Use `foreach` and `break` to stop early.
 
 `hypervel.extraArguments` catches extra positional arguments to `event()` and to methods and constructors that count arguments without reading the extras. It skips named and unpacked arguments. When PHPStan’s native argument count check is off, it also checks fixed PHP signatures and `Event::dispatch()`. If multiple receiver classes declare or inherit the method, use general analysis at level 1 or higher.
 

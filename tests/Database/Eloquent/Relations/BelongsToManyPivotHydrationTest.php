@@ -20,6 +20,7 @@ use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_keys;
 use function fwrite;
 use function hex2bin;
 
@@ -75,6 +76,8 @@ class BelongsToManyPivotHydrationTest extends TestCase
             $this->assertSame([], $tag->pivot->getRelations());
         }
 
+        $this->assertSame('local', $first->pivot_position);
+        $this->assertArrayNotHasKey('pivot_position', $first->getAttributes());
         $this->assertNotSame($first->pivot, $second->pivot);
 
         $first->pivot->position = 11;
@@ -364,6 +367,40 @@ class BelongsToManyPivotHydrationTest extends TestCase
         }
     }
 
+    public function testRelationReadsKeepColumnSelectionsLocal(): void
+    {
+        $tags = Post::query()->find(1)->tags();
+        $tags->lazyById(3)->first();
+
+        $this->assertSame(['id'], array_keys($tags->get(['tags.id'])->first()->getAttributes()));
+        $this->assertSame(['name'], array_keys($tags->get(['tags.name'])->first()->getAttributes()));
+
+        $tag = $tags->select('tags.id')->lazyById(3)->first();
+
+        $this->assertSame(['id'], array_keys($tag->getAttributes()));
+        $this->assertSame(10, $tag->pivot->position);
+    }
+
+    public function testInterleavedLazyReadsKeepIndependentMorphPivots(): void
+    {
+        $tags = Post::query()->find(1)->morphedTags()->lazyById(1);
+        $first = $tags->getIterator();
+        $first->current()->pivot->position = 99;
+
+        $this->assertSame(1, $tags->first()->pivot->position);
+        $first->next();
+        $this->assertInstanceOf(MorphPivot::class, $first->current()->pivot);
+        $this->assertSame(2, $first->current()->pivot->position);
+    }
+
+    public function testLazyReadsBuildCustomPivotsOnlyForRowsReached(): void
+    {
+        $tags = Post::query()->find(1)->countedTags()->lazyById(3);
+
+        $this->assertSame(10, $tags->first()->pivot->position);
+        $this->assertSame(1, CountedPivot::$built);
+    }
+
     public function testACustomPivotClassIsBuiltForEveryRow(): void
     {
         $tags = Post::query()->find(1)->countedTags()->orderBy('tags.id')->get();
@@ -520,6 +557,7 @@ class DirectKeyPivotCountingRelation extends PivotCountingRelation
 
 class Tag extends Model
 {
+    public string $pivot_position = 'local';
 }
 
 class UpdateOnlyPivot extends Pivot

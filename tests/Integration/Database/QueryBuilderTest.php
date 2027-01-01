@@ -752,13 +752,11 @@ class QueryBuilderTest extends DatabaseTestCase
         $this->assertSame(3, $query->getCountForPagination());
     }
 
-    public function testChunkMap(): void
+    public function testLazyMap(): void
     {
         DB::enableQueryLog();
 
-        $results = DB::table('posts')->orderBy('id')->chunkMap(function ($post) {
-            return $post->title;
-        }, 1);
+        $results = DB::table('posts')->orderBy('id')->lazy(1)->map(static fn (object $post): string => $post->title)->collect();
 
         $this->assertCount(2, $results);
         $this->assertSame('Foo Post', $results[0]);
@@ -980,24 +978,13 @@ class QueryBuilderTest extends DatabaseTestCase
                 ->all()
         );
 
-        $eachPositions = [];
-        DB::table('posts')
+        $query = DB::table('posts')
             ->selectRaw('title as fetch_key, id, content')
             ->orderBy('id')
-            ->fetchUsing(PDO::FETCH_UNIQUE)
-            ->each(function (mixed $post, int $position) use (&$eachPositions): void {
-                $eachPositions[] = $position;
-            }, 2);
-        $this->assertSame([0, 1], $eachPositions);
+            ->fetchUsing(PDO::FETCH_UNIQUE);
 
-        $eachByIdPositions = [];
-        DB::table('posts')
-            ->selectRaw('title as fetch_key, id, content')
-            ->fetchUsing(PDO::FETCH_UNIQUE)
-            ->eachById(function (mixed $post, int $position) use (&$eachByIdPositions): void {
-                $eachByIdPositions[] = $position;
-            }, 1);
-        $this->assertSame([0, 1], $eachByIdPositions);
+        $this->assertSame([0, 1], $query->lazy(1)->keys()->all());
+        $this->assertSame([0, 1], $query->lazyById(1)->keys()->all());
     }
 
     public function testFailedSelectRestoresOriginalColumns(): void

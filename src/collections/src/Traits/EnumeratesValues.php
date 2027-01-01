@@ -331,9 +331,7 @@ trait EnumeratesValues
     public function each(callable $callback): static
     {
         foreach ($this as $key => $item) {
-            if ($callback($item, $key) === false) {
-                break;
-            }
+            $callback($item, $key);
         }
 
         return $this;
@@ -344,9 +342,11 @@ trait EnumeratesValues
      */
     public function eachSpread(callable $callback): static
     {
-        return $this->each(function ($chunk, $key) use ($callback) {
-            return $callback(...[...$chunk, $key]);
-        });
+        foreach ($this as $key => $chunk) {
+            $callback(...[...$chunk, $key]);
+        }
+
+        return $this;
     }
 
     /**

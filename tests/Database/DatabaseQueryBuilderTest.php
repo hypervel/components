@@ -19,6 +19,7 @@ use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Grammar as BaseGrammar;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\MariaDbConnection;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\PdoConnection;
@@ -8381,7 +8382,7 @@ SQL, ['"John"'])->returns(1);
         $this->assertSame([$chunk1, $chunk2], $seen);
     }
 
-    public function testChunkCanBeStoppedByReturningFalse(): void
+    public function testChunkCanBeStoppedExplicitly(): void
     {
         $builder = $this->getMockQueryBuilder();
         $builder->orders[] = ['column' => 'foobar', 'direction' => 'asc'];
@@ -8395,12 +8396,13 @@ SQL, ['"John"'])->returns(1);
 
         $seen = [];
 
-        $builder->chunk(2, function (Collection $results) use (&$seen): false {
+        $completed = $builder->chunk(2, function (Collection $results) use (&$seen): Iteration {
             $seen[] = $results;
 
-            return false;
+            return Iteration::Stop;
         });
 
+        $this->assertFalse($completed);
         $this->assertSame([$chunk1], $seen);
     }
 
@@ -8444,6 +8446,7 @@ SQL, ['"John"'])->returns(1);
 
         $builder->chunkById(2, function (Collection $results) use (&$seen): void {
             $seen[] = $results;
+            $results->pop();
         }, 'someIdField');
 
         $this->assertSame([$chunk1, $chunk2], $seen);

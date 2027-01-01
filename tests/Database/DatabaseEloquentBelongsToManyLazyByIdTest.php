@@ -48,6 +48,7 @@ class DatabaseEloquentBelongsToManyLazyByIdTest extends TestCase
         });
 
         $this->schema()->create('article_user', function ($table) {
+            $table->increments('aid');
             $table->integer('article_id')->unsigned();
             $table->foreign('article_id')->references('aid')->on('articles');
             $table->integer('user_id')->unsigned();
@@ -68,6 +69,24 @@ class DatabaseEloquentBelongsToManyLazyByIdTest extends TestCase
         });
 
         $this->assertSame(3, $i);
+    }
+
+    public function testLazyPagesKeepPivotsWhenReusingTheRelation(): void
+    {
+        $this->seedData();
+
+        $user = User::query()->first();
+        $articles = $user->articles();
+        $ids = [];
+        foreach ($articles->lazyById(2) as $position => $model) {
+            $this->assertSame($position + 1, $model->aid);
+            $this->assertSame($model->aid, $model->pivot->article_id);
+            $ids[] = $model->aid;
+        }
+
+        $this->assertSame([1, 2, 3], $ids);
+        $this->assertSame(3, $articles->lazyByIdDesc(2)->first()->pivot->article_id);
+        $this->assertSame([1, 2, 3], $articles->orderBy('articles.aid')->get()->pluck('pivot.article_id')->all());
     }
 
     /**

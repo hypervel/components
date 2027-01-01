@@ -11,6 +11,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Query\Expression;
@@ -56,7 +57,7 @@ trait BuildsQueries
     /**
      * Chunk the results of the query.
      *
-     * @param callable(Collection<TKey, TValue>, int): mixed $callback
+     * @param callable(Collection<TKey, TValue>, int): (null|Iteration|void) $callback
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -68,7 +69,7 @@ trait BuildsQueries
      *
      * @template TChunk of Countable
      *
-     * @param callable(TChunk, int): mixed $callback
+     * @param callable(TChunk, int): (null|Iteration|void) $callback
      * @param Closure(static): TChunk $read
      */
     private function chunkUsing(int $count, callable $callback, Closure $read): bool
@@ -107,7 +108,7 @@ trait BuildsQueries
                 $remaining = max($remaining - $countResults, 0);
             }
 
-            if ($callback($results, $page) === false) {
+            if ($callback($results, $page) === Iteration::Stop) {
                 return false;
             }
 
@@ -120,48 +121,9 @@ trait BuildsQueries
     }
 
     /**
-     * Run a map over each item while chunking.
-     *
-     * @template TReturn
-     *
-     * @param callable(TValue): TReturn $callback
-     * @return Collection<int, TReturn>
-     */
-    public function chunkMap(callable $callback, int $count = 1000): Collection
-    {
-        $collection = new Collection;
-
-        $this->chunk($count, function ($items) use ($collection, $callback) {
-            $items->each(function ($item) use ($collection, $callback) {
-                $collection->push($callback($item));
-            });
-        });
-
-        return $collection;
-    }
-
-    /**
-     * Execute a callback over each item while chunking.
-     *
-     * @param callable(TValue, int): mixed $callback
-     */
-    public function each(callable $callback, int $count = 1000): bool
-    {
-        return $this->chunk($count, function ($results) use ($callback) {
-            $position = 0;
-
-            foreach ($results as $value) {
-                if ($callback($value, $position++) === false) {
-                    return false;
-                }
-            }
-        });
-    }
-
-    /**
      * Chunk the results of a query by comparing IDs.
      *
-     * @param callable(Collection<TKey, TValue>, int): mixed $callback
+     * @param callable(Collection<TKey, TValue>, int): (null|Iteration|void) $callback
      */
     public function chunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -171,7 +133,7 @@ trait BuildsQueries
     /**
      * Chunk the results of a query by comparing IDs in descending order.
      *
-     * @param callable(Collection<TKey, TValue>, int): mixed $callback
+     * @param callable(Collection<TKey, TValue>, int): (null|Iteration|void) $callback
      */
     public function chunkByIdDesc(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -181,7 +143,7 @@ trait BuildsQueries
     /**
      * Chunk the results of a query by comparing IDs in a given order.
      *
-     * @param callable(Collection<TKey, TValue>, int): mixed $callback
+     * @param callable(Collection<TKey, TValue>, int): (null|Iteration|void) $callback
      */
     public function orderedChunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null, SortDirection|bool $descending = false): bool
     {
@@ -230,43 +192,23 @@ trait BuildsQueries
                 $remaining = max($remaining - $countResults, 0);
             }
 
-            // On each chunk result set, we will pass them to the callback and then let the
-            // developer take care of everything within the callback, which allows us to
-            // keep the memory low for spinning through large result sets for working.
-            if ($callback($results, $page) === false) {
+            $hasMore = $countResults === $count && $remaining !== 0;
+            $lastId = $hasMore ? $this->getNextPageIdFromChunk($results->last(), $column, $alias) : null;
+
+            if ($callback($results, $page) === Iteration::Stop) {
                 return false;
             }
 
-            $lastId = $this->getNextPageIdFromChunk($results->last(), $column, $alias);
-
-            if ($lastId === null) {
+            if ($hasMore && $lastId === null) {
                 throw new RuntimeException("The chunkById operation was aborted because the [{$alias}] column is not present in the query result.");
             }
 
             unset($results);
 
             ++$page;
-        } while ($countResults === $count);
+        } while ($hasMore);
 
         return true;
-    }
-
-    /**
-     * Execute a callback over each item while chunking by ID.
-     *
-     * @param callable(TValue, int): mixed $callback
-     */
-    public function eachById(callable $callback, int $count = 1000, ?string $column = null, ?string $alias = null): bool
-    {
-        return $this->chunkById($count, function ($results, $page) use ($callback, $count) {
-            $position = 0;
-
-            foreach ($results as $value) {
-                if ($callback($value, (($page - 1) * $count) + $position++) === false) {
-                    return false;
-                }
-            }
-        }, $column, $alias);
     }
 
     /**
@@ -301,21 +243,21 @@ trait BuildsQueries
 
                 $results = $clone->offset($offset)->limit($limit)->get();
 
-                foreach ($results as $result) {
-                    yield $result;
-                }
-
                 $countResults = $results->count();
 
                 if (! is_null($remaining)) {
                     $remaining = max($remaining - $countResults, 0);
                 }
 
-                if ($countResults < $chunkSize) {
+                foreach ($results as $result) {
+                    yield $result;
+                }
+
+                if ($countResults < $chunkSize || $remaining === 0) {
                     return;
                 }
 
-                unset($results);
+                unset($results, $result);
 
                 ++$page;
             }
@@ -388,27 +330,28 @@ trait BuildsQueries
                     SortDirection::Descending, true => $clone->forPageBeforeId($limit, $lastId, $column)->prioritizeKeysetOrders($limited)->get(),
                 };
 
-                foreach ($results as $result) {
-                    yield $result;
-                }
-
                 $countResults = $results->count();
 
                 if (! is_null($remaining)) {
                     $remaining = max($remaining - $countResults, 0);
                 }
 
-                if ($countResults < $chunkSize) {
-                    return;
+                $hasMore = $countResults === $chunkSize && $remaining !== 0;
+                $lastId = $hasMore ? $this->getNextPageIdFromChunk($results->last(), $column, $alias) : null;
+
+                foreach ($results as $result) {
+                    yield $result;
                 }
 
-                $lastId = $this->getNextPageIdFromChunk($results->last(), $column, $alias);
+                if (! $hasMore) {
+                    return;
+                }
 
                 if ($lastId === null) {
                     throw new RuntimeException("The lazyById operation was aborted because the [{$alias}] column is not present in the query result.");
                 }
 
-                unset($results);
+                unset($results, $result);
 
                 ++$page;
             }

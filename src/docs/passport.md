@@ -1017,11 +1017,9 @@ You may revoke a token by using the `revoke` method on the `Hypervel\Passport\To
 
 ```php
 use App\Models\User;
-use Hypervel\Passport\Consent;
 use Hypervel\Passport\Passport;
-use Hypervel\Passport\Token;
 
-$token = Passport::token()->find($tokenId);
+$token = Passport::token()->findOrFail($tokenId);
 
 // Revoke an access token...
 $token->revoke();
@@ -1031,13 +1029,15 @@ $token->refreshToken?->revoke();
 
 // Revoke all of the user's OAuth authorizations, including pending grants...
 $user = User::findOrFail($userId);
-$user->oauthConsents()->each(fn (Consent $consent) => $consent->revoke());
+foreach ($user->oauthConsents()->lazyById() as $consent) {
+    $consent->revoke();
+}
 
 // Revoke remaining tokens, including personal access tokens...
-$user->tokens()->each(function (Token $token) {
+foreach ($user->tokens()->with('refreshToken')->lazyById() as $token) {
     $token->revoke();
     $token->refreshToken?->revoke();
-});
+}
 ```
 
 When deleting an account, prevent new authorizations through your application's account policy before revoking its credentials. Revocation does not prevent a new authorization from being granted later.

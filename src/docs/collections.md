@@ -988,46 +988,12 @@ This method has the same signature as the [duplicates](#method-duplicates) metho
 <a name="method-each"></a>
 #### `each()` {.collection-method}
 
-The `each` method iterates over the items in the collection and passes each item to a closure:
-
-```php
-$collection = collect([1, 2, 3, 4]);
-
-$collection->each(function (int $item, int $key) {
-    // ...
-});
-```
-
-If you would like to stop iterating through the items, you may return `false` from your closure:
-
-```php
-$collection->each(function (int $item, int $key) {
-    if (/* condition */) {
-        return false;
-    }
-});
-```
+`each()` calls the callback with each value and key, ignores its return value and returns the collection. Use `foreach` with `break` to stop early.
 
 <a name="method-eachspread"></a>
 #### `eachSpread()` {.collection-method}
 
-The `eachSpread` method iterates over the collection's items, passing each nested item value into the given callback:
-
-```php
-$collection = collect([['John Doe', 35], ['Jane Doe', 33]]);
-
-$collection->eachSpread(function (string $name, int $age) {
-    // ...
-});
-```
-
-You may stop iterating through the items by returning `false` from the callback:
-
-```php
-$collection->eachSpread(function (string $name, int $age) {
-    return false;
-});
-```
+`eachSpread()` passes the values of each nested item as separate arguments, followed by the outer key. It ignores callback results. For early exit, use `foreach ($collection as $key => [$name, $age])` with `break`.
 
 <a name="method-ensure"></a>
 #### `ensure()` {.collection-method}

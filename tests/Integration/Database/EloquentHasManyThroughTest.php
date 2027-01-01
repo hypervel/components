@@ -141,6 +141,10 @@ class EloquentHasManyThroughTest extends DatabaseTestCase
         $teamMates = $user->teamMatesWithGlobalScope;
         $this->assertEquals(['id' => 2, 'hypervel_through_key' => 1], $teamMates[0]->getAttributes());
 
+        $relation = $user->teamMatesWithGlobalScope();
+        $this->assertEquals($teamMates[0]->getAttributes(), $relation->cursor()->first()->getAttributes());
+        $this->assertEquals($teamMates[0]->getAttributes(), $relation->simplePaginate(1)->items()[0]->getAttributes());
+
         $teamMates = $user->teamMatesWithGlobalScopeWithPendingRelation;
         $this->assertEquals(['id' => 2, 'hypervel_through_key' => 1], $teamMates[0]->getAttributes());
     }

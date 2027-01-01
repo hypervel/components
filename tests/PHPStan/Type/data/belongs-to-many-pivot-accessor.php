@@ -51,7 +51,7 @@ function test(Member $member, string $name, bool $condition): void
     assertType('Hypervel\Pagination\LengthAwarePaginator<int, BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}, Hypervel\Database\Eloquent\Collection<int, BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}>>', $member->podcasts()->paginate());
     assertType('Hypervel\Support\LazyCollection<int, BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}>', $member->podcasts()->cursor());
 
-    $member->podcasts()->each(function ($podcast) {
+    $member->podcasts()->lazy()->each(function ($podcast): void {
         assertType('BelongsToManyPivotAccessor\Podcast&object{subscription: BelongsToManyPivotAccessor\Subscription}', $podcast);
     });
 

@@ -33,10 +33,10 @@ function test(Event $event, Builder $query): void
     assertType('Hypervel\ClickHouse\Query\Builder', Event::query()->dump());
 
     assertType('Hypervel\ClickHouse\Eloquent\Builder<Hypervel\Types\ClickHouse\Eloquent\Event>', Event::query()->join('other', 'other.id', '=', 'events.id', strictness: JoinStrictness::Any, global: true));
-    Event::query()->prewhere('tenant_id', 'one')->each(function ($model, $key): void {
+    foreach (Event::query()->prewhere('tenant_id', 'one')->lazy() as $key => $model) {
         assertType('Hypervel\Types\ClickHouse\Eloquent\Event', $model);
         assertType('int', $key);
-    });
+    }
     Event::query()->onProgress(function (Progress $progress): void {
         assertType('Hypervel\ClickHouse\Query\Progress', $progress);
     });

@@ -297,10 +297,10 @@ class RefreshTokenGrantTest extends PassportTestCase
             'revoked' => false,
         ]);
 
-        $user->tokens()->each(function ($token): void {
+        foreach ($user->tokens()->with('refreshToken')->lazyById() as $token) {
             $token->revoke();
             $token->refreshToken->revoke();
-        });
+        }
 
         $this->post('/oauth/token', [
             'grant_type' => 'refresh_token',

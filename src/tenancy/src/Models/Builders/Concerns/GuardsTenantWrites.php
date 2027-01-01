@@ -345,7 +345,7 @@ trait GuardsTenantWrites
     /**
      * Touch tenant-owned rows.
      */
-    public function touch(array|string|null $column = null): false|int
+    public function touch(array|string|null $column = null): int
     {
         $this->guardBulkWrite();
         $this->rejectOwnershipColumnName($column);

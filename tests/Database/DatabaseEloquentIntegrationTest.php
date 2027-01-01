@@ -2143,7 +2143,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertEquals(2, $i);
     }
 
-    public function testEachByIdWithNonIncrementingKey(): void
+    public function testLazyByIdWithNonIncrementingKey(): void
     {
         NonIncrementingSecond::insert([
             ['name' => ' First'],
@@ -2152,13 +2152,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
         ]);
 
         $users = [];
-        NonIncrementingSecond::query()->eachById(
-            function (NonIncrementingSecond $user, $i) use (&$users) {
-                $users[] = [$user->name, $i];
-            },
-            2,
-            'name'
-        );
+        foreach (NonIncrementingSecond::query()->lazyById(2, 'name') as $position => $user) {
+            $users[] = [$user->name, $position];
+        }
         $this->assertSame([[' First', 0], [' Second', 1], [' Third', 2]], $users);
     }
 
@@ -2850,24 +2846,24 @@ class DatabaseEloquentIntegrationTest extends TestCase
         });
     }
 
-    public function testBelongsToManyRelationshipModelsAreProperlyHydratedOverEachRequest(): void
+    public function testBelongsToManyRelationshipModelsAreProperlyHydratedDuringLazyIteration(): void
     {
         $user = User::create(['email' => 'taylorotwell@gmail.com']);
         $friend = $user->friends()->create(['email' => 'abigailotwell@gmail.com']);
 
-        User::first()->friends()->each(function ($result) use ($user, $friend) {
+        foreach (User::first()->friends()->lazy() as $result) {
             $this->assertSame('abigailotwell@gmail.com', $result->email);
             $this->assertEquals($user->id, $result->pivot->user_id);
             $this->assertEquals($friend->id, $result->pivot->friend_id);
-        });
+        }
     }
 
-    public function testBelongsToManyRelationshipModelsAreProperlyHydratedOverChunkMapRequest(): void
+    public function testBelongsToManyRelationshipModelsAreProperlyHydratedAfterLazyMapping(): void
     {
         $user = User::create(['email' => 'taylorotwell@gmail.com']);
         $friend = $user->friends()->create(['email' => 'abigailotwell@gmail.com']);
 
-        $results = User::first()->friends()->chunkMap(fn (User $result): User => $result, 2);
+        $results = User::first()->friends()->lazy(2)->map(fn (User $result): User => $result)->collect();
 
         $this->assertCount(1, $results);
         $this->assertSame('abigailotwell@gmail.com', $results->first()->email);

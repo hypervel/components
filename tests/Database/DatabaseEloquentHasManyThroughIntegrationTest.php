@@ -448,13 +448,13 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         });
     }
 
-    public function testChunkMapReturnsCorrectModels(): void
+    public function testMapLazyPosts(): void
     {
         $this->seedData();
         $this->seedDataExtended();
         $country = Country::find(2);
 
-        $posts = $country->posts()->chunkMap(fn (Post $post): array => [$post->id, $post->title], 2);
+        $posts = $country->posts()->lazy(2)->map(fn (Post $post): array => [$post->id, $post->title])->collect();
 
         $this->assertEquals([
             [3, 'Example1 title1'],
@@ -524,53 +524,15 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         }
     }
 
-    public function testEachReturnsCorrectModels(): void
-    {
-        $this->seedData();
-        $this->seedDataExtended();
-        $country = Country::find(2);
-
-        $country->posts()->each(function ($post) {
-            $this->assertEquals([
-                'id',
-                'user_id',
-                'title',
-                'body',
-                'email',
-                'created_at',
-                'updated_at',
-                'hypervel_through_key',
-            ], array_keys($post->getAttributes()));
-        });
-    }
-
-    public function testEachByIdReturnsCorrectModels(): void
-    {
-        $this->seedData();
-        $this->seedDataExtended();
-        $country = Country::find(2);
-
-        $country->posts()->eachById(function ($post) {
-            $this->assertEquals([
-                'id',
-                'user_id',
-                'title',
-                'body',
-                'email',
-                'created_at',
-                'updated_at',
-                'hypervel_through_key',
-            ], array_keys($post->getAttributes()));
-        });
-    }
-
     public function testLazyReturnsCorrectModels(): void
     {
         $this->seedData();
         $this->seedDataExtended();
         $country = Country::find(2);
 
-        $country->posts()->lazy(10)->each(function ($post) {
+        $count = 0;
+        foreach ($country->posts()->lazy(1) as $position => $post) {
+            $this->assertSame($count++, $position);
             $this->assertEquals([
                 'id',
                 'user_id',
@@ -581,7 +543,9 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
                 'updated_at',
                 'hypervel_through_key',
             ], array_keys($post->getAttributes()));
-        });
+        }
+
+        $this->assertSame(6, $count);
     }
 
     public function testLazyById(): void
@@ -590,11 +554,9 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $this->seedDataExtended();
         $country = Country::find(2);
 
-        $i = 0;
-
-        $country->posts()->lazyById(2)->each(function ($post) use (&$i, &$count) {
-            ++$i;
-
+        $count = 0;
+        foreach ($country->posts()->lazyById(2) as $position => $post) {
+            $this->assertSame($count++, $position);
             $this->assertEquals([
                 'id',
                 'user_id',
@@ -605,9 +567,9 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
                 'updated_at',
                 'hypervel_through_key',
             ], array_keys($post->getAttributes()));
-        });
+        }
 
-        $this->assertEquals(6, $i);
+        $this->assertSame(6, $count);
     }
 
     public function testIntermediateSoftDeletesAreIgnored(): void

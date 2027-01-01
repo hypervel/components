@@ -363,7 +363,7 @@ class EloquentWhereTest extends DatabaseTestCase
         $this->assertSame(['Taylor' => 'Total: 3!'], $query->pluck(new Expression('id + 1 as total'), 'name')->all());
     }
 
-    public function testChunkMap(): void
+    public function testLazyMap(): void
     {
         UserWhereTest::create([
             'name' => 'first-name',
@@ -379,9 +379,7 @@ class EloquentWhereTest extends DatabaseTestCase
 
         DB::enableQueryLog();
 
-        $results = UserWhereTest::orderBy('id')->chunkMap(function ($user) {
-            return $user->name;
-        }, 1);
+        $results = UserWhereTest::orderBy('id')->lazy(1)->map(static fn (object $user): string => $user->name)->collect();
 
         $this->assertCount(2, $results);
         $this->assertSame('first-name', $results[0]);

@@ -108,7 +108,8 @@ class EloquentUpdateTest extends DatabaseTestCase
 
     #[TestWith([false])]
     #[TestWith([true])]
-    public function testTouchQualifiesUpdatedAtColumnOnQueriesWithJoins(bool $scoped): void
+    #[TestWith([true, ['updated_at']])]
+    public function testTouchQualifiesUpdatedAtColumnOnQueriesWithJoins(bool $scoped, ?array $columns = null): void
     {
         TestUpdateModel2::forceCreate([
             'name' => Str::random(),
@@ -129,7 +130,7 @@ class EloquentUpdateTest extends DatabaseTestCase
             $join($query);
         }
 
-        $affected = $query->touch();
+        $affected = $query->touch($columns);
 
         $this->assertSame(1, $affected);
         $this->assertNotSame('2000-01-01 00:00:00', TestUpdateModel2::find(1)->updated_at->toDateTimeString());

@@ -9,6 +9,7 @@ use Hypervel\ClickHouse\Eloquent\Model;
 use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\Database\Eloquent\Attributes\Scope;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Iteration;
 use Hypervel\Support\Str;
 
 use function array_push;
@@ -70,10 +71,10 @@ class EloquentQueryTest extends TestCase
                 ->withGlobalScope('ranked', static fn (Builder $query): Builder => $query->qualify('position', 2));
             $this->assertSame(['b'], (clone $ranked)->forPageAfterId(1, 'a')->get()->modelKeys());
             $rankedIds = [];
-            $this->assertTrue((clone $ranked)->chunkById(1, function (Collection $rows) use (&$rankedIds): bool {
+            $this->assertTrue((clone $ranked)->chunkById(1, function (Collection $rows) use (&$rankedIds): ?Iteration {
                 array_push($rankedIds, ...$rows->modelKeys());
 
-                return count($rankedIds) < 2;
+                return count($rankedIds) >= 2 ? Iteration::Stop : null;
             }));
             $this->assertSame(['b'], $rankedIds);
 

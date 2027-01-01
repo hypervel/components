@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Iteration;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
@@ -215,7 +216,7 @@ class ArrayReader
     /**
      * Read the records in chunks.
      *
-     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): mixed $callback
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): (null|Iteration|void) $callback
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -229,7 +230,7 @@ class ArrayReader
     /**
      * Read chunks in ascending key order.
      *
-     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): mixed $callback
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): (null|Iteration|void) $callback
      */
     public function chunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -239,7 +240,7 @@ class ArrayReader
     /**
      * Read chunks in descending key order.
      *
-     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): mixed $callback
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): (null|Iteration|void) $callback
      */
     public function chunkByIdDesc(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -247,7 +248,9 @@ class ArrayReader
     }
 
     /**
-     * Convert a chunk while leaving the original records available for paging.
+     * Convert only the callback input, leaving the original records available for paging.
+     *
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): (null|Iteration|void) $callback
      */
     private static function convertChunk(callable $callback): Closure
     {

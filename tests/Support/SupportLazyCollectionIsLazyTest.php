@@ -316,32 +316,20 @@ class SupportLazyCollectionIsLazyTest extends TestCase
 
     public function testEachIsLazy(): void
     {
-        $this->assertEnumerates(5, function ($collection) {
-            $collection->each(function ($value, $key) {
-                if ($value == 5) {
-                    return false;
-                }
-            });
+        $this->assertEnumeratesOnce(static function ($collection): void {
+            $collection->each(static fn () => false);
         });
 
-        $this->assertEnumeratesOnce(function ($collection) {
-            $collection->each(function ($value, $key) {
-                // Silence is golden!
-            });
-        });
-
-        $this->assertEnumerates(5, function ($collection) {
-            foreach ($collection as $key => $value) {
-                if ($value == 5) {
-                    return false;
+        $this->assertEnumerates(5, static function ($collection): void {
+            foreach ($collection as $value) {
+                if ($value === 5) {
+                    break;
                 }
             }
         });
 
-        $this->assertEnumeratesOnce(function ($collection) {
-            foreach ($collection as $key => $value) {
-                // Silence is golden!
-            }
+        $this->assertEnumeratesOnce(static function ($collection): void {
+            foreach ($collection as $value);
         });
     }
 
@@ -349,18 +337,16 @@ class SupportLazyCollectionIsLazyTest extends TestCase
     {
         $data = $this->make([[1, 2], [3, 4], [5, 6], [7, 8]]);
 
-        $this->assertEnumeratesCollection($data, 2, function ($collection) {
-            $collection->eachSpread(function ($first, $second, $key) {
-                if ($first == 3) {
-                    return false;
+        $this->assertEnumeratesCollection($data, 2, static function ($collection): void {
+            foreach ($collection as [$first, $second]) {
+                if ($first === 3) {
+                    break;
                 }
-            });
+            }
         });
 
-        $this->assertEnumeratesCollectionOnce($data, function ($collection) {
-            $collection->eachSpread(function ($first, $second, $key) {
-                // Silence is golden!
-            });
+        $this->assertEnumeratesCollectionOnce($data, static function ($collection): void {
+            $collection->eachSpread(static fn () => false);
         });
     }
 

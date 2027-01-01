@@ -11,6 +11,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\HasManyThrough;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Database\Iteration;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Schema\Blueprint;
@@ -189,10 +190,10 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         if ($lazy) {
             $ids = $query->{$method}(2)->take(8)->pluck('id')->all();
         } else {
-            $this->assertTrue($query->{$method}(2, function ($rows) use (&$ids): bool {
+            $this->assertTrue($query->{$method}(2, function ($rows) use (&$ids): ?Iteration {
                 array_push($ids, ...$rows->modelKeys());
 
-                return count($ids) < 8;
+                return count($ids) >= 8 ? Iteration::Stop : null;
             }));
         }
 
@@ -350,10 +351,10 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         } elseif ($method === 'lazyById') {
             $ids = $query()->lazyById(2)->take(8)->pluck('id')->all();
         } else {
-            $this->assertTrue($query()->chunkById(2, function ($rows) use (&$ids): bool {
+            $this->assertTrue($query()->chunkById(2, function ($rows) use (&$ids): ?Iteration {
                 array_push($ids, ...$rows->modelKeys());
 
-                return count($ids) < 8;
+                return count($ids) >= 8 ? Iteration::Stop : null;
             }));
         }
 
@@ -384,10 +385,10 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         } elseif ($method === 'lazy') {
             $ids = $query()->lazy(2)->take(8)->pluck($key)->all();
         } else {
-            $this->assertTrue($query()->chunk(2, function ($rows) use (&$ids, $key): bool {
+            $this->assertTrue($query()->chunk(2, function ($rows) use (&$ids, $key): ?Iteration {
                 array_push($ids, ...$rows->pluck($key)->all());
 
-                return count($ids) < 8;
+                return count($ids) >= 8 ? Iteration::Stop : null;
             }));
         }
 
@@ -400,7 +401,7 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('You must specify an orderBy clause after the union');
         match ($method) {
-            'chunk' => $raw->chunk(2, fn () => true),
+            'chunk' => $raw->chunk(2, fn () => null),
             'lazy' => $raw->lazy(2)->first(),
             default => $raw->cursorPaginate(2),
         };
