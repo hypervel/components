@@ -24,6 +24,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
 
 use function class_exists;
+use function func_num_args;
 use function is_dir;
 use function is_file;
 use function is_string;
@@ -386,10 +387,10 @@ class ApplicationBuilder
      * @return $this
      */
     #[BootOnly]
-    public function prefersJsonResponses(bool $prefer = true): static
+    public function prefersJsonResponses(): static
     {
-        if (! $prefer) {
-            return $this;
+        if (func_num_args() !== 0) {
+            throw new InvalidArgumentException('Call prefersJsonResponses() without arguments or omit the call to keep the default.');
         }
 
         $this->app->booted(function (): void {

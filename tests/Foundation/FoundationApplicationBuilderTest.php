@@ -270,7 +270,6 @@ class FoundationApplicationBuilderTest extends TestCase
         $builder = Application::configure();
 
         $this->assertSame($builder, $builder->prefersJsonResponses());
-        $this->assertSame($builder, $builder->prefersJsonResponses(false));
     }
 
     public function testPrefersJsonResponsesRegistersMiddlewareWhenEnabled(): void
@@ -294,11 +293,13 @@ class FoundationApplicationBuilderTest extends TestCase
         $this->assertTrue($this->bootAndResolveKernel($app)->hasMiddleware(PrefersJsonResponses::class));
     }
 
-    public function testPrefersJsonResponsesFalseDoesNotRegisterMiddleware(): void
+    public function testPrefersJsonResponsesRejectsTheRemovedArgument(): void
     {
-        $app = Application::configure()->prefersJsonResponses(false)->create();
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('prefersJsonResponses()');
 
-        $this->assertFalse($this->bootAndResolveKernel($app)->hasMiddleware(PrefersJsonResponses::class));
+        // @phpstan-ignore hypervel.extraArguments (verify runtime rejection of the removed switch)
+        Application::configure()->prefersJsonResponses(false);
     }
 
     /**
