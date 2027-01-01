@@ -209,7 +209,10 @@ class EloquentDateFormatPoolingTest extends TestCase
         run(static fn () => DB::connection('pool_test')->select('select 1'));
 
         run(function (): void {
-            $this->assertSame('d/m/Y', (new DatedModel)->setDateFormat('d/m/Y')->getDateFormat());
+            $model = new class extends DatedModel {
+                protected ?string $dateFormat = 'd/m/Y';
+            };
+            $this->assertSame('d/m/Y', $model->getDateFormat());
             $this->assertSame('U', (new OwnConnectionModel)->getDateFormat());
         });
     }

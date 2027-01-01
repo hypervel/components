@@ -202,7 +202,6 @@ class DatabaseEloquentModelTest extends TestCase
     public function testDirtyOnCastOrDateAttributes(): void
     {
         $model = new CastingStub;
-        $model->setDateFormat('Y-m-d H:i:s');
         $model->boolAttribute = 1;
         $model->foo = 1;
         $model->bar = '2017-03-18';
@@ -3378,7 +3377,6 @@ class DatabaseEloquentModelTest extends TestCase
     public function testModelAttributesAreCastedWhenPresentInCastsPropertyOrCastsMethod(): void
     {
         $model = new CastingStub;
-        $model->setDateFormat('Y-m-d H:i:s');
         $model->intAttribute = '3';
         $model->floatAttribute = '4.0';
         $model->stringAttribute = 2.5;
@@ -3447,7 +3445,6 @@ class DatabaseEloquentModelTest extends TestCase
     public function testModelDateAttributeCastingResetsTime(): void
     {
         $model = new CastingStub;
-        $model->setDateFormat('Y-m-d H:i:s');
         $model->dateAttribute = '1969-07-20 22:56:00';
 
         $this->assertSame('1969-07-20 00:00:00', $model->dateAttribute->toDateTimeString());
@@ -5877,6 +5874,8 @@ class GetMutatorsStub extends Model
 
 class CastingStub extends Model
 {
+    protected ?string $dateFormat = 'Y-m-d H:i:s';
+
     protected array $casts = [
         'floatAttribute' => 'float',
         'boolAttribute' => 'bool',

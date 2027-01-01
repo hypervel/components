@@ -118,10 +118,9 @@ class EloquentArrayReaderTest extends DatabaseTestCase
         $this->assertTrue($query->asArray()->get()[0]['reviews_count']);
 
         $plain = Book::orderBy('id');
-        $this->assertSame($plain->get()->toArray(), $plain->asArray()->get()->all());
-        Book::withoutTimestamps(function () use ($plain): void {
-            $this->assertSame($plain->get()->toArray(), $plain->asArray()->get()->all());
-        });
+        $expected = $plain->get()->toArray();
+        $this->assertSame($expected, $plain->asArray()->get()->all());
+        $this->assertSame($expected, Book::withoutTimestamps(fn () => $plain->asArray()->get()->all()));
 
         $numeric = Book::select('title as 42')->orderBy('id');
         $this->assertSame([['A'], ['B'], ['C'], ['D'], ['E']], $numeric->asArray()->get()->all());

@@ -190,16 +190,6 @@ class SerializationPlanTest extends TestCase
                     return parent::getDates();
                 }
             },
-            'usesTimestamps' => new class extends Comment {
-                public int $calls = 0;
-
-                public function usesTimestamps(): bool
-                {
-                    ++$this->calls;
-
-                    return parent::usesTimestamps();
-                }
-            },
             'getCreatedAtColumn' => new class extends Comment {
                 public int $calls = 0;
 
@@ -353,7 +343,6 @@ class SerializationPlanTest extends TestCase
             'appends' => [Comment::class, GeneralComment::class, fn (Model $model) => $model->append('initials')],
             'a hidden append' => [Post::class, GeneralPost::class, fn (Model $model) => $model->makeHidden('summary')],
             'an append that is not visible' => [Post::class, GeneralPost::class, fn (Model $model) => $model->setVisible(['title'])],
-            'date format' => [Comment::class, GeneralComment::class, fn (Model $model) => $model->setDateFormat('Y-d-m H:i:s')],
             'timestamps turned off' => [Comment::class, GeneralComment::class, fn (Model $model) => $model->timestamps = false],
             'timestamps turned on' => [UndatedPost::class, GeneralUndatedPost::class, fn (Model $model) => $model->timestamps = true],
             'casts' => [Comment::class, GeneralComment::class, fn (Model $model) => $model->mergeCasts(['votes' => 'string'])],
@@ -487,7 +476,7 @@ class SerializationPlanTest extends TestCase
         $models = new Collection([$dated, $plain]);
 
         $this->assertSame([['joined_at' => '2026-01-02T03:04:05.000000Z'], $row], $models->toArray());
-        $this->assertSame([$row, $row], Model::withoutTimestamps(fn () => $models->toArray()));
+        $this->assertSame($models->toArray(), Model::withoutTimestamps(fn () => $models->toArray()));
     }
 
     public function testModelsOfOneClassWithDifferentCastsEachSerializeByTheirOwn(): void

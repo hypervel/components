@@ -3506,7 +3506,6 @@ class DatabaseEloquentIntegrationTest extends TestCase
     public function testTimestampsUsingDefaultDateFormat(): void
     {
         $model = new User;
-        $model->setDateFormat('Y-m-d H:i:s'); // Default MySQL/PostgreSQL/SQLite date format
         $model->setRawAttributes([
             'created_at' => '2017-11-14 08:23:19',
         ]);
@@ -3514,10 +3513,11 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame('2017-11-14 08:23:19', $model->fromDateTime($model->getAttribute('created_at')));
     }
 
-    public function testTimestampsUsingDefaultSqlServerDateFormat(): void
+    public function testTimestampsUsingMilliseconds(): void
     {
-        $model = new User;
-        $model->setDateFormat('Y-m-d H:i:s.v'); // Default SQL Server date format
+        $model = new class extends User {
+            protected ?string $dateFormat = 'Y-m-d H:i:s.v';
+        };
         $model->setRawAttributes([
             'created_at' => '2017-11-14 08:23:19.000',
             'updated_at' => '2017-11-14 08:23:19.734',
@@ -3530,8 +3530,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
     public function testTimestampsUsingCustomDateFormat(): void
     {
         // Simulating using custom precisions with timestamps(4)
-        $model = new User;
-        $model->setDateFormat('Y-m-d H:i:s.u'); // Custom date format
+        $model = new class extends User {
+            protected ?string $dateFormat = 'Y-m-d H:i:s.u';
+        };
         $model->setRawAttributes([
             'created_at' => '2017-11-14 08:23:19.0000',
             'updated_at' => '2017-11-14 08:23:19.7348',
@@ -3542,10 +3543,11 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame('2017-11-14 08:23:19.734800', $model->fromDateTime($model->getAttribute('updated_at')));
     }
 
-    public function testTimestampsUsingOldSqlServerDateFormat(): void
+    public function testTimestampsUsingLiteralMilliseconds(): void
     {
-        $model = new User;
-        $model->setDateFormat('Y-m-d H:i:s.000'); // Old SQL Server date format
+        $model = new class extends User {
+            protected ?string $dateFormat = 'Y-m-d H:i:s.000';
+        };
         $model->setRawAttributes([
             'created_at' => '2017-11-14 08:23:19.000',
         ]);
@@ -3553,10 +3555,11 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame('2017-11-14 08:23:19.000', $model->fromDateTime($model->getAttribute('created_at')));
     }
 
-    public function testTimestampsUsingOldSqlServerDateFormatFallbackToDefaultParsing(): void
+    public function testTimestampsUsingLiteralMillisecondsFallbackToDefaultParsing(): void
     {
-        $model = new User;
-        $model->setDateFormat('Y-m-d H:i:s.000'); // Old SQL Server date format
+        $model = new class extends User {
+            protected ?string $dateFormat = 'Y-m-d H:i:s.000';
+        };
         $model->setRawAttributes([
             'updated_at' => '2017-11-14 08:23:19.734',
         ]);
@@ -3570,8 +3573,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
     public function testSpecialFormats(): void
     {
-        $model = new User;
-        $model->setDateFormat('!Y-d-m \Y');
+        $model = new class extends User {
+            protected ?string $dateFormat = '!Y-d-m \Y';
+        };
         $model->setRawAttributes([
             'updated_at' => '2017-05-11 Y',
         ]);
@@ -3579,7 +3583,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $date = $model->getAttribute('updated_at');
         $this->assertSame('2017-11-05 00:00:00.000000', $date->format('Y-m-d H:i:s.u'), 'the date should respect the whole format');
 
-        $model->setDateFormat('Y d m|');
+        $model = new class extends User {
+            protected ?string $dateFormat = 'Y d m|';
+        };
         $model->setRawAttributes([
             'updated_at' => '2020 11 09',
         ]);
@@ -3587,7 +3593,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $date = $model->getAttribute('updated_at');
         $this->assertSame('2020-09-11 00:00:00.000000', $date->format('Y-m-d H:i:s.u'), 'the date should respect the whole format');
 
-        $model->setDateFormat('!Y-m-d+');
+        $model = new class extends User {
+            protected ?string $dateFormat = '!Y-m-d+';
+        };
         $model->setRawAttributes([
             'updated_at' => '2020-09-11 trailing data',
         ]);
@@ -3595,7 +3603,9 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $date = $model->getAttribute('updated_at');
         $this->assertSame('2020-09-11 00:00:00.000000', $date->format('Y-m-d H:i:s.u'), 'the date should allow trailing data when the format does');
 
-        $model->setDateFormat('Y d m|*');
+        $model = new class extends User {
+            protected ?string $dateFormat = 'Y d m|*';
+        };
         $model->setRawAttributes([
             'updated_at' => '2020 11 09 foo',
         ]);

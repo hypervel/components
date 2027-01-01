@@ -318,7 +318,7 @@ class Flight extends Model
 }
 ```
 
-If you would like to perform model operations without the model having its `updated_at` timestamp modified, you may operate on the model within a closure given to the `withoutTimestamps` method:
+Use `withoutTimestamps()` to skip automatic timestamp writes during an operation. Explicit dates still use the model's storage format. Reading and serializing timestamps works the same inside and outside the callback.
 
 ```php
 Model::withoutTimestamps(fn () => $post->increment('reads'));

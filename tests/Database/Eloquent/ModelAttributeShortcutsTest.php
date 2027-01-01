@@ -101,7 +101,11 @@ class ModelAttributeShortcutsTest extends TestCase
 
         Post::withoutTimestamps(function () use ($attributes): void {
             foreach ([Post::class, FullPathPost::class] as $class) {
-                $this->assertSame('2026-01-02 03:04:05', (new $class)->setRawAttributes($attributes)->created_at);
+                $post = (new $class)->setRawAttributes($attributes, true);
+                $this->assertInstanceOf(DateTimeInterface::class, $post->created_at);
+                $post->created_at = '2026-01-02T03:04:05Z';
+                $this->assertSame($attributes, $post->getAttributes());
+                $this->assertFalse($post->isDirty('created_at'));
             }
         });
     }

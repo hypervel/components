@@ -44,13 +44,6 @@ class SerializationPass implements NonCopyableContext
     public array $standardDateFormats = [];
 
     /**
-     * Whether each model class is ignoring its timestamps, keyed by class name.
-     *
-     * @var array<class-string, bool>
-     */
-    public array $ignoresTimestamps = [];
-
-    /**
      * The arrays of the related models that have been converted.
      *
      * A WeakMap keeps no model alive and cannot confuse two models, as reused object ids could.

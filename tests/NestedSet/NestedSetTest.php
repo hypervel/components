@@ -203,8 +203,9 @@ class NestedSetTest extends TestCase
     public function testScopeDateValuesHonorTheModelDateFormatWithoutAConnection(): void
     {
         $date = CarbonImmutable::parse('2026-01-02 03:04:05');
-        $model = new NestedSetTestScopeNodeModel;
-        $model->setDateFormat('U');
+        $model = new class extends NestedSetTestScopeNodeModel {
+            protected ?string $dateFormat = 'U';
+        };
         $model->setRawAttributes(['third' => $date]);
 
         $this->assertSame($date->format('U'), $model->getNestedSetScope()['third']);

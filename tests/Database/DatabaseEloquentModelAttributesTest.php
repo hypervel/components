@@ -458,7 +458,6 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $model->setKeyName('id');
         $model->setKeyType('int');
         $model->setIncrementing(true);
-        $model->setDateFormat('Y-m-d');
 
         $unserialized = unserialize(serialize($model));
 
@@ -477,7 +476,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame('id', $unserialized->getKeyName());
         $this->assertSame('int', $unserialized->getKeyType());
         $this->assertTrue($unserialized->getIncrementing());
-        $this->assertSame('Y-m-d', $unserialized->getDateFormat());
+        $this->assertSame('U', $unserialized->getDateFormat());
         $this->assertSame(2, SerializableConfiguredModel::$initializerRuns);
     }
 

@@ -404,7 +404,7 @@ class ModelInspector
         $dates = [];
 
         foreach ($model->getDates() as $column) {
-            if ($column !== null && $column !== '') {
+            if ($column !== null) {
                 $dates[$column] = 'datetime';
             }
         }

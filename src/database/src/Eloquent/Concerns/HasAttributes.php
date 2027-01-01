@@ -665,7 +665,7 @@ trait HasAttributes
         $timestamps = null;
 
         // Pivots and other models with dynamic date columns resolve them on each instance.
-        if (static::inheritsModelMethods(['getDates', 'usesTimestamps', 'getCreatedAtColumn', 'getUpdatedAtColumn'])) {
+        if (static::inheritsModelMethods(['getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn'])) {
             $timestamps = [];
 
             foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
@@ -731,7 +731,7 @@ trait HasAttributes
         $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
         $dates = $plan->dates;
 
-        if ($dates !== [] && (! $this->timestamps || static::isIgnoringTimestamps(static::class))) {
+        if ($dates !== [] && ! $this->timestamps) {
             $dates = array_filter($dates, static fn (?string $cast): bool => $cast !== null);
         }
 
@@ -843,7 +843,6 @@ trait HasAttributes
 
         if ($plan->dates !== []) {
             $pass ??= SerializationPass::current();
-            $ignoresTimestamps = null;
             // serializesStoredDatesDirectly() decides this. For a class that leaves the decision to the
             // answers a pass holds, they are read here by that method's rule, so keep the two in step.
             $shares = $plan->sharesDateFormats && ! $this->dateFormat;
@@ -854,11 +853,7 @@ trait HasAttributes
                     continue;
                 }
 
-                // A timestamp column without a cast is only a date while the model uses its timestamps.
-                if ($cast === null
-                    && ($ignoresTimestamps ??= ! $this->timestamps || ($pass === null
-                        ? static::isIgnoringTimestamps(static::class)
-                        : $pass->ignoresTimestamps[static::class] ??= static::isIgnoringTimestamps(static::class)))) {
+                if ($cast === null && ! $this->timestamps) {
                     continue;
                 }
 
@@ -1528,7 +1523,7 @@ trait HasAttributes
                 && ! isset($this->classCastCache[$key])) {
                 $value = $this->attributes[$key];
 
-                return $value === null || ! $this->usesTimestamps() ? $value : $this->asDateTime($value);
+                return $value === null || ! $this->timestamps ? $value : $this->asDateTime($value);
             }
         } elseif (array_key_exists($key, $this->relations)
             && (static::$directRelations[static::class][$key] ?? $this->readsRelationDirectly($key))
@@ -2218,7 +2213,7 @@ trait HasAttributes
             if ($kind !== null) {
                 // While the model uses timestamps its timestamp columns are dates, whatever their cast.
                 if ($value !== null
-                    && ($kind === 'date' || (($key === static::UPDATED_AT || $key === static::CREATED_AT) && $this->usesTimestamps()))) {
+                    && ($kind === 'date' || (($key === static::UPDATED_AT || $key === static::CREATED_AT) && $this->timestamps))) {
                     $value = $this->fromDateTime($value);
                 }
 
@@ -2834,7 +2829,7 @@ trait HasAttributes
      */
     public function getDates(): array
     {
-        return $this->usesTimestamps() ? [
+        return $this->timestamps ? [
             $this->getCreatedAtColumn(),
             $this->getUpdatedAtColumn(),
         ] : [];
@@ -2846,18 +2841,6 @@ trait HasAttributes
     public function getDateFormat(): string
     {
         return $this->dateFormat ?: $this->getConnectionDateFormat();
-    }
-
-    /**
-     * Set the date format used by the model.
-     *
-     * @return $this
-     */
-    public function setDateFormat(string $format): static
-    {
-        $this->dateFormat = $format;
-
-        return $this;
     }
 
     /**
@@ -3747,7 +3730,7 @@ trait HasAttributes
         // While the model uses timestamps its timestamp columns are dates, whatever their cast.
         if ($kind === null
             ? $this->isDateAttribute($key) || $this->isDateCastableWithCustomFormat($key)
-            : $kind === 'date' || (($key === static::UPDATED_AT || $key === static::CREATED_AT) && $this->usesTimestamps())) {
+            : $kind === 'date' || (($key === static::UPDATED_AT || $key === static::CREATED_AT) && $this->timestamps)) {
             // A stored UTC timestamp, null and '' each convert to themselves, and the two values already differ.
             // serializeStoredDate() accepts only such timestamps.
             if (is_string($attribute)

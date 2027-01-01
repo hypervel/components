@@ -34,7 +34,6 @@ class DatabaseEloquentPivotTest extends TestCase
         $resolver->expects('connection')->times(1)->returns($connection);
         $grammar = new Grammar($connection);
         $connection->expects('getQueryGrammar')->times(1)->returns($grammar);
-        $parent->setDateFormat('Y-m-d H:i:s');
         $pivot = Pivot::fromAttributes($parent, ['foo' => 'bar', 'created_at' => '2015-09-12'], 'table', true);
 
         $this->assertEquals(['foo' => 'bar', 'created_at' => '2015-09-12 00:00:00'], $pivot->getAttributes());

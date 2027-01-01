@@ -135,6 +135,8 @@ class HasAttributesWithArrayCast
 {
     use HasAttributes;
 
+    public bool $timestamps = false;
+
     /**
      * Get the fixture attributes.
      */
@@ -149,14 +151,6 @@ class HasAttributesWithArrayCast
     public function getCasts(): array
     {
         return ['foo' => 'array'];
-    }
-
-    /**
-     * Determine whether the fixture uses timestamps.
-     */
-    public function usesTimestamps(): bool
-    {
-        return false;
     }
 }
 

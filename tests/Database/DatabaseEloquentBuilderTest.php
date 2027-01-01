@@ -3566,7 +3566,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('getTablePrefix')->returns('prefix_');
         $query = new BaseBuilder($connection, new MySqlGrammar($connection), Double::for(Processor::class)->strict());
-        $builder = (new Builder($query))->setModel((new Stub)->setDateFormat('Y-m-d H:i:s'));
+        $builder = (new Builder($query))->setModel(new class extends Stub {
+            protected ?string $dateFormat = 'Y-m-d H:i:s';
+        });
         $connection->expects('update')->with(
             'update `prefix_table` as `prefix_target` inner join `prefix_profiles` on `prefix_profiles`.`user_id` = `prefix_target`.`id` set `prefix_target`.`name` = ?, `prefix_target`.`updated_at` = ?',
             ['new', '2017-10-10 10:10:10'],
@@ -3758,7 +3760,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         $query->from = 'foo_table';
 
         $builder = new Builder($query);
-        $builder->setModel((new StubStringPrimaryKey)->setDateFormat('Y-m-d H:i:s.u'));
+        $builder->setModel(new class extends StubStringPrimaryKey {
+            protected ?string $dateFormat = 'Y-m-d H:i:s.u';
+        });
 
         $query->expects('update')->with(['updated_at' => '2017-10-10 10:10:10.123456'])->returns(2);
 
