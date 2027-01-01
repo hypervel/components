@@ -11,6 +11,7 @@ use Hypervel\Fortify\Contracts\UpdatesUserProfileInformation;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\Rule;
 use Hypervel\Validation\ValidationException;
+use RuntimeException;
 
 final class UpdateUserProfileInformation implements UpdatesUserProfileInformation
 {
@@ -23,7 +24,11 @@ final class UpdateUserProfileInformation implements UpdatesUserProfileInformatio
      */
     public function update(Authenticatable $user, array $input): void
     {
-        /** @var User $user */
+        $requiresVerification = $user instanceof MustVerifyEmail;
+        if (! $user instanceof User) {
+            throw new RuntimeException('Expected ' . User::class . ' for ' . self::class . '.');
+        }
+
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
 
@@ -32,34 +37,25 @@ final class UpdateUserProfileInformation implements UpdatesUserProfileInformatio
                 'string',
                 'email',
                 'max:255',
-                Rule::unique('users')->ignore($user->id),
+                Rule::unique(User::class)->ignore($user),
             ],
         ])->validateWithBag('updateProfileInformation');
 
-        if ($input['email'] !== $user->email &&
-            $user instanceof MustVerifyEmail) {
-            $this->updateVerifiedUser($user, $input);
-        } else {
-            $user->forceFill([
-                'name' => $input['name'],
-                'email' => $input['email'],
-            ])->save();
-        }
-    }
-
-    /**
-     * Update the given verified user's profile information.
-     *
-     * @param  array<string, string>  $input
-     */
-    private function updateVerifiedUser(User $user, array $input): void
-    {
+        $emailChanged = $input['email'] !== $user->email;
         $user->forceFill([
             'name' => $input['name'],
             'email' => $input['email'],
-            'email_verified_at' => null,
-        ])->save();
+        ]);
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
 
-        $user->sendEmailVerificationNotification();
+        if (! $user->save()) {
+            throw new RuntimeException('Profile update was canceled.');
+        }
+
+        if ($emailChanged && $requiresVerification) {
+            $user->sendEmailVerificationNotification();
+        }
     }
 }
