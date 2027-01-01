@@ -6,13 +6,11 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Support\Collection;
 use RuntimeException;
 
 use function dirname;
 use function intval;
 use function preg_match;
-use function str_contains;
 use function str_replace;
 
 class ApiInstallCommand extends Command
@@ -47,10 +45,8 @@ class ApiInstallCommand extends Command
         $files = $this->hypervel->make(Filesystem::class);
         $apiRoutesPath = $this->hypervel->basePath('routes/api.php');
 
-        if ($files->exists($apiRoutesPath)
-            && ! $this->option('force')) {
-            $this->components->error('API routes file already exists.');
-        } else {
+        $publish = ! $files->exists($apiRoutesPath) || $this->option('force');
+        if ($publish) {
             $files->ensureDirectoryExists(dirname($apiRoutesPath));
 
             $mode = null;
@@ -72,11 +68,10 @@ class ApiInstallCommand extends Command
             }
 
             $files->replace($apiRoutesPath, $routes, $mode);
-
-            $this->uncommentApiRoutesFile();
-
-            $this->components->info('Published API routes file.');
         }
+
+        BootstrapRoutes::register($files, $this->hypervel->bootstrapPath('app.php'), 'api');
+        $this->components->info($publish ? 'Published API routes file.' : 'Using existing API routes file.');
 
         if ($this->option('passport')) {
             $this->runInstallationCommand([
@@ -87,50 +82,13 @@ class ApiInstallCommand extends Command
             $this->components->info('API scaffolding installed. Please add the [Hypervel\Passport\HasApiTokens] trait and [Hypervel\Passport\Contracts\OAuthenticatable] interface to your User model.');
         } else {
             if (! $this->option('without-migration-prompt')) {
-                if ($this->confirm('One new database migration has been published. Would you like to run all pending database migrations?', true)) {
+                if ($this->confirm('Would you like to run all pending database migrations?', true)) {
                     $this->call('migrate');
                 }
             }
 
             $this->components->info('API scaffolding installed. Please add the [Hypervel\Sanctum\HasApiTokens] trait to your User model.');
         }
-    }
-
-    /**
-     * Uncomment the API routes file in the application bootstrap file.
-     */
-    protected function uncommentApiRoutesFile(): void
-    {
-        $appBootstrapPath = $this->hypervel->bootstrapPath('app.php');
-        $files = $this->hypervel->make(Filesystem::class);
-
-        $content = $files->get($appBootstrapPath);
-
-        if (str_contains($content, '// api: ')) {
-            $content = str_replace(
-                '// api: ',
-                'api: ',
-                $content,
-            );
-        } elseif (str_contains($content, "web: __DIR__ . '/../routes/web.php',")) {
-            $content = str_replace(
-                "web: __DIR__ . '/../routes/web.php',",
-                "web: __DIR__ . '/../routes/web.php'," . PHP_EOL . "        api: __DIR__ . '/../routes/api.php',",
-                $content,
-            );
-        } else {
-            $this->components->warn("Unable to automatically add API route definition to [{$appBootstrapPath}]. API route file should be registered manually.");
-
-            return;
-        }
-
-        $permissions = $files->chmod($appBootstrapPath);
-
-        if ($permissions === false) {
-            throw new RuntimeException("Unable to determine permissions for [{$appBootstrapPath}].");
-        }
-
-        $files->replace($appBootstrapPath, $content, intval($permissions, 8));
     }
 
     /**
@@ -149,20 +107,17 @@ class ApiInstallCommand extends Command
             throw new RuntimeException("Unable to read migration directory [{$migrationPath}].");
         }
 
-        $migrationPublished = (new Collection($migrations))->contains(
-            static fn (string $migration): bool => preg_match(
-                '/\d{4}_\d{2}_\d{2}_\d{6}_create_personal_access_tokens_table.php/',
-                $migration
-            ) === 1
-        );
-
-        if (! $migrationPublished) {
-            $this->runInstallationCommand([
-                'vendor:publish',
-                '--provider',
-                'Hypervel\Sanctum\SanctumServiceProvider',
-            ]);
+        foreach ($migrations as $migration) {
+            if (preg_match('/^\d{4}_\d{2}_\d{2}_\d{6}_create_personal_access_tokens_table\.php\z/', $migration)) {
+                return;
+            }
         }
+
+        $this->runInstallationCommand([
+            'vendor:publish',
+            '--provider',
+            'Hypervel\Sanctum\SanctumServiceProvider',
+        ]);
     }
 
     /**

@@ -43,6 +43,7 @@ use function is_dir;
 use function is_file;
 use function json_encode;
 use function str_repeat;
+use function str_replace;
 use function strlen;
 use function substr;
 use function substr_count;
@@ -237,20 +238,28 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
         $this->assertStringContainsString("channels: __DIR__ . '/../routes/channels.php',", $bootstrapContent);
-        // Verify it was inserted after the commands line.
-        $this->assertStringContainsString(
-            "commands: __DIR__ . '/../routes/console.php'," . PHP_EOL . "        channels: __DIR__ . '/../routes/channels.php',",
-            $bootstrapContent
-        );
+        $this->artisan('install:broadcasting', ['--force' => true, '--reverb' => true, '--without-reverb' => true, '--without-node' => true])->assertSuccessful();
+        $this->assertSame($bootstrapContent, file_get_contents($this->app->bootstrapPath('app.php')));
     }
 
-    public function testUncommentsChannelsLineWhenCommentedOut(): void
+    public function testPreservesSeparateBroadcastingRegistration(): void
+    {
+        Process::fake();
+        $path = $this->app->bootstrapPath('app.php');
+        $source = str_replace('->create()', "->withBroadcasting('custom.php', ['prefix' => 'private'])->create()", $this->skeletonBootstrapFixture());
+        file_put_contents($path, $source);
+
+        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])->assertSuccessful();
+        $this->assertSame($source, file_get_contents($path));
+    }
+
+    public function testRegistersChannelsWithoutEditingComments(): void
     {
         Process::fake();
 
         file_put_contents(
             $this->app->bootstrapPath('app.php'),
-            $this->skeletonBootstrapFixtureWithCommentedChannels()
+            str_replace('health:', "// channels: __DIR__ . '/../routes/channels.php',\n        health:", $this->skeletonBootstrapFixture())
         );
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
@@ -259,17 +268,23 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
         $this->assertStringContainsString("channels: __DIR__ . '/../routes/channels.php',", $bootstrapContent);
-        $this->assertStringNotContainsString('// channels:', $bootstrapContent);
+        $this->assertSame(2, substr_count($bootstrapContent, 'channels:'));
+        $this->assertStringContainsString('// channels:', $bootstrapContent);
     }
 
-    public function testFallsBackToWithRoutingInsertion(): void
+    public function testRegistersChannelsWithoutACommandsArgument(): void
     {
         Process::fake();
 
-        // Write a bootstrap with withRouting but no commands: line.
         file_put_contents(
             $this->app->bootstrapPath('app.php'),
-            $this->skeletonBootstrapFixtureMinimal()
+            <<<'PHP'
+            <?php
+            return \Hypervel\Foundation\Application::configure()->withRouting(
+                web: __DIR__ . '/../routes/web.php',
+                health: '/up',
+            )->create();
+            PHP
         );
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
@@ -285,13 +300,23 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $bootstrapPath = $this->app->bootstrapPath('app.php');
-        file_put_contents($bootstrapPath, $this->skeletonBootstrapFixtureWithoutRouting());
+        $source = '<?php return \Hypervel\Foundation\Application::configure()->create();';
+        file_put_contents($bootstrapPath, $source);
 
-        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
-            ->assertOutputContains('Unable to register broadcast routes.')
-            ->assertSuccessful();
+        $options = ['--reverb' => true, '--without-reverb' => true, '--without-node' => true];
+        $registration = "withRouting(channels: __DIR__ . '/../routes/channels.php')";
+        $this->artisan('install:broadcasting', $options)
+            ->assertOutputContains($registration)
+            ->assertExitCode(1);
 
-        $this->assertSame($this->skeletonBootstrapFixtureWithoutRouting(), file_get_contents($bootstrapPath));
+        $this->assertFileExists($this->app->basePath('routes/channels.php'));
+        $this->assertSame($source, file_get_contents($bootstrapPath));
+        Process::assertNothingRan();
+
+        $fixed = str_replace('->create()', "->{$registration}->create()", $source);
+        file_put_contents($bootstrapPath, $fixed);
+        $this->artisan('install:broadcasting', $options)->assertSuccessful();
+        $this->assertSame($fixed, file_get_contents($bootstrapPath));
     }
 
     public function testWritesBroadcastConnectionEnv(): void
@@ -1134,85 +1159,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         //
     })
-    ->withExceptions(function (Exceptions $exceptions): void {
-        //
-    })->create();
-PHP;
-    }
-
-    /**
-     * Get a skeleton-style bootstrap/app.php fixture with a commented-out channels line.
-     */
-    private function skeletonBootstrapFixtureWithCommentedChannels(): string
-    {
-        return <<<'PHP'
-<?php
-
-declare(strict_types=1);
-
-use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
-
-return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(
-        web: __DIR__ . '/../routes/web.php',
-        commands: __DIR__ . '/../routes/console.php',
-        // channels: __DIR__ . '/../routes/channels.php',
-        health: '/up',
-    )
-    ->withMiddleware(function (Middleware $middleware): void {
-        //
-    })
-    ->withExceptions(function (Exceptions $exceptions): void {
-        //
-    })->create();
-PHP;
-    }
-
-    /**
-     * Get a minimal bootstrap fixture with withRouting but no commands: line.
-     * Tests the fallback insertion after ->withRouting(.
-     */
-    private function skeletonBootstrapFixtureMinimal(): string
-    {
-        return <<<'PHP'
-<?php
-
-declare(strict_types=1);
-
-use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
-
-return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(
-        web: __DIR__ . '/../routes/web.php',
-        health: '/up',
-    )
-    ->withMiddleware(function (Middleware $middleware): void {
-        //
-    })
-    ->withExceptions(function (Exceptions $exceptions): void {
-        //
-    })->create();
-PHP;
-    }
-
-    /**
-     * Get a bootstrap fixture that does not register routing.
-     */
-    private function skeletonBootstrapFixtureWithoutRouting(): string
-    {
-        return <<<'PHP'
-<?php
-
-declare(strict_types=1);
-
-use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-
-return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         //
     })->create();

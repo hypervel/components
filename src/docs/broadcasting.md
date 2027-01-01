@@ -81,6 +81,8 @@ php artisan install:broadcasting
 
 The command prompts you to choose a broadcasting service and creates `config/broadcasting.php` and `routes/channels.php` if missing. Use `--force` to replace the channel routes. The installer leaves an existing `config/broadcasting.php` file intact.
 
+The installer respects existing `channels` and `withBroadcasting()` settings in `bootstrap/app.php`. If it cannot register the route file, add `channels: __DIR__ . '/../routes/channels.php'` to `withRouting()` using named arguments and rerun the command.
+
 Use `--pretend` to preview dependency installation commands. Routes, environment configuration, and JavaScript scaffolding are still written.
 
 In `config/broadcasting.php`, set each connection's `driver` to its exact, case-sensitive name. Hypervel includes `reverb`, `pusher`, `ably`, `mercure`, `redis`, `log` for local debugging and `null` to disable broadcasting. Register custom drivers with `Broadcast::extend()`.

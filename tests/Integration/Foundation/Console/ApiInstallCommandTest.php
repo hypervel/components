@@ -31,6 +31,9 @@ use function implode;
 use function is_array;
 use function is_dir;
 use function str_contains;
+use function str_replace;
+use function substr_count;
+use function touch;
 
 class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
 {
@@ -128,10 +131,10 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         file_put_contents($apiRoutesPath, '<?php // existing');
 
         $this->artisan('install:api', ['--without-migration-prompt' => true])
-            ->assertOutputContains('API routes file already exists.')
+            ->assertOutputContains('Using existing API routes file.')
             ->assertSuccessful();
 
-        // File should NOT have been overwritten.
+        $this->assertStringContainsString("api: __DIR__ . '/../routes/api.php'", file_get_contents($this->app->bootstrapPath('app.php')));
         $this->assertSame('<?php // existing', file_get_contents($apiRoutesPath));
     }
 
@@ -164,23 +167,51 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
         $this->assertStringContainsString("api: __DIR__ . '/../routes/api.php',", $bootstrapContent);
-        // Verify it was inserted after the web line.
-        $this->assertStringContainsString(
-            "web: __DIR__ . '/../routes/web.php'," . PHP_EOL . "        api: __DIR__ . '/../routes/api.php',",
-            $bootstrapContent
-        );
+        $this->artisan('install:api', ['--force' => true, '--without-migration-prompt' => true])->assertSuccessful();
+        $this->assertSame($bootstrapContent, file_get_contents($this->app->bootstrapPath('app.php')));
     }
 
-    public function testUncommentsApiLineWhenCommentedOut(): void
+    public function testCustomApiRegistrationOnTheWebLineIsPreserved(): void
+    {
+        Process::fake();
+        $this->createdFiles[] = $this->app->basePath('routes/api.php');
+        $bootstrap = $this->app->bootstrapPath('app.php');
+        $source = str_replace("web.php',", "web.php', api: 'custom.php',", $this->skeletonBootstrapFixture());
+        file_put_contents($bootstrap, $source);
+
+        $this->artisan('install:api', ['--force' => true, '--without-migration-prompt' => true])->assertSuccessful();
+        $this->assertSame($source, file_get_contents($bootstrap));
+    }
+
+    public function testApiRegistrationRequiresNamedRoutesWithoutUsing(): void
+    {
+        Process::fake();
+        $this->createdFiles[] = $routes = $this->app->basePath('routes/api.php');
+        $bootstrap = $this->app->bootstrapPath('app.php');
+        $source = '<?php return \Hypervel\Foundation\Application::configure()->withRouting(using: static fn () => null)->create();';
+        file_put_contents($bootstrap, $source);
+
+        $this->artisan('install:api', ['--without-migration-prompt' => true])
+            ->assertOutputContains("api: __DIR__ . '/../routes/api.php'")
+            ->assertExitCode(1);
+        $this->assertFileExists($routes);
+        $this->assertSame($source, file_get_contents($bootstrap));
+
+        $fixed = str_replace('using:', "api: __DIR__ . '/../routes/api.php', then:", $source);
+        file_put_contents($bootstrap, $fixed);
+        $this->artisan('install:api', ['--without-migration-prompt' => true])->assertSuccessful();
+        $this->assertSame($fixed, file_get_contents($bootstrap));
+    }
+
+    public function testRegistersApiWithoutEditingComments(): void
     {
         Process::fake();
 
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
-        // Write a bootstrap with a commented-out api line.
         file_put_contents(
             $this->app->bootstrapPath('app.php'),
-            $this->skeletonBootstrapFixtureWithCommentedApi()
+            str_replace('commands:', "// api: __DIR__ . '/../routes/api.php',\n        commands:", $this->skeletonBootstrapFixture()) . "\n// End of bootstrap"
         );
 
         $this->artisan('install:api', ['--without-migration-prompt' => true])
@@ -189,7 +220,9 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
         $this->assertStringContainsString("api: __DIR__ . '/../routes/api.php',", $bootstrapContent);
-        $this->assertStringNotContainsString('// api:', $bootstrapContent);
+        $this->assertSame(2, substr_count($bootstrapContent, 'api:'));
+        $this->assertStringContainsString('// api:', $bootstrapContent);
+        $this->assertStringEndsWith('// End of bootstrap', $bootstrapContent);
     }
 
     public function testCallsSanctumComposerRequire(): void
@@ -275,6 +308,9 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
+        $this->createdFiles[] = $backup = $this->app->databasePath('migrations/2023_08_03_000000_create_personal_access_tokens_table.php.bak');
+        touch($backup);
+
         $this->artisan('install:api', ['--env' => 'staging', '--without-migration-prompt' => true])
             ->assertSuccessful();
 
@@ -317,7 +353,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
-        $input = (new ConsoleInput)->confirm('One new database migration has been published. Would you like to run all pending database migrations?', false);
+        $input = (new ConsoleInput)->confirm('Would you like to run all pending database migrations?', false);
 
         $this->artisan('install:api', input: $input)
             ->assertSuccessful();
@@ -546,36 +582,6 @@ use Hypervel\Foundation\Configuration\Middleware;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__ . '/../routes/web.php',
-        commands: __DIR__ . '/../routes/console.php',
-        health: '/up',
-    )
-    ->withMiddleware(function (Middleware $middleware): void {
-        //
-    })
-    ->withExceptions(function (Exceptions $exceptions): void {
-        //
-    })->create();
-PHP;
-    }
-
-    /**
-     * Get a skeleton-style bootstrap/app.php fixture with a commented-out api line.
-     */
-    private function skeletonBootstrapFixtureWithCommentedApi(): string
-    {
-        return <<<'PHP'
-<?php
-
-declare(strict_types=1);
-
-use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
-
-return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(
-        web: __DIR__ . '/../routes/web.php',
-        // api: __DIR__ . '/../routes/api.php',
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
     )

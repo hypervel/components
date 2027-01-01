@@ -74,6 +74,7 @@
         "league/uri-interfaces": "^7.6",
         "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.16.0",
+        "nikic/php-parser": "^5.7",
         "psr/clock": "^1.0",
         "psr/log": "^3.0",
         "symfony/console": "^8.2.2",
