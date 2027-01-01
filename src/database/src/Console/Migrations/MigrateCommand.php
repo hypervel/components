@@ -8,6 +8,7 @@ use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Events\SchemaLoaded;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Support\Arr;
@@ -16,6 +17,7 @@ use Throwable;
 
 use function array_keys;
 use function array_map;
+use function assert;
 use function Hypervel\Prompts\confirm;
 use function implode;
 use function is_file;
@@ -94,11 +96,12 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     protected function runMigrations(): void
     {
+        $database = DatabaseOption::read($this->input);
         $paths = $this->getMigrationPaths();
         // A schema-only run loads one dump and runs no migrations, so only that connection is prepared.
         $connections = $this->migrator->getMigrationConnections(
             $this->option('schema-only') ? [] : $paths,
-            $this->option('database'),
+            $database,
         );
         $missingDatabases = $this->inspectMigrationConnections($connections);
 
@@ -114,8 +117,8 @@ class MigrateCommand extends BaseCommand implements Isolatable
             $this->createMissingDatabases($missingDatabases);
         }
 
-        $this->migrator->usingConnection($this->option('database'), function () use ($paths) {
-            $this->prepareDatabase();
+        $this->migrator->usingConnection($database, function () use ($paths, $database) {
+            $this->prepareDatabase($database);
 
             // Next, we will check to see if a path option has been defined. If it has
             // we will use the path relative to the root of this installation folder
@@ -127,22 +130,18 @@ class MigrateCommand extends BaseCommand implements Isolatable
                         'step' => $this->option('step'),
                     ]);
             }
-
-            // Finally, if the "seed" option has been given, we will re-run the database
-            // seed task to re-populate the database, which is convenient when adding
-            // a migration and a seed at the same time, as it is only this command.
-            // Forwards the user-supplied --database so seeders run on the chosen app
-            // connection rather than silently falling back to database.default.
-            if ($this->option('seed') && ! $this->option('pretend')) {
-                if ($this->call('db:seed', Arr::whereNotNull([
-                    '--database' => $this->option('database'),
-                    '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
-                    '--force' => true,
-                ])) !== self::SUCCESS) {
-                    throw new RuntimeException('Database seeding failed after migrations ran.');
-                }
-            }
         });
+
+        // Leave the DDL connection scope before resolving the seeder's default.
+        if ($this->option('seed') && ! $this->option('pretend')) {
+            if ($this->call('db:seed', Arr::whereNotNull([
+                '--database' => $database,
+                '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
+                '--force' => true,
+            ])) !== self::SUCCESS) {
+                throw new RuntimeException('Database seeding failed after migrations ran.');
+            }
+        }
     }
 
     /**
@@ -178,14 +177,14 @@ class MigrateCommand extends BaseCommand implements Isolatable
     /**
      * Prepare the migration database for running.
      */
-    protected function prepareDatabase(): void
+    protected function prepareDatabase(?string $database): void
     {
         if (! $this->migrator->repositoryExists()) {
             $this->components->info('Preparing database.');
 
-            $this->components->task('Creating migration table', function () {
+            $this->components->task('Creating migration table', function () use ($database) {
                 return $this->callSilent('migrate:install', Arr::whereNotNull([
-                    '--database' => $this->option('database'),
+                    '--database' => $database,
                 ])) === 0;
             });
 
@@ -193,16 +192,16 @@ class MigrateCommand extends BaseCommand implements Isolatable
         }
 
         if (! $this->migrator->hasRunAnyMigrations() && ! $this->option('pretend')) {
-            $this->loadSchemaState();
+            $this->loadSchemaState($database);
         }
     }
 
     /**
      * Load the schema state to seed the initial database schema structure.
      */
-    protected function loadSchemaState(): void
+    protected function loadSchemaState(?string $database): void
     {
-        $connection = $this->migrator->resolveConnection($this->option('database'));
+        $connection = $this->migrator->resolveConnection($database);
 
         // First, we will make sure that the schema file exists before we proceed
         // any further. If not, we will just continue with the standard migration
@@ -244,6 +243,14 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     protected function schemaPath(Connection $connection): string
     {
-        return $this->option('schema-path') ?: $this->defaultSchemaPath($this->option('database'));
+        if ($path = $this->option('schema-path')) {
+            return $path;
+        }
+
+        // usingConnection() sets the routed name before loading a dump.
+        $name = $this->migrator->getConnection();
+        assert($name !== null);
+
+        return $this->defaultSchemaPath($name);
     }
 }

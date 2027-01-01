@@ -8,6 +8,7 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
@@ -166,7 +167,7 @@ trait DatabaseTruncation
                 }
 
                 RefreshDatabaseState::$inMemoryConnections[$connectionName] = $connection->getPdo();
-                RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = $config->array("database.connections.{$connectionName}");
+                RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = ConnectionName::parse($connectionName)->configuration($config);
             }
         }
     }
@@ -213,7 +214,7 @@ trait DatabaseTruncation
     {
         $config = $this->app->make('config');
         $name ??= $config->string('database.default');
-        $configuration = $config->nullableArray("database.connections.{$name}", null);
+        $configuration = $config->array('database.connections', [])[ConnectionName::parse($name)->base] ?? null;
 
         return $configuration !== null
             && SQLiteDatabase::isInMemoryConfiguration($configuration);

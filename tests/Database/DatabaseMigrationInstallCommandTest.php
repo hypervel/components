@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Console\Migrations\InstallCommand;
 use Hypervel\Database\Migrations\MigrationRepositoryInterface;
@@ -144,6 +145,8 @@ class ApplicationDatabaseInstallStub extends Application
     public function __construct()
     {
         $this->instance('env', 'development');
+        $this->instance('config', new Repository);
+        $this->alias('config', ConfigRepository::class);
 
         static::setInstance($this);
     }

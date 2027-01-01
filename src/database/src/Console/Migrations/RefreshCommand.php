@@ -8,6 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Support\Arr;
 use RuntimeException;
@@ -48,7 +49,7 @@ class RefreshCommand extends Command
         // Next we'll gather some of the options so that we can have the right options
         // to pass to the commands. This includes options such as which database to
         // use and the path to use for the migration. Then we'll run the command.
-        $database = $this->input->getOption('database');
+        $database = DatabaseOption::read($this->input);
 
         $path = $this->input->getOption('path');
 

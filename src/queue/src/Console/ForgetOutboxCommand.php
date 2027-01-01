@@ -10,6 +10,7 @@ use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Queue\Console\Concerns\FindsOutboxMessages;
 use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
@@ -57,7 +58,7 @@ class ForgetOutboxCommand extends Command
             return self::FAILURE;
         }
 
-        $found = $this->findOutboxMessage($uuid, $this->option('database'));
+        $found = $this->findOutboxMessage($uuid, DatabaseOption::read($this->input));
 
         if ($found === null) {
             $this->components->error("No outbox message matches UUID [{$uuid}].");

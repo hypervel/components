@@ -11,7 +11,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Events\MigrationsPruned;
 use Hypervel\Database\Events\SchemaDumped;
-use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Schema\SchemaState;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Config;
@@ -39,7 +39,7 @@ class DumpCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(ConnectionResolverInterface $connections, Dispatcher $dispatcher): int
+    public function handle(ConnectionResolverInterface $connections, Dispatcher $dispatcher, MigrationTarget $target): int
     {
         if ($this->isProhibited()) {
             return self::FAILURE;
@@ -47,7 +47,7 @@ class DumpCommand extends Command
 
         // Dump the connection that migrations run on, which `migrate` loads the dump into.
         $connection = $connections->connection(
-            Migrator::resolveMigrationConnectionName($this->input->getOption('database'))
+            $target->resolve(DatabaseOption::read($this->input))
         );
 
         $this->schemaState($connection)->dump(

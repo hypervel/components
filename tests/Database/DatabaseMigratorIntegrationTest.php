@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Migrations\DatabaseMigrationRepository;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\DB;
@@ -68,7 +69,8 @@ class DatabaseMigratorIntegrationTest extends TestCase
         $this->migrator = new Migrator(
             $repository = new DatabaseMigrationRepository($databaseManager, 'migrations'),
             $databaseManager,
-            new Filesystem
+            new Filesystem,
+            $this->app->make(MigrationTarget::class),
         );
 
         $output = Double::for(OutputStyle::class)->strict();
@@ -126,7 +128,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
     public function testRefreshRejectsAnEmptyConnectionName(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Migration connection name cannot be empty.');
+        $this->expectExceptionMessageIs('Supply a connection name for --database or omit the option.');
 
         (void) $this->artisan('migrate:refresh', ['--database' => '']);
     }
@@ -296,7 +298,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
     {
         $files = Double::for(Filesystem::class)->strict();
         $files->expects('glob')->with('missing/*_*.php')->returns(false);
-        $migrator = new Migrator($this->migrator->getRepository(), $this->app->make('db'), $files);
+        $migrator = new Migrator($this->migrator->getRepository(), $this->app->make('db'), $files, $this->app->make(MigrationTarget::class));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unable to read files matching [missing/*_*.php].');

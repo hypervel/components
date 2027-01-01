@@ -922,6 +922,8 @@ When a setting accepts several types, such as `false` or a URL, ignore the diagn
 <a name="configuration-values"></a>
 ### Configuration Values
 
+`hypervel.databaseConnectionConfig` flags dynamic connection names in config paths passed directly to configuration calls. Read `$config->array('database.connections')[$name]` so a name such as `reports.read` cannot select the read endpoint of `reports`. When changing a test database, replace its entry and set the map. The check does not trace paths stored in intermediate variables.
+
 The typed configuration getters, such as `Config::string()` and `config()->integer()`, throw an exception when the value has a different type. The analysis reports a typed getter, or a `collection()` call, whose key can never hold the required type:
 
 ```php

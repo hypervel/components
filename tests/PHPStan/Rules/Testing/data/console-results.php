@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Testbench;
 
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Testbench\Contracts\TestCase as TestContract;
 use Hypervel\Testing\TestResponse;
 
@@ -33,5 +34,6 @@ class ConsoleCalls extends TestCase
         $command->getCommand([]);
         $command->commandArguments([]);
         $command->commandEnvironment([]);
+        Migrator::resolveMigrationConnectionName('primary');
     }
 }

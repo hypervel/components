@@ -35,7 +35,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
 use Throwable;
@@ -130,6 +129,7 @@ class Migrator
         protected MigrationRepositoryInterface $repository,
         protected Resolver $resolver,
         protected Filesystem $files,
+        private readonly MigrationTarget $target,
     ) {
     }
 
@@ -648,21 +648,14 @@ class Migrator
         array|string $paths,
         ?string $defaultConnection = null,
     ): array {
-        $defaultConnection = static::resolveMigrationConnectionName($defaultConnection);
-
-        if ($defaultConnection === null || $defaultConnection === '') {
-            throw new InvalidArgumentException('Migration connection name cannot be empty.');
-        }
+        $defaultConnection = $this->target->resolve($defaultConnection);
 
         return $this->usingConnection($defaultConnection, function () use ($paths, $defaultConnection): array {
             $connections = [$defaultConnection => $defaultConnection];
 
             foreach ($this->getMigrationFiles($paths) as $file) {
                 $migration = $this->resolvePath($file);
-                $connection = $migration->getConnection();
-                $connection = static::resolveMigrationConnectionName(
-                    $connection === null || $connection === '' ? $defaultConnection : $connection
-                );
+                $connection = $this->target->resolve($migration->getConnection() ?? $defaultConnection);
 
                 $connections[$connection] = $connection;
             }
@@ -773,81 +766,6 @@ class Migrator
     }
 
     /**
-     * Resolve a connection name through the "migrations_connection" config key.
-     *
-     * Allows pooled connections (PgBouncer, pgdog, Neon, Supabase, etc.) to declare
-     * an unpooled sibling that migration operations should route through. Session
-     * state required by migrations — advisory locks, LOCK TABLE, temp tables — is
-     * incompatible with transaction-pooling mode.
-     *
-     * The target must be terminal: it may omit migrations_connection or reference
-     * itself, but it may not route migrations to another connection.
-     *
-     * When $name is null, falls back to the "effective default connection" —
-     * the current coroutine's Context override first, then the configured
-     * default (database.default). This mirrors DatabaseManager::getDefaultConnection()
-     * so programmatic flows that wrap migrations in DB::usingConnection() or
-     * DatabaseManager::setDefaultConnection() route through the scoped default.
-     *
-     * Defensively passes the name through when the container has no "config"
-     * binding so unit tests that construct Migrator without a booted framework
-     * still work.
-     *
-     * @return ($name is null ? null|string : string)
-     *
-     * @throws InvalidArgumentException
-     */
-    public static function resolveMigrationConnectionName(?string $name): ?string
-    {
-        $container = Container::getInstance();
-
-        if (! $container->bound('config')) {
-            return $name;
-        }
-
-        $config = $container->make('config');
-
-        if ($name === null) {
-            $name = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
-                ?? $config->nullableString('database.default', null);
-        }
-
-        if ($name === null || $name === '') {
-            throw new InvalidArgumentException('Migration connection name cannot be empty.');
-        }
-
-        $target = $config->string(
-            "database.connections.{$name}.migrations_connection",
-            $name,
-        );
-
-        if ($target === '') {
-            throw new InvalidArgumentException(
-                "The migrations_connection value for database connection [{$name}] cannot be empty."
-            );
-        }
-
-        $terminalTarget = $config->string(
-            "database.connections.{$target}.migrations_connection",
-            $target,
-        );
-
-        if ($terminalTarget === '') {
-            throw new InvalidArgumentException(
-                "The migrations_connection value for database connection [{$target}] cannot be empty."
-            );
-        }
-
-        if ($terminalTarget !== $target) {
-            throw new InvalidArgumentException(
-                "Database connection [{$name}] routes migrations to [{$target}], but [{$target}] routes migrations to [{$terminalTarget}]. Migration connections must resolve directly to a terminal connection."
-            );
-        }
-
-        return $target;
-    }
-
-    /**
      * Execute the given callback using the given connection as the default connection.
      *
      * Snapshots the prior coroutine Context value and stored migrator connection
@@ -892,13 +810,8 @@ class Migrator
      */
     public function setConnection(?string $name): void
     {
-        $name = static::resolveMigrationConnectionName($name);
-
-        if ($name === null) {
-            CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
-        }
+        $name = $this->target->resolve($name);
+        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
 
         $this->repository->setSource($name);
 
@@ -914,9 +827,7 @@ class Migrator
      */
     public function resolveConnection(?string $connection): Connection
     {
-        $connection = static::resolveMigrationConnectionName(
-            $connection === null || $connection === '' ? $this->connection : $connection
-        );
+        $connection = $this->target->resolve($connection ?? $this->connection);
 
         if (static::$connectionResolverCallback) {
             return call_user_func(

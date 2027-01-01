@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Console\WipeCommand;
@@ -13,8 +14,10 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -51,6 +54,18 @@ class DatabaseWipeCommandTest extends TestCase
         ]);
 
         $this->assertSame(0, $code);
+    }
+
+    public function testBareDatabaseOptionCannotWipeTheDefaultConnection(): void
+    {
+        $app = new ApplicationDatabaseWipeStub(['db' => Double::for(DatabaseManager::class)->strict()]);
+        $app->make('config')->set('database.default', 'primary');
+        $command = new WipeCommand;
+        $command->setHypervel($app);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Supply a connection name for --database');
+        $command->run(new ArgvInput(['db:wipe', '--database']), new NullOutput);
     }
 
     public function testWipeCommandRoutesToMigrationsConnection(): void
@@ -184,6 +199,8 @@ class ApplicationDatabaseWipeStub extends Application
     public function __construct(array $data = [])
     {
         $this->instance('env', 'development');
+        $this->instance('config', new Repository);
+        $this->alias('config', ConfigRepository::class);
 
         foreach ($data as $abstract => $instance) {
             $this->instance($abstract, $instance);

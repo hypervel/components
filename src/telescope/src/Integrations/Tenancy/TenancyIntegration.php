@@ -7,7 +7,7 @@ namespace Hypervel\Telescope\Integrations\Tenancy;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConnectionName;
-use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
@@ -24,6 +24,7 @@ class TenancyIntegration
         protected Repository $config,
         protected TenancyManager $tenancy,
         protected TenantTablePolicyRegistrar $tablePolicies,
+        private readonly MigrationTarget $migrationTarget,
     ) {
     }
 
@@ -61,7 +62,7 @@ class TenancyIntegration
             $this->config->string('database.default'),
         )->base;
         $tenantMigrationBase = ConnectionName::parse(
-            Migrator::resolveMigrationConnectionName($tenantConnection),
+            $this->migrationTarget->resolve($tenantConnection),
         )->base;
         $targetConnection = $this->config->nullableString('telescope.storage.database.connection', null);
         $effectiveTarget = ($targetConnection === null || $targetConnection === '')

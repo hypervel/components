@@ -8,6 +8,7 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabaseTransactions;
@@ -110,7 +111,7 @@ trait RefreshDatabase
     {
         $config = $this->app->make('config');
         $name ??= $this->getRefreshConnection();
-        $configuration = $config->nullableArray("database.connections.{$name}", null);
+        $configuration = $config->array('database.connections', [])[ConnectionName::parse($name)->base] ?? null;
 
         return $configuration !== null
             && SQLiteDatabase::isInMemoryConfiguration($configuration);
@@ -200,8 +201,7 @@ trait RefreshDatabase
             }
 
             RefreshDatabaseState::$inMemoryConnections[$connectionName] = $connection->getPdo();
-            RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = $this->app->make('config')
-                ->array("database.connections.{$connectionName}");
+            RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = ConnectionName::parse($connectionName)->configuration($this->app->make('config'));
         }
     }
 

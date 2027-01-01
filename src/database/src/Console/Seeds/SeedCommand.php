@@ -9,10 +9,13 @@ use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Seeder;
+use InvalidArgumentException;
 
 use function class_exists;
 use function microtime;
@@ -168,10 +171,7 @@ class SeedCommand extends Command
      */
     protected function getDatabase(): string
     {
-        $database = $this->input->getOption('database');
-
-        return $database === null || $database === ''
-            ? $this->resolver->getDefaultConnection()
-            : $database;
+        return ConnectionName::requireWritable(DatabaseOption::read($this->input) ?? $this->resolver->getDefaultConnection())
+            ?? throw new InvalidArgumentException('No default database connection is configured.');
     }
 }

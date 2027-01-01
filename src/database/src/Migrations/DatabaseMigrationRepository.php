@@ -7,6 +7,7 @@ namespace Hypervel\Database\Migrations;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
 use Hypervel\Database\Query\Builder;
 use stdClass;
@@ -201,7 +202,7 @@ class DatabaseMigrationRepository implements MigrationRepositoryInterface
      */
     public function getConnection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connection);
+        return $this->resolver->connection($this->connection ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
     }
 
     /**
@@ -209,6 +210,6 @@ class DatabaseMigrationRepository implements MigrationRepositoryInterface
      */
     public function setSource(?string $name): void
     {
-        $this->connection = $name;
+        $this->connection = ConnectionName::requireWritable($name);
     }
 }

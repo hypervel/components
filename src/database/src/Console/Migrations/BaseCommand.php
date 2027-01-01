@@ -19,7 +19,6 @@ use Throwable;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function assert;
 use function file_exists;
 use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
@@ -110,13 +109,8 @@ abstract class BaseCommand extends Command
     /**
      * Get the default path to the stored schema for the given migration connection.
      */
-    protected function defaultSchemaPath(?string $database): string
+    protected function defaultSchemaPath(string $name): string
     {
-        $name = Migrator::resolveMigrationConnectionName($database);
-
-        // A booted application always resolves a migration connection name.
-        assert($name !== null);
-
         // Use the name schema:dump writes, even when a migration resolver returns a differently named connection.
         $connection = ConnectionName::parse($name)->base;
 

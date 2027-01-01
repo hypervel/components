@@ -23,6 +23,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -142,6 +143,19 @@ class OutboxCommandsTest extends TestCase
         $this->assertSame($now + 500, (int) DB::table('job_outbox')->where('uuid', $new)->value('available_at'));
         $this->assertSame(1, Artisan::call('queue:outbox-retry', ['uuid' => [$live, $new, 'missing']]));
         $this->assertSame(0, Artisan::call('queue:outbox-retry', ['uuid' => [$retry], '--database' => DB::connection()->getName()]));
+    }
+
+    #[TestWith(['queue:outbox-retry all --database'])]
+    #[TestWith(['queue:outbox-forget message --force --database'])]
+    public function testBareDatabaseCannotSearchEveryOutboxSource(string $command): void
+    {
+        $repository = Double::for(DatabaseOutboxRepository::class)->strict();
+        $repository->expects('getDatabases')->never();
+        $this->app->instance(DatabaseOutboxRepository::class, $repository);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Supply a connection name for --database');
+
+        Artisan::call($command);
     }
 
     public function testRetryRefusesCrossSourceUuidAmbiguityBeforeMutation(): void

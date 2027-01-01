@@ -20,7 +20,6 @@ use Hypervel\Database\Events\TransactionCommitted;
 use Hypervel\Database\Events\TransactionRolledBack;
 use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\PoolManager;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -35,7 +34,6 @@ use UnitEnum;
 use function array_keys;
 use function count;
 use function Hypervel\Support\enum_value;
-use function is_null;
 use function is_string;
 use function sprintf;
 
@@ -274,15 +272,7 @@ class DatabaseManager implements ConnectionResolverInterface
     {
         $connectionName = is_string($name) ? ConnectionName::parse($name) : $name;
 
-        /** @var array<string, array<string, mixed>> $connections */
-        $connections = $this->app->make('config')->array('database.connections', []);
-
-        $config = Arr::get($connections, $connectionName->base);
-
-        if (is_null($config)) {
-            throw new InvalidArgumentException("Database connection [{$connectionName->base}] not configured.");
-        }
-
+        $config = $connectionName->configuration($this->app->make('config'));
         $config = $this->factory->parseConfig($config, $connectionName->base);
 
         if ($connectionName->isRead()

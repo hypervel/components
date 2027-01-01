@@ -18,6 +18,7 @@ use Hypervel\Support\Facades\File;
 use InvalidArgumentException;
 
 use function dirname;
+use function is_array;
 use function is_file;
 use function is_string;
 use function realpath;
@@ -60,9 +61,9 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
     {
         $connection = Configured::string('database.default');
         $name = $connection === null ? null : ConnectionName::parse($connection);
-        $configuration = $name === null ? null : Configured::array("database.connections.{$name->base}");
+        $configuration = $name === null ? null : Configured::array('database.connections')[$name->base] ?? null;
 
-        if ($configuration === null) {
+        if (! is_array($configuration)) {
             return $this->skip('not-sqlite');
         }
 

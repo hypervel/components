@@ -249,6 +249,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         // A migration resolver may return another endpoint's connection, but schema:dump names the dump after the requested one.
         $connection = Double::for(Connection::class)->strict();
         $migrator->expects('resolveConnection')->with('alternate')->returns($connection);
+        $migrator->expects('getConnection')->returns('alternate');
         $migrator->expects('deleteRepository');
         $schemaState = Double::for(SchemaState::class)->strict();
         $connection->expects('getSchemaState')->returns($schemaState);

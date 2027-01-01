@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Hypervel\Config\Repository;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Migrations\DatabaseMigrationRepository;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\TestCase;
@@ -169,12 +171,12 @@ class MigratorCoroutineIsolationTest extends TestCase
             $repository = new DatabaseMigrationRepository($resolver, 'migrations');
             $files = new Filesystem;
             $output = new BufferedOutput;
-            $migrator = new Migrator($repository, $resolver, $files);
+            $migrator = new Migrator($repository, $resolver, $files, new MigrationTarget(new Repository));
             $migrator->setConnection('previous');
             $migrator->setOutput(new OutputStyle(new ArrayInput([]), $output));
             unset($migrator);
 
-            $replacement = new Migrator($repository, $resolver, $files);
+            $replacement = new Migrator($repository, $resolver, $files, new MigrationTarget(new Repository));
 
             $this->assertNull($replacement->getConnection());
             $replacement->runPending([]);
@@ -189,7 +191,8 @@ class MigratorCoroutineIsolationTest extends TestCase
         run(function (): void {
             $connection = Double::for(Connection::class)->strict();
             $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-            $resolver->expects('connection')->with(null)->returns($connection);
+            $resolver->expects('getDefaultConnection')->returns('default');
+            $resolver->expects('connection')->with('default')->returns($connection);
             $repository = new DatabaseMigrationRepository($resolver, 'migrations');
             $repository->setSource('previous');
             unset($repository);
@@ -208,6 +211,7 @@ class MigratorCoroutineIsolationTest extends TestCase
     private function migrator(): array
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('getDefaultConnection')->returns('default');
         $resolver->allows('connection')->resolves(static function (?string $name): Connection {
             $connection = Double::for(Connection::class)->strict();
             $connection->allows('getName')->returns($name ?? 'default');
@@ -217,6 +221,6 @@ class MigratorCoroutineIsolationTest extends TestCase
 
         $repository = new DatabaseMigrationRepository($resolver, 'migrations');
 
-        return [new Migrator($repository, $resolver, new Filesystem), $repository];
+        return [new Migrator($repository, $resolver, new Filesystem, new MigrationTarget(new Repository)), $repository];
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Queue\Console\Concerns\FindsOutboxMessages;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use InvalidArgumentException;
@@ -37,7 +38,7 @@ class RetryOutboxCommand extends Command
     public function handle(): int
     {
         $uuids = array_values(array_unique($this->argument('uuid')));
-        $database = $this->option('database');
+        $database = DatabaseOption::read($this->input);
 
         if ($uuids === ['all']) {
             $count = 0;

@@ -7,6 +7,7 @@ namespace Hypervel\Database\Console\Migrations;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Support\Arr;
@@ -63,7 +64,7 @@ class FreshCommand extends BaseCommand
             return self::FAILURE;
         }
 
-        $database = $this->input->getOption('database');
+        $database = DatabaseOption::read($this->input);
         $paths = $this->getMigrationPaths();
         // A schema-only refresh loads one dump and runs no migrations, so only that connection is rebuilt.
         $connections = $this->migrator->getMigrationConnections($this->option('schema-only') ? [] : $paths, $database);
@@ -72,7 +73,7 @@ class FreshCommand extends BaseCommand
 
         if ($this->option('schema-only')) {
             // Check the dump before any database is created or wiped. Migrate then loads this exact file.
-            $schemaPath = $schemaPath ?: $this->defaultSchemaPath($database);
+            $schemaPath = $schemaPath ?: $this->defaultSchemaPath($connections[0]);
 
             if (! is_file($schemaPath)) {
                 $this->components->error("Schema dump [{$schemaPath}] does not exist.");

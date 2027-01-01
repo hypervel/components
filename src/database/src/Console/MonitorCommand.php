@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console;
 
+use Hypervel\Console\Command;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Events\DatabaseBusy;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 
-class MonitorCommand extends DatabaseInspectionCommand
+class MonitorCommand extends Command
 {
     /**
      * The name and signature of the console command.

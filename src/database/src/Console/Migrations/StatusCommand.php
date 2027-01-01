@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console\Migrations;
 
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
@@ -55,7 +56,7 @@ class StatusCommand extends BaseCommand
      */
     public function handle(): int
     {
-        return $this->migrator->usingConnection($this->option('database'), function () {
+        return $this->migrator->usingConnection(DatabaseOption::read($this->input), function () {
             if (! $this->migrator->repositoryExists()) {
                 $this->components->error('Migration table not found.');
 

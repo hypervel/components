@@ -97,6 +97,8 @@ Keep the new skeleton's Composer files, bootstrap, [configuration](/docs/{{versi
 
 For an existing database, keep its migration history. Compare the installed tables with Hypervel's migrations and write migrations for the changes. Don't run a second create migration for a table you already have. After migrating, [dump the schema](/docs/{{version}}/migrations#squashing-migrations) and verify that a fresh database builds correctly.
 
+On split databases, budget writer capacity for uncached user lookups by the built-in authentication providers, Fortify two-factor challenges and the initial reads in `firstOrCreate`, its relationship forms and `updateOrInsert`. These operations use the writer to avoid acting on stale data. Check [migration routing](/docs/{{version}}/migrations#setting-the-migration-connection) too. An explicit `::write` selects the writer on the configured migration target.
+
 Check stored data as well as table layouts. For example, review [Passport client registrations](/docs/{{version}}/passport#porting-from-laravel) and [JWT revocations](/docs/{{version}}/jwt#blacklist) before switching authentication. Verify queue payloads and cache formats before sharing them between applications.
 
 Follow the [deployment guide](/docs/{{version}}/deployment) to run the Swoole server and restart long-lived workers when deploying changes.

@@ -25,15 +25,16 @@ class RemovedMethodRuleTest extends RuleTestCase
         $client = 'Register a client resolver with DatabaseCliManager::extend() during boot.';
 
         $this->analyse([__DIR__ . '/data/console-results.php'], [
-            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 15],
-            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 16],
-            ['mockArtisan() was removed. ' . $replacement, 17],
-            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 18],
-            ['assertOk() was removed. Use assertSuccessful().', 19],
-            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 23],
-            ['getCommand() was removed. ' . $client, 33],
-            ['commandArguments() was removed. ' . $client, 34],
-            ['commandEnvironment() was removed. ' . $client, 35],
+            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 16],
+            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 17],
+            ['mockArtisan() was removed. ' . $replacement, 18],
+            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 19],
+            ['assertOk() was removed. Use assertSuccessful().', 20],
+            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 24],
+            ['getCommand() was removed. ' . $client, 34],
+            ['commandArguments() was removed. ' . $client, 35],
+            ['commandEnvironment() was removed. ' . $client, 36],
+            ['resolveMigrationConnectionName() was removed. Inject MigrationTarget and call resolve() to get the migration connection name.', 37],
         ]);
     }
 
@@ -76,6 +77,7 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['tags() was removed. Pass tags: [...] when writing, read by key and use invalidateTags([...]) to invalidate.', 21],
             ['decrement() was removed. Pass a negative amount to increment().', 22],
             ['setStore() was removed. Create a repository for the new store with CacheManager::repository().', 23],
+            ['resolve() was removed. Use store() for a named cache store.', 26],
         ]);
     }
 

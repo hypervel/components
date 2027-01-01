@@ -91,9 +91,9 @@ final class DbCommand extends Command
     {
         $config = $this->hypervel->make('config');
         $connectionName = $this->argument('connection') ?? $config->string('database.default');
-        $connection = $config->array("database.connections.{$connectionName}", []);
+        $connection = $config->array('database.connections', [])[$connectionName] ?? [];
 
-        if (empty($connection)) {
+        if (! is_array($connection) || $connection === []) {
             throw new UnexpectedValueException("Invalid database connection [{$connectionName}].");
         }
 

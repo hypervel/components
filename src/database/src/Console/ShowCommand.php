@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console;
 
+use Hypervel\Console\Command;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Schema\Builder;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Number;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function implode;
+use function is_array;
 use function is_null;
 use function json_encode;
 
-class ShowCommand extends DatabaseInspectionCommand
+class ShowCommand extends Command
 {
     /**
      * The name and signature of the console command.
@@ -37,15 +39,20 @@ class ShowCommand extends DatabaseInspectionCommand
      */
     public function handle(ConnectionResolverInterface $connections): int
     {
-        $connection = $connections->connection($database = $this->input->getOption('database'));
+        $connection = $connections->connection(DatabaseOption::read($this->input));
 
         $schema = $connection->getSchemaBuilder();
 
         $data = [
             'platform' => [
-                'config' => $this->getConfigFromDatabase($database),
+                'config' => [
+                    'database' => $connection->getDatabaseName(),
+                    'host' => $connection->getConfig('host'),
+                    'port' => $connection->getConfig('port'),
+                    'username' => $connection->getConfig('username'),
+                ],
                 'name' => $connection->getDriverTitle(),
-                'connection' => $connection->getName(),
+                'connection' => $connection->getNameWithReadWriteType(),
                 'version' => $connection->getServerVersion(),
                 'open_connections' => $connection->threadCount(),
             ],
@@ -154,11 +161,12 @@ class ShowCommand extends DatabaseInspectionCommand
 
         $this->components->twoColumnDetail('<fg=green;options=bold>' . $platform['name'] . '</>', $platform['version']);
         $this->components->twoColumnDetail('Connection', $platform['connection']);
-        $this->components->twoColumnDetail('Database', Arr::get($platform['config'], 'database'));
-        $this->components->twoColumnDetail('Host', Arr::get($platform['config'], 'host'));
-        $this->components->twoColumnDetail('Port', Arr::get($platform['config'], 'port'));
-        $this->components->twoColumnDetail('Username', Arr::get($platform['config'], 'username'));
-        $this->components->twoColumnDetail('URL', Arr::get($platform['config'], 'url'));
+        $config = $platform['config'];
+        $this->components->twoColumnDetail('Database', $config['database'] ?? null);
+        $host = $config['host'] ?? null;
+        $this->components->twoColumnDetail('Host', is_array($host) ? implode(', ', $host) : $host);
+        $this->components->twoColumnDetail('Port', $config['port'] ?? null);
+        $this->components->twoColumnDetail('Username', $config['username'] ?? null);
         $this->components->twoColumnDetail('Open Connections', $platform['open_connections']);
         $this->components->twoColumnDetail('Tables', $tables->count());
 

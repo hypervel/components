@@ -43,7 +43,7 @@ class TenantConnectionCompatibility
     public function sharesDatabase(string $connection): bool
     {
         $base = ConnectionName::parse($connection)->base;
-        $tenantConnection = $this->tenantConnectionName();
+        $tenantConnection = ConnectionName::parse($this->tenantConnectionName())->base;
 
         if ($base === $tenantConnection) {
             return true;
@@ -74,8 +74,8 @@ class TenantConnectionCompatibility
      */
     public function errors(string $label, string $connection): array
     {
-        $connection = ConnectionName::withoutWriteType($connection) ?? $connection;
-        $tenantConnection = $this->tenantConnectionName();
+        $connection = ConnectionName::parse(ConnectionName::requireWritable($connection))->base;
+        $tenantConnection = ConnectionName::parse(ConnectionName::requireWritable($this->tenantConnectionName()))->base;
 
         if ($connection === $tenantConnection) {
             return [];
@@ -160,7 +160,9 @@ class TenantConnectionCompatibility
      */
     protected function writeCandidates(string $connection): array
     {
-        return $this->factory->endpoints($this->config->array("database.connections.{$connection}"), $connection)['write'];
+        $name = ConnectionName::parse($connection);
+
+        return $this->factory->endpoints($name->configuration($this->config), $name->base)['write'];
     }
 
     /**

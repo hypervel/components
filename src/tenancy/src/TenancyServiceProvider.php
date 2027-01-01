@@ -549,7 +549,7 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
                     );
                 }
 
-                // Drop the backing store key so CacheManager::resolve() assigns this store's own name.
+                // Drop the backing store key so the manager assigns the tenant store's own name.
                 $repositoryConfig = $config;
                 unset($repositoryConfig['store']);
 

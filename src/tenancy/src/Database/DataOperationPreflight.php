@@ -24,6 +24,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
+use InvalidArgumentException;
 
 use function array_any;
 use function array_filter;
@@ -306,9 +307,12 @@ class DataOperationPreflight
         $connection = $this->database->connection($this->tenantModel()->getConnectionName());
         $name = $connection->getName();
 
-        return $this->config->nullableArray("database.connections.{$name}.read", null) !== null
-            ? $connection->getLastCommitId()
-            : null;
+        $reader = $name === null ? null : $this->config->array('database.connections', [])[$name]['read'] ?? null;
+        if ($reader !== null && ! is_array($reader)) {
+            throw new InvalidArgumentException("The read settings for database connection [{$name}] must be an array.");
+        }
+
+        return $reader === null ? null : $connection->getLastCommitId();
     }
 
     /**

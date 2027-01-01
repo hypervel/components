@@ -37,6 +37,7 @@ use Hypervel\Database\Eloquent\QueueEntityResolver;
 use Hypervel\Database\Listeners\DatabaseConnectionLifecycleListener;
 use Hypervel\Database\Migrations\DatabaseMigrationRepository;
 use Hypervel\Database\Migrations\MigrationCreator;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\SchemaProxy;
 use Hypervel\Support\ServiceProvider;
@@ -73,6 +74,7 @@ class DatabaseServiceProvider extends ServiceProvider
                 $app->make('migration.repository'),
                 $app->make('db'),
                 $app->make('files'),
+                $app->make(MigrationTarget::class),
             );
         });
 

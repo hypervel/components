@@ -11,6 +11,7 @@ use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function file_exists;
 
@@ -65,15 +66,17 @@ class DropSqliteDbCommandTest extends TestCase
     }
 
     #[Test]
-    public function itCanDropDatabaseNamedZero(): void
+    #[TestWith(['0'])]
+    #[TestWith(['0.sqlite.copy'])]
+    public function itAppendsTheExtensionToTheWholeDatabaseName(string $name): void
     {
         $filesystem = new Filesystem;
-        $database = database_path('0.sqlite');
+        $database = database_path("{$name}.sqlite");
         $filesystem->put($database, '');
 
         try {
-            $this->artisan('package:drop-sqlite-db', ['--database' => '0'])
-                ->assertOutputContains('File [@hypervel/database/0.sqlite] has been deleted')
+            $this->artisan('package:drop-sqlite-db', ['--database' => $name])
+                ->assertOutputContains("File [@hypervel/database/{$name}.sqlite] has been deleted")
                 ->assertSuccessful();
 
             $this->assertFalse($filesystem->exists($database));

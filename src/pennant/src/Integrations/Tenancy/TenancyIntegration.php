@@ -9,7 +9,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConnectionName;
-use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Pennant\Drivers\StoredValueCache;
 use Hypervel\Pennant\FeatureManager;
 use Hypervel\Pennant\FeaturePartition;
@@ -43,6 +43,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         protected Application $app,
         protected Repository $config,
         protected TenancyManager $tenancy,
+        private readonly MigrationTarget $migrationTarget,
     ) {
     }
 
@@ -149,7 +150,7 @@ class TenancyIntegration implements TenantCacheInvalidator
 
         $tenantConnection = $this->tenantConnectionName();
         $tenantMigrationBase = ConnectionName::parse(
-            Migrator::resolveMigrationConnectionName($tenantConnection),
+            $this->migrationTarget->resolve($tenantConnection),
         )->base;
         $effectiveTarget = ($targetConnection === null || $targetConnection === '')
             ? $tenantConnection
@@ -362,7 +363,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         string $tenantConnection,
     ): array {
         $tenantMigrationBase = ConnectionName::parse(
-            Migrator::resolveMigrationConnectionName($tenantConnection),
+            $this->migrationTarget->resolve($tenantConnection),
         )->base;
         /** @var array<int|string, array{table: string, partitioned: bool}> $layouts */
         $layouts = [];

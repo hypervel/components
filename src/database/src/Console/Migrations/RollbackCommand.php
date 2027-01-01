@@ -6,6 +6,7 @@ namespace Hypervel\Database\Console\Migrations;
 
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
+use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Migrations\Migrator;
 use Symfony\Component\Console\Input\InputOption;
 
@@ -43,7 +44,7 @@ class RollbackCommand extends BaseCommand
             return self::FAILURE;
         }
 
-        $this->migrator->usingConnection($this->option('database'), function () {
+        $this->migrator->usingConnection(DatabaseOption::read($this->input), function () {
             $this->migrator->setOutput($this->output)->rollback(
                 $this->getMigrationPaths(),
                 [

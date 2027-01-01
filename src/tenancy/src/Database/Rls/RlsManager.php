@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy\Database\Rls;
 use Closure;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
@@ -259,7 +260,7 @@ class RlsManager
      */
     protected function validateRuntimeEndpoints(string $name): void
     {
-        $config = $this->config->array("database.connections.{$name}");
+        $config = ConnectionName::parse($name)->configuration($this->config);
         $expected = null;
 
         foreach ($this->factory->endpoints($config, $name) as $endpoints) {

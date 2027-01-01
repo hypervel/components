@@ -272,6 +272,8 @@ When matching transaction records to a connection, use `$connection->getNameWith
 <a name="services-that-require-a-writer"></a>
 #### Services That Require a Writer
 
+Use the writer when a read decides whether to write, grants access or can end a session. For example, a replica can still return a user whose account was deleted. On a base connection, call `useWritePdo()` on the query or wrap related reads in `usingWritePdo()`. Use a replica when the only consequence of lag is that someone sees older data. A writer read alone does not prevent a concurrent change. Use a conditional write or a transaction with the appropriate lock when the decision must be atomic.
+
 Database caches and locks, sessions, rate limiters, queues, failed jobs, batches and password reset tokens require a writable connection. They reject `::read` both as an explicit name and as the current default when no name is set. Select the base name, such as `mysql`, in configuration and in `DB::usingConnection()`. Use `usingReadPdo()` for individual queries that can tolerate replica lag. A transaction keeps those queries on its writer.
 
 <a name="the-sticky-option"></a>
@@ -678,7 +680,7 @@ Query builders with statement-level options may override the protected `Query\Bu
 
 Custom query execution methods should run `applyBeforeQueryCallbacks()`, then call the protected `prepareForSelect()` method and use the returned builder for both SQL and bindings. It preserves the caller's query while preparing pagination around bounded union members. Drivers with additional row-selection clauses can override `requiresKeysetIsolation()` and `isolateKeysetSelect()` to retain those clauses inside the selected page and request options outside it. When those clauses depend on ordering, call `restoreKeysetOrdering()` on the inner query to preserve which rows they select. `getRawBindings()` describes the caller's clauses; `getBindings()` returns parameters in the order required by the prepared SQL.
 
-Custom Eloquent builders may override the public `ensureCanCreateOrFirst(): void` method to reject helpers that depend on unique-constraint recovery. Both `firstOrCreate` and `createOrFirst` call it before reading or writing, including their relationship forms; `updateOrCreate` and `incrementOrCreate` reach it through those helpers. Helpers delegate to each other, so validation may run more than once per operation; keep overrides side-effect-free. Relationships use the related model's builder, even when the parent uses another driver. The default method imposes no restriction, and ordinary `create`, `save`, and `firstOrNew` are unchanged.
+Custom Eloquent builders may override `ensureCanCreateOrFirst(): void` to reject helpers that depend on unique-constraint recovery. Call `parent::ensureCanCreateOrFirst()` before allowing an operation so it rejects a read-only connection. Both `firstOrCreate` and `createOrFirst` check before reading or writing, including their relationship forms. Related helpers such as `updateOrCreate` can trigger multiple checks, so keep overrides side-effect-free. Relationships use the related model's builder.
 
 The migration repository delegates its table definition to `Schema\Builder::createMigrationRepositoryTable`. A driver may override this method when it needs a different physical schema, while retaining the standard repository and migration commands. Its table must support storing migration names and integer batch numbers; the default definition also includes an auto-incrementing `id`. Repository reads may return batch numbers as integers or numeric strings, depending on the driver, and do not require an `id` column.
 
@@ -1304,7 +1306,7 @@ If you would like to include table row counts and database view details within t
 php artisan db:show --counts --views
 ```
 
-The `db:show` command may also return JSON output using the `--json` option. If you would like to include user-defined database types in the output, you may provide the `--types` option.
+Use `db:show --json` for structured output and `--types` to include user-defined database types. The command reports the selected connection, including its role, and displays the database, host, port and username. It omits connection URLs, passwords and driver options. Omit `--database` to inspect the current default. Supplying it without a name is an error.
 
 In addition, you may use the following `Schema` methods to inspect your database:
 

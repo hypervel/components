@@ -11,6 +11,7 @@ use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Routing\UrlGenerator;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -1251,7 +1252,7 @@ class ConfigurationValidator
 
         $parser = new ConfigurationUrlParser;
         foreach ([$connection, $managementConnection, ...$additionalConnections] as $name) {
-            $settings = $parser->parseConfiguration($this->config->array("database.connections.{$name}", []));
+            $settings = $parser->parseConfiguration($this->config->array('database.connections', [])[ConnectionName::parse($name)->base] ?? []);
             if (($settings['driver'] ?? null) !== 'pgsql') {
                 throw MisconfigurationException::because(
                     "RLS connection [{$name}] must name a configured PostgreSQL connection.",

@@ -7,7 +7,7 @@ namespace Hypervel\Database\Console;
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
-use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Database\Migrations\MigrationTarget;
 
 class WipeCommand extends Command
 {
@@ -31,15 +31,13 @@ class WipeCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(MigrationTarget $target): int
     {
         if ($this->isProhibited() || ! $this->confirmToProceed()) {
             return self::FAILURE;
         }
 
-        $database = Migrator::resolveMigrationConnectionName(
-            $this->input->getOption('database')
-        );
+        $database = $target->resolve(DatabaseOption::read($this->input));
 
         if ($this->option('drop-views')) {
             $this->dropAllViews($database);

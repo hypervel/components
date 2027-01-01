@@ -23,6 +23,7 @@ use Hypervel\Contracts\Cache\Store as CacheStore;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -107,6 +108,7 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'resolvemigrationconnectionname' => [[Migrator::class], 'Inject MigrationTarget and call resolve() to get the migration connection name.'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hideresponseparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
@@ -166,6 +168,7 @@ class RemovedMethodRule implements Rule
         'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'resolve' => [self::CACHE_MANAGERS, 'Use store() for a named cache store.'],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
         'selectors' => [[RedisConnections::class], 'Use RedisConnections::resolve() for active Redis connections and configuration errors.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],

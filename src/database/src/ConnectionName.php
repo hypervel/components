@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Database;
 
+use Hypervel\Contracts\Config\Repository;
 use InvalidArgumentException;
 
+use function is_array;
 use function str_contains;
 use function str_ends_with;
 use function strlen;
@@ -55,6 +57,23 @@ final readonly class ConnectionName
         }
 
         return new self($name, $name);
+    }
+
+    /**
+     * A name like primary.read must not select the read endpoint of primary.
+     *
+     * @return array<string, mixed>
+     */
+    public function configuration(Repository $config): array
+    {
+        $record = $config->array('database.connections', [])[$this->base]
+            ?? throw new InvalidArgumentException("Database connection [{$this->base}] not configured.");
+
+        if (! is_array($record)) {
+            throw new InvalidArgumentException("Database connection [{$this->base}] must be an array.");
+        }
+
+        return $record;
     }
 
     /**

@@ -23,4 +23,5 @@ function inspect(Repository $cache, Store $store, Factory $factory): void
     $cache->setStore($store);
     $cache->increment('count', -1, tags: ['catalog']);
     $cache->invalidateTags(['catalog']);
+    Cache::resolve('catalog');
 }

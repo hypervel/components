@@ -20,6 +20,7 @@ use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\Assert;
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -366,33 +367,16 @@ class SeedCommandTest extends TestCase
         );
     }
 
-    public function testHandleWithEmptyDatabaseOptionUsesResolverDefault(): void
+    public function testHandleRejectsAnEmptyDatabaseOptionBeforeResolvingTheDefault(): void
     {
-        $seeder = Double::for(Seeder::class)->strict();
-        $seeder->expects('setContainer')->returns($seeder);
-        $seeder->expects('setCommand')->returns($seeder);
-        $seeder->expects('__invoke')->resolves(function (): void {
-            Assert::assertSame(
-                'tenant_reporting',
-                CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
-            );
-        });
-
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->expects('getDefaultConnection')->returns('tenant_reporting');
-
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            'DatabaseSeeder' => $seeder,
-        ]);
-
+        $resolver->expects('getDefaultConnection')->never();
         $command = new SeedCommand($resolver);
-        $command->setHypervel($app);
+        $command->setHypervel(new ApplicationDatabaseSeedStub([]));
 
-        $command->run(
-            new ArrayInput(['--force' => true, '--database' => '']),
-            new NullOutput,
-        );
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Supply a connection name for --database or omit the option.');
+        $command->run(new ArrayInput(['--force' => true, '--database' => '']), new NullOutput);
     }
 
     public function testHandleDoesNotMutateConfigDatabaseDefault(): void

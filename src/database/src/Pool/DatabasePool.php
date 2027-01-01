@@ -33,7 +33,6 @@ use function in_array;
 use function is_int;
 use function json_encode;
 use function min;
-use function sprintf;
 
 /**
  * Database connection pool.
@@ -81,15 +80,7 @@ class DatabasePool extends ConnectionPool
     public function __construct(Container $container, string $name)
     {
         $connectionName = ConnectionName::parse($name);
-        $configService = $container->make('config');
-        $key = sprintf('database.connections.%s', $connectionName->base);
-
-        if (! $configService->has($key)) {
-            throw new InvalidArgumentException(sprintf('Database connection [%s] not configured.', $connectionName->base));
-        }
-
-        /** @var array<string, mixed> $config */
-        $config = $configService->array($key);
+        $config = $connectionName->configuration($container->make('config'));
 
         /** @var ConnectionFactory $factory */
         $factory = $container->make('db.factory');
