@@ -97,23 +97,9 @@ class DomainParserServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert canonical service aliases resolve one parser.
+     * Assert the parser and the PDP interfaces resolve the same stable live delegators.
      */
-    public function testCanonicalServiceAndConcreteResolveSameParser(): void
-    {
-        $parser = $this->app->make('domain-parser');
-
-        $this->assertInstanceOf(DomainParser::class, $parser);
-        $this->assertSame(
-            $parser,
-            $this->app->make(DomainParser::class),
-        );
-    }
-
-    /**
-     * Assert PDP interfaces resolve stable live delegators.
-     */
-    public function testPdpInterfacesResolveLiveDelegators(): void
+    public function testParserAndPdpInterfacesResolveLiveDelegators(): void
     {
         $publicSuffixList = $this->app->make(PublicSuffixList::class);
         $topLevelDomainList = $this->app->make(TopLevelDomainList::class);
@@ -134,6 +120,12 @@ class DomainParserServiceProviderTest extends TestCase
             $topLevelDomainList,
             $this->app->make(TopLevelDomainList::class),
         );
+
+        $parser = $this->app->make(DomainParser::class);
+
+        $this->assertSame($publicSuffixList, $parser->publicSuffixList());
+        $this->assertSame($topLevelDomainList, $parser->topLevelDomainList());
+        $this->assertSame('example.com', $parser->registrableDomain('www.example.com'));
     }
 
     /**

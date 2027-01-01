@@ -7,6 +7,7 @@ namespace Hypervel\DomainParser;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\DomainParser\Console\UpdateCommand;
 use Hypervel\DomainParser\Resources\CurrentPublicSuffixList;
 use Hypervel\DomainParser\Resources\CurrentTopLevelDomainList;
@@ -30,7 +31,7 @@ class DomainParserServiceProvider extends ServiceProvider
             'domain-parser',
         );
 
-        $this->app->singleton(DomainResources::class, function ($app) {
+        $this->app->singleton(DomainResources::class, static function (Application $app): DomainResources {
             $config = $app->make(Repository::class);
 
             return new DomainResources(
@@ -54,14 +55,6 @@ class DomainParserServiceProvider extends ServiceProvider
             TopLevelDomainList::class,
             CurrentTopLevelDomainList::class,
         );
-        $this->app->singleton(
-            'domain-parser',
-            fn ($app) => new DomainParser(
-                $app->make(PublicSuffixList::class),
-                $app->make(TopLevelDomainList::class),
-            ),
-        );
-        $this->app->alias('domain-parser', DomainParser::class);
     }
 
     /**
@@ -72,7 +65,7 @@ class DomainParserServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([UpdateCommand::class]);
             $this->publishes([
-                dirname(__DIR__) . '/config/domain-parser.php' => config_path('domain-parser.php'),
+                dirname(__DIR__) . '/config/domain-parser.php' => $this->app->configPath('domain-parser.php'),
             ], 'domain-parser-config');
         }
 

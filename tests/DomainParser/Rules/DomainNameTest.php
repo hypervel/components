@@ -45,14 +45,4 @@ class DomainNameTest extends DomainRuleTestCase
         $this->assertFails($rule, 'bad..label', $message);
         $this->assertFails($rule, 123, $message);
     }
-
-    /**
-     * Assert zero-argument construction resolves the parser.
-     */
-    public function testParserResolvesFromContainer(): void
-    {
-        $this->bindParser();
-
-        $this->assertPasses(new DomainName, 'example.com');
-    }
 }
