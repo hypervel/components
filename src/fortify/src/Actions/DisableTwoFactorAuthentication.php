@@ -9,6 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Hypervel\Fortify\Fortify;
+use RuntimeException;
 
 use function is_null;
 
@@ -33,7 +34,10 @@ class DisableTwoFactorAuthentication
                 'two_factor_recovery_codes' => null,
             ] + (Fortify::confirmsTwoFactorAuthentication() || ! is_null($confirmedAt) ? [
                 'two_factor_confirmed_at' => null,
-            ] : []))->save();
+            ] : []));
+            if (! $user->save()) {
+                throw new RuntimeException('Could not disable two-factor authentication.');
+            }
 
             $this->dispatchIfListening(
                 TwoFactorAuthenticationDisabled::class,

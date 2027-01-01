@@ -471,6 +471,8 @@ The two-factor provider defaults to 32-character TOTP secrets. The optional `win
 
 During login, users with enabled two-factor authentication are redirected to the two-factor challenge route. JSON login requests receive a response containing a `two_factor` boolean. Send either `one_time_password` or `recovery_code` as a string to `POST /two-factor-challenge`. Validation errors use the same field names. Neither credential is saved in [old input](/docs/{{version}}/sensitive-data#old-input).
 
+Verify codes outside any transaction that could undo their consumption. Fortify rejects a recovery code inside a transaction on the user’s connection and rejects a valid TOTP inside a transaction on the replay store’s connection. For TOTP, you can use Redis or a separate `DB_CACHE_CONNECTION`. Once consumed, a code stays spent even if a later login step fails.
+
 Submitting `force=true` to the two-factor enable route rotates the user's secret and recovery codes. When two-factor confirmation is enabled, this also clears the previous confirmation so the new secret must be confirmed before it becomes active.
 
 <a name="passkeys"></a>
@@ -888,7 +890,7 @@ Aaguids::iconFor($aaguid, theme: 'dark');
 <a name="passkey-cleanup"></a>
 ### Passkey Cleanup
 
-`PasskeyAuthenticatable` deletes related passkeys during normal Eloquent instance deletes and force deletes. Reversible soft deletes preserve passkeys.
+`PasskeyAuthenticatable` deletes passkeys when an Eloquent instance is permanently deleted. A soft delete keeps them. If you delete the owner inside a transaction, passkeys on the same connection are deleted in that transaction. Cleanup on another connection waits for commit so a rollback leaves the owner's passkeys intact.
 
 Polymorphic ownership cannot provide database-level cascading deletes for every owner table. Mass deletes, quiet deletes, and raw SQL can bypass model events and leave orphaned passkeys. Hypervel Passkeys includes a cleanup command:
 
