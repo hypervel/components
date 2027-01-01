@@ -219,6 +219,12 @@ php artisan migrate:status
 
 Before the first pending migration, migrations whose `shouldRun` method returns `false` are shown as skipped. Later unapplied migrations remain pending because their conditions may depend on earlier migrations.
 
+Use `--pending` to list only pending migrations. To make a deployment check fail while any are pending, give it the exit code to return, from 1 to 255:
+
+```shell
+php artisan migrate:status --pending=2
+```
+
 If you provide the `--step` option to the `migrate` command, the command will run each migration as its own batch, allowing you to roll back individual migrations later using the `migrate:rollback` command:
 
 ```shell
@@ -303,6 +309,8 @@ You may roll back a specific "batch" of migrations by providing the `batch` opti
 php artisan migrate:rollback --batch=3
 ```
 
+`--step` and `--batch` each take a positive integer and cannot be combined. Anything else, including an empty value, fails the command before it rolls anything back.
+
 If you would like to see the SQL statements that will be executed by the migrations without actually running them, you may provide the `--pretend` flag to the `migrate:rollback` command:
 
 ```shell
@@ -332,6 +340,8 @@ You may roll back and re-migrate a limited number of migrations by providing the
 ```shell
 php artisan migrate:refresh --step=5
 ```
+
+`--step` takes a positive integer. Anything else fails the command, so a mistyped value cannot reset every migration.
 
 <a name="drop-all-tables-migrate"></a>
 #### Drop All Tables and Migrate

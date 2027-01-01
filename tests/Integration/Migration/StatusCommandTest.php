@@ -86,4 +86,12 @@ class StatusCommandTest extends TestCase
         $this->assertFalse(Schema::hasTable('airlines'));
         $this->assertTrue(Schema::hasColumn('flights', 'name'));
     }
+
+    public function testABarePendingOptionFiltersTheListWithoutChangingTheExitCode(): void
+    {
+        $this->artisan('migrate:status', ['--path' => __DIR__ . '/Fixtures/status', '--realpath' => true, '--pending' => null])
+            ->assertOutputMissing('2024_01_01_000000_create_airlines_table')
+            ->assertOutputContains('2024_01_02_000000_create_flights_table')
+            ->assertSuccessful();
+    }
 }

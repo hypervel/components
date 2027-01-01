@@ -155,6 +155,21 @@ class DatabaseMigrationRefreshCommandTest extends TestCase
         $console->received('find')->never();
     }
 
+    #[TestWith(['abc'])]
+    #[TestWith(['0'])]
+    #[TestWith([''])]
+    #[TestWith([null])]
+    public function testAnInvalidStepIsRejectedBeforeAnyChildCommandRuns(?string $step): void
+    {
+        $command = new RefreshCommand;
+        $command->setHypervel(new ApplicationDatabaseRefreshStub(['path.database' => __DIR__]));
+        $command->setApplication($console = Double::for(new ConsoleApplication)->passthru());
+
+        $this->assertSame(1, $this->runCommand($command, ['--step' => $step]));
+
+        $console->received('find')->never();
+    }
+
     public function testRefreshCommandExitsWhenProhibited(): void
     {
         $command = new RefreshCommand;

@@ -57,7 +57,14 @@ class StatusCommand extends BaseCommand
     {
         $paths = $this->getMigrationPaths();
 
-        return $this->migrator->usingConnection($this->option('database'), function () use ($paths) {
+        // A bare --pending only filters the list. A value is the exit code to return while migrations are pending.
+        $pending = $this->option('pending');
+        $pendingOnly = $pending !== false;
+        $pendingExitCode = $pending === false || $pending === null
+            ? null
+            : $this->optionInteger('pending', minimum: 1, maximum: 255);
+
+        return $this->migrator->usingConnection($this->option('database'), function () use ($paths, $pendingOnly, $pendingExitCode) {
             if (! $this->migrator->repositoryExists()) {
                 $this->components->error('Migration table not found.');
 
@@ -69,7 +76,7 @@ class StatusCommand extends BaseCommand
             $batches = $this->migrator->getRepository()->getMigrationBatches();
 
             $migrations = $this->getStatusFor($ran, $batches, $paths)
-                ->when($this->option('pending') !== false, fn ($collection) => $collection->filter(function ($migration) {
+                ->when($pendingOnly, fn ($collection) => $collection->filter(function ($migration) {
                     return (new Stringable($migration[1]))->contains('Pending');
                 }));
 
@@ -84,17 +91,14 @@ class StatusCommand extends BaseCommand
                     );
 
                 $this->newLine();
-            } elseif ($this->option('pending') !== false) {
+            } elseif ($pendingOnly) {
                 $this->components->info('No pending migrations');
             } else {
                 $this->components->info('No migrations found');
             }
 
-            if ($this->option('pending') && $migrations->some(fn ($m) => (new Stringable($m[1]))->contains('Pending'))) {
-                return (int) $this->option('pending');
-            }
-
-            return self::SUCCESS;
+            // An exit code implies the filter, so any row left is a pending migration.
+            return $pendingExitCode !== null && $migrations->isNotEmpty() ? $pendingExitCode : self::SUCCESS;
         });
     }
 

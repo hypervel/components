@@ -11,6 +11,7 @@ use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -53,6 +54,20 @@ class DatabaseMigrationStatusCommandTest extends TestCase
         $this->assertSame(1, $this->runCommand($command, ['--path' => ['']]));
 
         $migrator->unused();
+    }
+
+    #[TestWith(['abc'])]
+    #[TestWith(['0'])]
+    #[TestWith(['256'])]
+    #[TestWith([''])]
+    public function testAnInvalidPendingExitCodeIsRejectedBeforeTheDatabaseIsOpened(string $exitCode): void
+    {
+        $migrator = Double::for(Migrator::class)->strict();
+        $command = new StatusCommand($migrator);
+        $command->setHypervel(new ApplicationDatabaseStatusStub(['path.database' => __DIR__]));
+        $migrator->expects('paths')->returns([]);
+
+        $this->assertSame(1, $this->runCommand($command, ['--pending' => $exitCode]));
     }
 
     protected function runCommand($command, array $input = []): int
