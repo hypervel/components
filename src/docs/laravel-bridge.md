@@ -50,7 +50,7 @@ Use a dedicated queue for jobs that Hypervel will process. In this example, the 
 <a name="configuring-redis"></a>
 ### Configuring Redis
 
-Use the same queue and cache database settings in both applications. Match Hypervel's [coordination store](/docs/{{version}}/cache#coordination-store) to Laravel's signal store for pause and restart commands. Configure unique-job and overlap locks separately. This example uses standalone Redis with PhpRedis.
+Match Hypervel's [coordination store](/docs/{{version}}/cache#coordination-store) to Laravel's cache store by name, prefix and connection for signals and job locks. This example uses standalone Redis with PhpRedis.
 
 ```ini
 REDIS_HOST=127.0.0.1
@@ -67,7 +67,7 @@ REDIS_CACHE_DB=1
 
 Both applications use database `1` for cache values and database `0` for queues and locks. Configure locks separately so both clients produce `shop:_lock:<name>` while cache values keep the `shop:` prefix.
 
-- **Hypervel** — Set `REDIS_CACHE_LOCK_CONNECTION=default`. The cache store adds `_lock:` to lock keys.
+- **Hypervel** — Set `CACHE_COORDINATION_STORE=redis` and `REDIS_CACHE_LOCK_CONNECTION=default`. Clearing this shared store also erases control signals. The cache store adds `_lock:` to lock keys.
 - **Laravel** — In `config/database.php`, copy the `default` Redis connection to `locks` and set its `prefix` to `shop:_lock:`. Set `REDIS_CACHE_LOCK_CONNECTION=locks`.
 
 Keep serialization settings aligned. If you customize prefixes, match the full physical keys for values and locks separately. On Redis Cluster, both frameworks automatically tag queue names that lack a hash tag.

@@ -40,6 +40,7 @@ class PackageMetadataTest extends TestCase
         );
 
         $this->assertSame($internalConstraint, $composer['require']['hypervel/routing']);
+        $this->assertSame($internalConstraint, $composer['require']['hypervel/cache']);
 
         foreach (['hypervel/guzzle', 'psr/log', 'symfony/http-kernel'] as $dependency) {
             $this->assertArrayHasKey($dependency, $rootComposer['require']);
@@ -48,7 +49,6 @@ class PackageMetadataTest extends TestCase
         }
 
         $this->assertArrayNotHasKey('hypervel/auth', $composer['require']);
-        $this->assertArrayNotHasKey('hypervel/cache', $composer['require']);
 
         foreach (['hypervel/redis', 'ably/pubsub-server', 'pusher/pusher-php-server', 'symfony/http-client', 'symfony/mercure', 'web-token/jwt-library'] as $dependency) {
             $this->assertArrayHasKey($dependency, $composer['suggest']);

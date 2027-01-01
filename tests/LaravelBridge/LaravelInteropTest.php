@@ -100,6 +100,8 @@ class LaravelInteropTest extends TestCase
     }
 
     #[WithConfig('laravel-bridge.queue', true)]
+    #[WithConfig('cache.stores.array', ['driver' => 'worker-array'])]
+    #[WithConfig('cache.coordination_store', 'array')]
     public function testLaravelPayloadRunsWithItsOwnContextAndAFreshNativeHandler(): void
     {
         $resolutions = 0;
@@ -132,12 +134,12 @@ class LaravelInteropTest extends TestCase
         });
 
         $job = new RecordOrder(42);
-        $this->assertTrue((new UniqueLock(Cache::store()))->acquireForDispatch($job));
+        $this->assertTrue((new UniqueLock($this->app->make('cache')))->acquireForDispatch($job));
         $this->app->make('queue')->connection('sync')->push($job);
 
         $name = hash('xxh128', 'orders');
         $this->assertSame('Illuminate\Queue\CallQueuedHandler@call', $payload['job']);
-        $this->assertSame('array', JobContext::hidden($payload, 'laravel_unique_job_cache_store'));
+        $this->assertSame('worker-array', JobContext::hidden($payload, 'laravel_unique_job_cache_store'));
         $this->assertSame("laravel_unique_job:{$name}:42", JobContext::hidden($payload, 'laravel_unique_job_key'));
         $this->assertNotEmpty($job->uniqueLockOwner);
         $this->assertSame(serialize($job->uniqueLockOwner), $payload['illuminate:log:context']['hidden']['laravel_unique_job_lock_owner']);

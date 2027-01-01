@@ -479,9 +479,9 @@ When models are passed in a plain PHP array, their full attributes and loaded re
 ### Unique Jobs
 
 > [!WARNING]
-> Unique jobs require a cache driver that supports [locks](/docs/{{version}}/cache#atomic-locks). Currently, the `redis`, `database`, `file`, `swoole`, `array`, and `worker-array` cache drivers support atomic locks.
+> Unique jobs use the [coordination store](/docs/{{version}}/cache#coordination-store) by default. Dispatchers and workers must share the same lock store.
 
-The lock is acquired where the job is dispatched and released by the worker that processes it, so the cache store must be shared by both processes. Otherwise, duplicates may be queued and the original lock may remain held after processing. The `array` store is local to one coroutine, `worker-array` to one process, and `swoole` to workers of the same server. For separate queue workers or multiple servers, use a store shared by all of them, such as Redis or a database.
+A local store can admit duplicates and leave a lock held after the worker finishes. Use Redis or a shared database across servers.
 
 > [!WARNING]
 > Unique job constraints do not apply to jobs within batches.
@@ -536,9 +536,6 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUnique
 ```
 In the example above, the `UpdateSearchIndex` job is unique by a product ID. So, any new dispatches of the job with the same product ID will be ignored until the existing job has completed processing. In addition, if the existing job is not processed within one hour, the unique lock will be released and another job with the same unique key can be dispatched to the queue.
 
-> [!WARNING]
-> If your application dispatches jobs from multiple web servers or containers, you should ensure that all of your servers are communicating with the same central cache server so that Hypervel can accurately determine if a job is unique.
-
 <a name="keeping-jobs-unique-until-processing-begins"></a>
 #### Keeping Jobs Unique Until Processing Begins
 
@@ -559,7 +556,7 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUniqueUntilProcessing
 <a name="unique-job-locks"></a>
 #### Unique Job Locks
 
-Behind the scenes, when a `ShouldBeUnique` job is dispatched, Hypervel attempts to acquire a [lock](/docs/{{version}}/cache#atomic-locks) with the `uniqueId` key. If the lock is already held, the job is not dispatched. This lock is released when the job completes processing or fails all of its retry attempts. By default, Hypervel will use the default cache driver to obtain this lock. However, if you wish to use another driver for acquiring the lock, you may define a `uniqueVia` method that returns the cache driver that should be used:
+Dispatching a `ShouldBeUnique` job acquires a [lock](/docs/{{version}}/cache#atomic-locks) on the [coordination store](/docs/{{version}}/cache#coordination-store). A held lock prevents dispatch. The worker releases the lock when the job finishes or exhausts its retries. To override the store, return a shared cache repository from `uniqueVia()`.
 
 ```php
 use Hypervel\Contracts\Cache\Repository;
@@ -653,7 +650,7 @@ class UpdateSearchIndex implements ShouldQueue
 
 You may also set the maximum wait dynamically with a public `$debounceMaxWait` property on the job. When set to a non-null value, `$debounceMaxWait` takes precedence over the `maxWait` argument of the `DebounceFor` attribute.
 
-You may customize the cache store used for debounce tracking by defining a `debounceVia` method on your job:
+Debounce tracking uses the [coordination store](/docs/{{version}}/cache#coordination-store). To override it, return a shared repository from `debounceVia()`. With a stack or memoized repository, the worker checks the authoritative layer for the current owner.
 
 ```php
 use Hypervel\Contracts\Cache\Repository;
@@ -669,9 +666,6 @@ If a debounced job is superseded by a newer dispatch, Hypervel will dispatch the
 
 > [!WARNING]
 > Debounced jobs and unique jobs are mutually exclusive. A job using the `DebounceFor` attribute should not implement `ShouldBeUnique`.
-
-> [!WARNING]
-> If your application dispatches debounced jobs from multiple web servers or containers, you should ensure that all of your servers are communicating with the same central cache server.
 
 > [!WARNING]
 > Debouncing is a best-effort way to coalesce work, not a guarantee that only one matching job will run. Concurrent dispatch and cleanup, including cleanup after a failed or rolled-back dispatch, may allow more than one matching job to run. Dispatch during middleware and failed-dispatch cleanup may also extend an active `maxWait` window. Debounced jobs should be idempotent.
@@ -891,7 +885,7 @@ public function middleware(): array
 ```
 
 - Pass a string, integer or enum key. Backed enums use their value and unit enums use their case name. Use `''` for one lock across all jobs of the same type.
-- Choose a [lock-capable cache store](/docs/{{version}}/cache#atomic-locks) shared by all participating workers. The default cache store applies unless you call `store()`. Separate worker processes cannot coordinate through `array`, `worker-array` or separate Swoole tables.
+- Choose a [lock-capable cache store](/docs/{{version}}/cache#atomic-locks) shared by all participating workers. The [coordination store](/docs/{{version}}/cache#coordination-store) applies unless you call `store()`. Separate worker processes cannot coordinate through `array`, `worker-array` or separate Swoole tables.
 - On contention the job returns to the queue immediately by default. `releaseAfter()` takes a delay in seconds or a retry date. Each release consumes an attempt, so configure [enough attempts](#max-attempts). Use `dontRelease()` to discard the overlapping job.
 
 <a name="sharing-lock-keys"></a>

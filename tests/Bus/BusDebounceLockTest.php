@@ -6,10 +6,12 @@ namespace Hypervel\Tests\Bus;
 
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\Cache\StackStore;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Engine\Channel;
 use Hypervel\Queue\Attributes\DebounceFor;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -29,7 +31,7 @@ class BusDebounceLockTest extends TestCase
     public function testCurrentOwnerMayBeRetrievedWithOneCacheRead(): void
     {
         $cache = new CacheRepository(new ConcurrentDebounceStore);
-        $lock = new DebounceLock($cache);
+        $lock = new DebounceLock(CoordinationCache::using($cache));
         $job = new BusDebounceLockJob('entity-1');
 
         $cache->put(DebounceLock::getKey($job), 'owner-token', 300);
@@ -37,10 +39,35 @@ class BusDebounceLockTest extends TestCase
         $this->assertSame('owner-token', $lock->getCurrentOwner($job));
     }
 
+    public function testStaleUpperLayerCannotHideOrDeleteANewerDebounceOwner(): void
+    {
+        $shared = new WorkerArrayStore;
+        $local = new CacheRepository(new StackStore([new WorkerArrayStore, $shared]));
+        $remote = new CacheRepository(new StackStore([new WorkerArrayStore, $shared]));
+        $job = new class($local) {
+            public function __construct(private readonly Cache $cache)
+            {
+            }
+
+            public function debounceVia(): Cache
+            {
+                return $this->cache;
+            }
+        };
+        $lock = new DebounceLock(CoordinationCache::make());
+        $key = DebounceLock::getKey($job);
+        $local->put($key, 'old', 300);
+        $remote->put($key, 'new', 300);
+
+        $lock->release($job, 'old');
+
+        $this->assertSame('new', $lock->getCurrentOwner($job));
+    }
+
     public function testConcurrentFirstDispatchesDoNotOverwriteTheMaxWaitAnchor(): void
     {
         $store = new ConcurrentDebounceStore;
-        $lock = new DebounceLock(new CacheRepository($store));
+        $lock = new DebounceLock(CoordinationCache::using(new CacheRepository($store)));
 
         $results = parallel([
             fn (): array => $lock->acquire(new BusDebounceLockJob('entity-1')),
@@ -82,7 +109,7 @@ class BusDebounceLockTest extends TestCase
         $cache->expects('forget')->never();
 
         try {
-            (new DebounceLock($cache))->acquire($job);
+            (new DebounceLock(CoordinationCache::using($cache)))->acquire($job);
             $this->fail('Expected the maximum-wait read failure was not thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame($canceled ? $cleanupFailure : $failure, $exception);

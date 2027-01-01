@@ -17,7 +17,6 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -274,19 +273,13 @@ class Schedule
 
     /**
      * Dispatch the given unique job to the queue.
-     *
-     * @throws RuntimeException
      */
     protected function dispatchUniqueJobToQueue(object $job, ?string $queue, ?string $connection): void
     {
-        if (! Container::getInstance()->has(Cache::class)) {
-            throw new RuntimeException('Cache driver not available. Scheduling unique jobs not supported.');
-        }
-
         // @phpstan-ignore method.notFound (queued jobs use the Queueable trait)
         $job = $job->onConnection($connection)->onQueue($queue);
 
-        $lock = new UniqueLock(Container::getInstance()->make(Cache::class));
+        $lock = new UniqueLock($this->cache);
 
         if (! $lock->acquireForDispatch($job)) {
             if (Container::getInstance()->bound(EventDispatcher::class)) {

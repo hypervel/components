@@ -9,6 +9,7 @@ use Exception;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
@@ -64,14 +65,14 @@ class UniqueJobTest extends QueueTestCase
         parent::defineEnvironment($app);
 
         $config = $app->make('config');
-        $config->set('cache.default', 'database');
+        $config->set('cache.coordination_store', 'database');
         $config->set('cache.stores.custom_unique', ['driver' => 'custom_unique']);
         $config->set('queue.default', env('QUEUE_CONNECTION', 'database'));
     }
 
     public function testNegativeUniqueLockLifetimeIsRejectedBeforeAccessingTheStore(): void
     {
-        $lock = new UniqueLock(Double::for(Cache::class)->strict());
+        $lock = new UniqueLock(Double::for(CacheManager::class)->strict());
 
         $this->expectException(InvalidArgumentException::class);
         $lock->acquireForDispatch(new #[UniqueFor(-1)] class extends UniqueTestJob {});
@@ -86,7 +87,7 @@ class UniqueJobTest extends QueueTestCase
         Bus::assertDispatched(UniqueTestJob::class);
 
         $this->assertFalse(
-            $this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
+            $this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
         );
 
         Bus::assertDispatchedTimes(UniqueTestJob::class);
@@ -95,7 +96,7 @@ class UniqueJobTest extends QueueTestCase
         Bus::assertDispatchedTimes(UniqueTestJob::class);
 
         $this->assertFalse(
-            $this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
+            $this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
         );
     }
 
@@ -134,7 +135,7 @@ class UniqueJobTest extends QueueTestCase
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     public function testLockIsReleasedForFailedJobs(): void
@@ -147,7 +148,7 @@ class UniqueJobTest extends QueueTestCase
             dispatch_sync($job = new UniqueTestFailJob);
         } finally {
             $this->assertTrue($job::$handled);
-            $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+            $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
         }
     }
 
@@ -159,18 +160,18 @@ class UniqueJobTest extends QueueTestCase
 
         dispatch($job = new UniqueTestRetryJob);
 
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         UniqueTestRetryJob::$handled = false;
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     public function testLockIsNotReleasedForJobReleases(): void
@@ -180,18 +181,18 @@ class UniqueJobTest extends QueueTestCase
         UniqueTestReleasedJob::$handled = false;
         dispatch($job = new UniqueTestReleasedJob);
 
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         UniqueTestReleasedJob::$handled = false;
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertFalse($job::$handled);
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     public function testLockCanBeReleasedBeforeProcessing(): void
@@ -202,12 +203,12 @@ class UniqueJobTest extends QueueTestCase
 
         dispatch($job = new UniqueUntilStartTestJob);
 
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     public function testRetryOfUniqueUntilProcessingJobDoesNotReleaseSubsequentLock(): void
@@ -216,18 +217,18 @@ class UniqueJobTest extends QueueTestCase
 
         dispatch($job = new UniqueUntilProcessingRetryJob);
 
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 60)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 60)->get());
 
         UniqueUntilProcessingRetryJob::$handled = false;
         $this->runQueueWorkerCommand(['--once' => true]);
 
         $this->assertTrue($job::$handled);
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     public function testRetryOfOwnerlessUniqueUntilProcessingJobDoesNotReleaseSubsequentLock(): void
@@ -238,11 +239,11 @@ class UniqueJobTest extends QueueTestCase
 
         $this->runQueueWorkerCommand(['--once' => true]);
 
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 60)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey($job), 60)->get());
 
         $this->runQueueWorkerCommand(['--once' => true]);
 
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     #[DataProvider('missingModelCacheRepositories')]
@@ -258,7 +259,7 @@ class UniqueJobTest extends QueueTestCase
         $job = $repository === 'default'
             ? new UniqueTestSerializesModelsJob($user)
             : new UniqueViaSerializesModelsJob($user, $repository);
-        $cache = $repository === 'default' ? $this->app->get(Cache::class) : $job->uniqueVia();
+        $cache = $repository === 'default' ? $this->coordinationStore() : $job->uniqueVia();
 
         $this->expectException(ModelNotFoundException::class);
 
@@ -289,8 +290,8 @@ class UniqueJobTest extends QueueTestCase
         /** @var User $user */
         $user = UserFactory::new()->create();
         $job = new UniqueTestSerializesModelsJob($user);
-        $cache = $this->app->get(Cache::class);
-        $lock = new UniqueLock($cache);
+        $cache = $this->coordinationStore();
+        $lock = new UniqueLock($this->app->make(CacheManager::class));
 
         dispatch($job);
 
@@ -318,7 +319,7 @@ class UniqueJobTest extends QueueTestCase
 
         dispatch($job = new NestedUniqueParentJob);
 
-        $cache = $this->app->get(Cache::class);
+        $cache = $this->coordinationStore();
         $this->assertFalse($cache->lock($this->getLockKey($job), 10)->get());
 
         $this->runQueueWorkerCommand(['--once' => true]);
@@ -354,7 +355,7 @@ class UniqueJobTest extends QueueTestCase
         });
 
         $this->assertTrue(
-            $this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
+            $this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
         );
     }
 
@@ -396,7 +397,7 @@ class UniqueJobTest extends QueueTestCase
         });
 
         $this->assertTrue(
-            $this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
+            $this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
         );
     }
 
@@ -411,7 +412,7 @@ class UniqueJobTest extends QueueTestCase
         });
 
         $this->assertTrue(
-            $this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
+            $this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
         );
     }
 
@@ -430,7 +431,7 @@ class UniqueJobTest extends QueueTestCase
 
         $this->assertSame($manager, Queue::getFacadeRoot());
         $this->assertTrue(
-            $this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
+            $this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get()
         );
     }
 
@@ -473,7 +474,7 @@ class UniqueJobTest extends QueueTestCase
 
         dispatch($job = new UniqueTestAfterCommitJob);
 
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
 
         $failure = new Exception('Rollback.');
         $caught = null;
@@ -489,19 +490,19 @@ class UniqueJobTest extends QueueTestCase
         }
 
         $this->assertSame($failure, $caught);
-        $this->assertFalse($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
+        $this->assertFalse($this->coordinationStore()->lock($this->getLockKey($job), 10)->get());
     }
 
     public function testRolledBackQueuedListenerReleasesItsUniqueLock(): void
     {
         $this->markTestSkippedWhenUsingSyncQueueDriver();
 
-        config()->set('cache.default', 'array');
+        config()->set('cache.coordination_store', 'worker-array');
 
         Event::listen(UniqueTestEvent::class, UniqueTestAfterCommitListener::class);
 
         $size = Queue::size();
-        $lock = $this->app->get(Cache::class)->lock(
+        $lock = $this->coordinationStore()->lock(
             'hypervel:queue:unique:' . hash('xxh128', UniqueTestAfterCommitListener::class) . ':'
         );
         $failure = new Exception('Rollback.');
@@ -558,7 +559,7 @@ class UniqueJobTest extends QueueTestCase
 
         $this->assertInstanceOf(RuntimeException::class, $caught);
         $this->assertSame('Queue unavailable.', $caught->getMessage());
-        $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey(UniqueTestJob::class), 10)->get());
+        $this->assertTrue($this->coordinationStore()->lock($this->getLockKey(UniqueTestJob::class), 10)->get());
     }
 
     public function testListenerLockIsReleasedWhenPushingToTheQueueFails(): void
@@ -595,7 +596,12 @@ class UniqueJobTest extends QueueTestCase
 
         $lockKey = 'hypervel:queue:unique:' . hash('xxh128', UniqueTestFailingPushListener::class) . ':';
 
-        $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->get());
+        $this->assertTrue($this->coordinationStore()->lock($lockKey, 10)->get());
+    }
+
+    private function coordinationStore(): Cache
+    {
+        return $this->app->make(CacheManager::class)->coordinationStore();
     }
 
     /**
@@ -617,7 +623,7 @@ class UniqueJobTest extends QueueTestCase
         Bus::assertDispatched(UniqueTestJobWithDisplayName::class);
 
         $this->assertFalse(
-            $this->app->get(Cache::class)->lock($lockKey, 10)->get()
+            $this->coordinationStore()->lock($lockKey, 10)->get()
         );
 
         Bus::assertDispatchedTimes(UniqueTestJobWithDisplayName::class);
@@ -626,7 +632,7 @@ class UniqueJobTest extends QueueTestCase
         Bus::assertDispatchedTimes(UniqueTestJobWithDisplayName::class);
 
         $this->assertFalse(
-            $this->app->get(Cache::class)->lock($lockKey, 10)->get()
+            $this->coordinationStore()->lock($lockKey, 10)->get()
         );
     }
 

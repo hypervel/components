@@ -7,16 +7,15 @@ namespace Hypervel\Tests\Queue;
 use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
-use Hypervel\Cache\Repository;
-use Hypervel\Cache\WorkerArrayStore;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Queue\NullQueue;
 use Hypervel\Queue\QueueRoutes;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -48,7 +47,7 @@ class QueueNullQueueTest extends TestCase
     public function testPendingDispatchReleasesUniqueLockWhenNullQueueAcceptsNothing(): void
     {
         $container = new Container;
-        $cache = new Repository(new WorkerArrayStore, ['store' => 'worker-array']);
+        $manager = CoordinationCache::make();
         $queue = new NullQueue;
         $queue->setContainer($container);
 
@@ -56,7 +55,7 @@ class QueueNullQueueTest extends TestCase
         $routes->expects('resolveConnection')->returns(null);
         $routes->expects('getQueue')->returns(null);
 
-        $container->instance(CacheContract::class, $cache);
+        $container->instance(CacheManager::class, $manager);
         $container->instance('queue.routes', $routes);
         $container->instance(Dispatcher::class, new BusDispatcher($container, static fn () => $queue));
         Container::setInstance($container);
@@ -65,7 +64,7 @@ class QueueNullQueueTest extends TestCase
         $pendingDispatch = new PendingDispatch($job);
         unset($pendingDispatch);
 
-        $this->assertTrue((new UniqueLock($cache))->acquire(new NullQueueUniqueJob));
+        $this->assertTrue((new UniqueLock($manager))->acquire(new NullQueueUniqueJob));
     }
 }
 

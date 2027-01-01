@@ -6,8 +6,8 @@ namespace Hypervel\Queue\Middleware;
 
 use ArgumentCountError;
 use DateTimeInterface;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueProtocol;
 use Hypervel\Support\FailureReporter;
@@ -83,9 +83,9 @@ class WithoutOverlapping
     public function handle(mixed $job, callable $next): mixed
     {
         $container = Container::getInstance();
-        $lock = $container->make(CacheFactory::class)
-            ->store($this->storeName)
-            ->lock($this->getLockKey($job), $this->lockSeconds);
+        $manager = $container->make(CacheManager::class);
+        $cache = $this->storeName === null ? $manager->coordinationStore() : $manager->store($this->storeName);
+        $lock = $cache->lock($this->getLockKey($job), $this->lockSeconds);
 
         if ($lock->get()) {
             try {

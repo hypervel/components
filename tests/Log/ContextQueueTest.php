@@ -25,6 +25,7 @@ use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\SyncQueue;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -517,7 +518,7 @@ class ContextQueueTest extends TestCase
     private function acquireUniqueJob(ContextQueueUniqueJob $job): void
     {
         $this->assertTrue(
-            (new UniqueLock(new CacheRepository(new WorkerArrayStore)))->acquireForDispatch($job)
+            (new UniqueLock(CoordinationCache::using(new CacheRepository(new WorkerArrayStore))))->acquireForDispatch($job)
         );
     }
 }
