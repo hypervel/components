@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\JmesPath\Console;
 
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
@@ -55,7 +54,7 @@ class SearchCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(JmesPath $jmespath, Filesystem $files, Repository $config): int
+    public function handle(JmesPath $jmespath, Filesystem $files): int
     {
         $source = $this->argument('expression');
         $associative = $this->option('associative');
@@ -71,9 +70,7 @@ class SearchCommand extends Command
         }
 
         $workUnits = $this->option('work-units');
-        if ($workUnits === null) {
-            $workUnits = $config->integer('jmespath.work_units');
-        } else {
+        if ($workUnits !== null) {
             $workUnits = filter_var($workUnits, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
             if ($workUnits === false) {
                 return $this->writeError('--work-units must be a non-negative integer.');

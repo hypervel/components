@@ -22,7 +22,7 @@ Install the package with `composer require hypervel/jmespath`. It needs the `mbs
 | List what is wrong with an expression | `$jmespath->validate($source)` | A list of messages, empty when valid |
 | Check submitted input | `new JmesPathExpression($jmespath)` validation rule | One validation error per problem |
 | Rebuild from a stored tree | `$jmespath->restore($source, $ast)` | An `Expression`, without the compile checks |
-| Compile without configuration, functions or cache | `Expression::compile($source)` | An `Expression` with the default limits |
+| Compile without configuration, functions or cache | `Expression::compile($source)` | An `Expression` with the default limits and budget |
 
 ## Search a document
 
@@ -57,7 +57,7 @@ foreach ($batches as $json) {
 }
 ```
 
-An `Expression` can be searched any number of times, including from concurrent coroutines. Each search has its own state and budget. A search on an `Expression` spends 250,000 units unless you pass `workUnits`. Only `$jmespath->search()` reads the configured budget.
+An `Expression` can be searched any number of times, including from concurrent coroutines. Each search has its own state and budget. An `Expression` from `$jmespath->compile()` or `$jmespath->restore()` spends at most the configured `work_units` unless you pass `workUnits` to `search()`. One from `Expression::compile()` or `Expression::fromAst()` spends 250,000 units unless you give those methods or the search another budget.
 
 ## Keep an outer value with `let`
 
@@ -102,7 +102,7 @@ $expression = $this->jmespath->compile($source, new ExpressionLimits(bytes: 2_04
 | `nodes` | 512 | Nodes in the parsed expression |
 | `depth` | 32 | Nesting, parentheses included |
 
-The work budget bounds each search. Change the default with `work_units` in the config file or pass one for a single search.
+The work budget bounds each search. Change the default with `work_units` in the config file or pass one for a single search. Each limit and the configured `work_units` must be at least 1, and a lower value throws `InvalidArgumentException` when the service or the limits are created.
 
 ```php
 $result = $this->jmespath->search($source, $data, workUnits: 1_000_000);
@@ -206,7 +206,7 @@ try {
 
 ## Tune the expression cache
 
-`cache.bytes` sets about how much memory each worker may hold in compiled expressions, 16 MiB by default. The least recently used expressions are dropped to make room. An expression larger than the whole cache is compiled but not kept, and failed compilations are never cached. Expressions compiled with different limits or modes are cached separately. Set `cache.bytes` to `0` to disable the cache.
+`cache.bytes` sets about how much memory each worker may hold in compiled expressions, 16 MiB by default. The least recently used expressions are dropped to make room. An expression larger than the whole cache is compiled but not kept, and failed compilations are never cached. Expressions compiled with different limits or modes are cached separately. Set `cache.bytes` to `0` to disable the cache. A negative value is rejected.
 
 ## Search from the command line
 

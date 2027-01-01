@@ -8,6 +8,8 @@ use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\JmesPath;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use WeakReference;
 
 use function json_decode;
@@ -114,6 +116,45 @@ class JmesPathTest extends TestCase
         $this->expectException(ExpressionBudgetExceededException::class);
 
         $jmespath->search('items[*]', $data);
+    }
+
+    public function testCompiledAndRestoredExpressionsSpendTheConfiguredBudget(): void
+    {
+        config()->set('jmespath.work_units', 50);
+        $jmespath = $this->app->make(JmesPath::class);
+        $data = ['items' => range(1, 100)];
+
+        $compiled = $jmespath->compile('items[*]');
+        $restored = $jmespath->restore('items[*]', $compiled->ast);
+        $exhausted = 0;
+
+        foreach ([$compiled, $restored] as $expression) {
+            $this->assertSame(range(1, 100), $expression->search($data, 1_000));
+
+            try {
+                $expression->search($data);
+            } catch (ExpressionBudgetExceededException) {
+                ++$exhausted;
+            }
+        }
+
+        $this->assertSame(2, $exhausted);
+        $this->assertSame(range(1, 100), Expression::compile('items[*]')->search($data));
+    }
+
+    #[TestWith(['jmespath.limits.bytes', 0, 'Each expression limit must be at least 1.'])]
+    #[TestWith(['jmespath.limits.nodes', 0, 'Each expression limit must be at least 1.'])]
+    #[TestWith(['jmespath.limits.depth', -1, 'Each expression limit must be at least 1.'])]
+    #[TestWith(['jmespath.work_units', 0, 'The jmespath.work_units setting must be at least 1.'])]
+    #[TestWith(['jmespath.cache.bytes', -1, 'The jmespath.cache.bytes setting must be 0 or greater.'])]
+    public function testRejectsSettingsThatCouldNeverCompileOrSearch(string $key, int $value, string $message): void
+    {
+        config()->set($key, $value);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->app->make(JmesPath::class);
     }
 
     public function testRegisteredFunctionsApplyToLaterExpressions(): void

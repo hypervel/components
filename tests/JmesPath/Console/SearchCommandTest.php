@@ -124,6 +124,19 @@ class SearchCommandTest extends TestCase
         ];
     }
 
+    public function testSearchesWithTheConfiguredBudgetWithoutTheOption(): void
+    {
+        config()->set('jmespath.work_units', 10);
+
+        [$exitCode, , $error] = $this->search(
+            ['expression' => 'items[*]'],
+            '{"items": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}',
+        );
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame("The JMESPath expression exceeded its budget of [10] work units.\n", $error);
+    }
+
     /**
      * Run the command with the given standard input.
      *

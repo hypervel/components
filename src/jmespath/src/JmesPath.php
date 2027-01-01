@@ -9,6 +9,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\InvalidExpressionException;
 use Hypervel\Support\Attributes\BootOnly;
+use InvalidArgumentException;
 
 use function array_key_first;
 use function hash;
@@ -72,6 +73,15 @@ final class JmesPath
         );
         $this->workUnits = $config->integer('jmespath.work_units');
         $this->capacity = $config->integer('jmespath.cache.bytes');
+
+        if ($this->workUnits < 1) {
+            throw new InvalidArgumentException('The jmespath.work_units setting must be at least 1.');
+        }
+
+        if ($this->capacity < 0) {
+            throw new InvalidArgumentException('The jmespath.cache.bytes setting must be 0 or greater.');
+        }
+
         $this->functions = new ExpressionFunctions;
         $this->seed = random_int(1, PHP_INT_MAX);
     }
@@ -91,7 +101,7 @@ final class JmesPath
         // Compiling rejects an oversized source before scanning it, so the cache
         // must not hash it first.
         if (strlen($source) > $limits->bytes) {
-            return Expression::compile($source, $limits, $associative, $this->functions);
+            return Expression::compile($source, $limits, $associative, $this->functions, $this->workUnits);
         }
 
         $key = $this->key(
@@ -100,7 +110,7 @@ final class JmesPath
         );
 
         return $this->cached($key)
-            ?? $this->remember($key, Expression::compile($source, $limits, $associative, $this->functions));
+            ?? $this->remember($key, Expression::compile($source, $limits, $associative, $this->functions, $this->workUnits));
     }
 
     /**
@@ -122,7 +132,7 @@ final class JmesPath
             return $expression;
         }
 
-        return $this->remember($key, Expression::fromAst($source, $ast, $associative, $this->functions));
+        return $this->remember($key, Expression::fromAst($source, $ast, $associative, $this->functions, $this->workUnits));
     }
 
     /**
@@ -136,8 +146,7 @@ final class JmesPath
      */
     public function search(string $expression, mixed $data, ?int $workUnits = null, bool $associative = false): mixed
     {
-        return $this->compile($expression, associative: $associative)
-            ->search($data, $workUnits ?? $this->workUnits);
+        return $this->compile($expression, associative: $associative)->search($data, $workUnits);
     }
 
     /**
