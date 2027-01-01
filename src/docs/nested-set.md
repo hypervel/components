@@ -981,7 +981,7 @@ The nested array controls parentage. Primary keys identify existing nodes, while
 
 Rebuilding a subtree has the same boundary requirement. If a parentage edge crosses the root's stored bounds, repair the complete tree with `fixTree()` first.
 
-A scoped builder passed to `rebuildSubtree` must likewise match the supplied root's scope.
+A scoped builder passed to `rebuildSubtree` must match the supplied root's scope. Open the transaction on the root's connection. If you loaded the root on `catalog::write`, use that exact connection for the transaction. The rebuild uses it for new children as well as existing nodes.
 
 <a name="scoped-trees"></a>
 ## Scoped Trees

@@ -109,7 +109,7 @@ class QueryBuilder extends EloquentBuilder
         } else {
             $this->ensureConcreteNestedSetScope('scalar lookup');
 
-            $valueQuery = $this->model
+            $valueQuery = $this->treeModel()
                 ->newNestedSetQuery('_n') /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                 ->toBase()
                 ->select('_n.' . $this->model->getRgtName()) /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
@@ -315,7 +315,7 @@ class QueryBuilder extends EloquentBuilder
         } else {
             $this->ensureConcreteNestedSetScope('scalar lookup');
 
-            $valueQuery = $this->model
+            $valueQuery = $this->treeModel()
                 ->newNestedSetQuery('_n') /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                 ->toBase()
                 ->select('_n.' . $this->model->getLftName()) /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
@@ -500,7 +500,7 @@ class QueryBuilder extends EloquentBuilder
         array $nodeData = [],
     ): int {
         $this->ensureConcreteNestedSetScope('node movement');
-        $this->query->useWritePdo();
+        $this->query->requireWriter();
 
         $data = $nodeData ?: $this->newNestedSetLookupQuery()->getNodeData($key, true);
         $lftName = $this->model->getLftName(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
@@ -585,9 +585,23 @@ class QueryBuilder extends EloquentBuilder
      */
     protected function newNestedSetLookupQuery(?string $table = null): self
     {
-        $query = $this->model->newNestedSetQuery($table); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        $query = $this->treeModel()->newNestedSetQuery($table); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
         return $this->query->useWritePdo ? $query->useWritePdo() : $query;
+    }
+
+    /**
+     * Fresh structural queries must keep the original database after a scoped default changes.
+     *
+     * @return TModel
+     */
+    private function treeModel(): Model
+    {
+        $name = $this->query->getConnection()->getNameWithReadWriteType();
+
+        return $this->model->getConnectionName() === $name
+            ? $this->model
+            : (clone $this->model)->setConnection($name);
     }
 
     /**
@@ -610,6 +624,7 @@ class QueryBuilder extends EloquentBuilder
         }
 
         $this->ensureConcreteNestedSetScope('gap mutation');
+        $this->ensureWritableConnection();
 
         $params = compact('cut', 'height');
 
@@ -1057,13 +1072,13 @@ class QueryBuilder extends EloquentBuilder
             ));
         }
 
-        if (NestedSet::structuralIdentity($this->model) !== NestedSet::structuralIdentity($node)) {
+        if (NestedSet::structuralIdentity($this->treeModel()) !== NestedSet::structuralIdentity($node)) {
             throw new LogicException(sprintf(
                 'Nested set node [%s] uses %s, but query model [%s] uses %s.',
                 $node::class,
                 NestedSet::structuralDescription($node),
                 $this->model::class,
-                NestedSet::structuralDescription($this->model),
+                NestedSet::structuralDescription($this->treeModel()),
             ));
         }
 
@@ -1092,14 +1107,14 @@ class QueryBuilder extends EloquentBuilder
             ));
         }
 
-        if (NestedSet::structuralIdentity($this->model) !== NestedSet::structuralIdentity($root)) {
+        if (NestedSet::structuralIdentity($this->treeModel()) !== NestedSet::structuralIdentity($root)) {
             throw new LogicException(sprintf(
                 'Nested set %s root [%s] uses %s, but query model [%s] uses %s.',
                 $operation,
                 $root::class,
                 NestedSet::structuralDescription($root),
                 $this->model::class,
-                NestedSet::structuralDescription($this->model),
+                NestedSet::structuralDescription($this->treeModel()),
             ));
         }
 
@@ -1147,7 +1162,7 @@ class QueryBuilder extends EloquentBuilder
 
         $crossesBoundary = $root
             ->newNestedSetQuery() /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-            ->useWritePdo()
+            ->requireWriter()
             ->whereIn($parentIdName, $selectedKeys)
             ->whereNotBetween($lftName, $bounds)
             ->exists();
@@ -1198,13 +1213,14 @@ class QueryBuilder extends EloquentBuilder
      */
     public function fixTree(?Model $root = null, array $extraColumns = []): int
     {
+        $this->ensureWritableConnection();
         if ($root === null) {
             $this->ensureConcreteNestedSetScope('repair');
         } else {
             $this->prepareRepairRoot($root, 'subtree repair');
         }
 
-        $model = $root ?? $this->model;
+        $model = $root ?? $this->treeModel();
         $parentIdName = $model->getParentIdName(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         $scopeColumns = $model->getNestedSetScopeAttributes(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         $columns = array_values(array_unique([
@@ -1263,7 +1279,7 @@ class QueryBuilder extends EloquentBuilder
         array $parentOrder,
         ?Model $parent = null,
     ): int {
-        $model = $parent ?? $this->model;
+        $model = $parent ?? $this->treeModel();
         $parentId = $parent?->getKey();
         $cut = $parent ? $parent->getLft() + 1 : 1; /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         $depth = $parent ? $parent->getDepth() + 1 : 0; /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
@@ -1597,13 +1613,14 @@ class QueryBuilder extends EloquentBuilder
      */
     public function rebuildTree(array $data, bool $delete = false, ?Model $root = null): int
     {
+        $this->ensureWritableConnection();
         if ($root === null) {
             $this->ensureConcreteNestedSetScope('rebuild');
         } else {
             $this->prepareRepairRoot($root, 'subtree rebuild');
         }
 
-        $model = $root ?? $this->model;
+        $model = $root ?? $this->treeModel();
         $query = $model
             ->newNestedSetQuery() /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             ->useWritePdo();
@@ -1625,6 +1642,7 @@ class QueryBuilder extends EloquentBuilder
         );
 
         $this->buildRebuildDictionary(
+            $model,
             $roots,
             $childrenByParent,
             $parentOrder,
@@ -1699,6 +1717,7 @@ class QueryBuilder extends EloquentBuilder
      * @param array<array-key, mixed> $scopeAttributes
      */
     protected function buildRebuildDictionary(
+        Model $prototype,
         array &$roots,
         array &$childrenByParent,
         array &$parentOrder,
@@ -1707,13 +1726,13 @@ class QueryBuilder extends EloquentBuilder
         array $scopeAttributes,
         int|string|null $parentId = null,
     ): void {
-        $keyName = $this->model->getKeyName();
+        $keyName = $prototype->getKeyName();
 
         foreach ($data as $itemData) {
             $children = $itemData['children'] ?? null;
 
             if (! isset($itemData[$keyName])) {
-                $model = $this->model->newInstance();
+                $model = $prototype->newInstance();
 
                 // Rebuild owns the tree scope, so a guarded scope attribute still applies.
                 $model->setRawAttributes(array_replace($model->getAttributes(), $scopeAttributes));
@@ -1724,7 +1743,7 @@ class QueryBuilder extends EloquentBuilder
                 $key = $itemData[$keyName];
 
                 if (! isset($existing[$key])) {
-                    throw (new ModelNotFoundException)->setModel($this->model::class, [$key]);
+                    throw (new ModelNotFoundException)->setModel($prototype::class, [$key]);
                 }
 
                 $model = $existing[$key];
@@ -1763,6 +1782,7 @@ class QueryBuilder extends EloquentBuilder
             }
 
             $this->buildRebuildDictionary(
+                $prototype,
                 $roots,
                 $childrenByParent,
                 $parentOrder,

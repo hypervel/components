@@ -277,7 +277,7 @@ trait HasNode
      */
     protected function actionAppendToParentId(int|string $parentId): bool
     {
-        $query = $this->newNestedSetQuery()->useWritePdo();
+        $query = $this->newNestedSetQuery()->requireWriter();
 
         if (static::isSoftDeletable()) {
             $query->withoutTrashed();
@@ -325,7 +325,7 @@ trait HasNode
     protected function getLowerBound(): int
     {
         return (int) $this->newNestedSetQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->max($this->getRgtName());
     }
 
@@ -500,7 +500,7 @@ trait HasNode
 
         // A base read keeps internal reloads from firing retrieved listeners.
         $attributes = $this->newModelQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->whereKey($this)
             ->toBase()
             ->first($columns);
@@ -835,7 +835,7 @@ trait HasNode
         $this->prepareForNestedSetMutation();
 
         $sibling = $this->prevSiblings()
-            ->useWritePdo()
+            ->requireWriter()
             ->defaultOrder('desc')
             ->skip($amount - 1)
             ->first();
@@ -859,7 +859,7 @@ trait HasNode
         $this->prepareForNestedSetMutation();
 
         $sibling = $this->nextSiblings()
-            ->useWritePdo()
+            ->requireWriter()
             ->defaultOrder()
             ->skip($amount - 1)
             ->first();
@@ -944,7 +944,7 @@ trait HasNode
         $this->setRgt($position + $height - 1);
         $this->setDepth(
             $targetDepth
-                ?? $this->newNestedSetQuery()->useWritePdo()->depthForPosition($position),
+                ?? $this->newNestedSetQuery()->requireWriter()->depthForPosition($position),
         );
 
         return true;
@@ -1027,7 +1027,7 @@ trait HasNode
         $chunkSize = $this->getDescendantChunkSize();
         $cursor = null;
 
-        $query->useWritePdo()->orderBy($lftName, $childrenFirst ? 'desc' : 'asc');
+        $query->requireWriter()->orderBy($lftName, $childrenFirst ? 'desc' : 'asc');
 
         do {
             $chunk = clone $query;

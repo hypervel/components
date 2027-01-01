@@ -14,7 +14,9 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_filter;
 use function array_values;
@@ -247,6 +249,51 @@ class NestedSetReadWriteTest extends TestCase
         $this->assertSelectQueriesUseConnection($connection->getQueryLog(), 'write');
     }
 
+    #[TestWith(['moveNode', [2, 6]])]
+    #[TestWith(['makeGap', [1, 2]])]
+    #[TestWith(['fixTree', []])]
+    #[TestWith(['rebuildTree', [[]]])]
+    public function testStructuralWritesRejectReaderQueriesBeforeSql(string $method, array $arguments): void
+    {
+        $name = 'nested_set_split::read';
+        $query = DB::usingConnection($name, static fn () => NestedSetReadWriteNode::query());
+        $connection = DB::connection($name);
+        $connection->enableQueryLog();
+        try {
+            $this->assertThrows(static fn () => $query->{$method}(...$arguments), InvalidArgumentException::class, $name);
+            $this->assertSame([], $connection->getQueryLog());
+        } finally {
+            DB::purge($name);
+        }
+    }
+
+    public function testTreeOperationsKeepTheDatabaseSelectedWhenTheQueryWasBuilt(): void
+    {
+        $query = DB::usingConnection('nested_set_split', static fn () => NestedSetReadWriteNode::query());
+        $query->rebuildTree([['name' => 'new root']]);
+        $this->assertTrue(NestedSetReadWriteNode::on('nested_set_split')->where('name', 'new root')->exists());
+        $this->assertSame(0, $query->fixTree());
+    }
+
+    public function testNewSubtreeNodesRollBackWithTheRootsWriterTransaction(): void
+    {
+        DB::connection('nested_set_split')->statement('PRAGMA busy_timeout = 50');
+        $writer = DB::connection('nested_set_split::write');
+        $writer->beginTransaction();
+
+        try {
+            $root = NestedSetReadWriteNode::on('nested_set_split::write')->findOrFail(3);
+            NestedSetReadWriteNode::on('nested_set_split')->rebuildSubtree($root, [
+                ['name' => 'child', 'children' => [['name' => 'grandchild']]],
+            ]);
+            $this->assertSame(6, $writer->table('nested_set_split_nodes')->count());
+        } finally {
+            $writer->rollBack();
+        }
+
+        $this->assertSame(4, $writer->table('nested_set_split_nodes')->count());
+    }
+
     public function testRepairAndRebuildSelectionsUseTheWriter(): void
     {
         $connection = DB::connection('nested_set_split');
@@ -287,6 +334,8 @@ class NestedSetReadWriteNode extends Model
     public bool $timestamps = false;
 
     protected ?string $table = 'nested_set_split_nodes';
+
+    protected array $fillable = ['name'];
 }
 
 class NestedSetReadWriteEventedNode extends NestedSetReadWriteNode
