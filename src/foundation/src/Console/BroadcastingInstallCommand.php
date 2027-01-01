@@ -120,7 +120,7 @@ class BroadcastingInstallCommand extends Command
 
             $files->replace(
                 $broadcastingRoutesPath,
-                $files->get(__DIR__ . '/stubs/broadcasting-routes.stub'),
+                $files->get(__DIR__ . '/internal-stubs/broadcasting-routes.stub'),
                 $mode
             );
 
@@ -148,10 +148,10 @@ class BroadcastingInstallCommand extends Command
             if (! $files->exists($echoScriptPath = $this->hypervel->resourcePath('js/echo.js'))) {
                 $files->ensureDirectoryExists($this->hypervel->resourcePath('js'));
 
-                $stubPath = __DIR__ . '/stubs/echo-js-' . $this->driver . '.stub';
+                $stubPath = __DIR__ . '/internal-stubs/echo-js-' . $this->driver . '.stub';
 
                 if (! $files->exists($stubPath)) {
-                    $stubPath = __DIR__ . '/stubs/echo-js-reverb.stub';
+                    $stubPath = __DIR__ . '/internal-stubs/echo-js-reverb.stub';
                 }
 
                 $files->replace($echoScriptPath, $files->get($stubPath));
@@ -170,7 +170,7 @@ class BroadcastingInstallCommand extends Command
 
                     $files->replace(
                         $bootstrapScriptPath,
-                        trim($bootstrapScript . PHP_EOL . $files->get(__DIR__ . '/stubs/echo-bootstrap-js.stub')) . PHP_EOL,
+                        trim($bootstrapScript . PHP_EOL . $files->get(__DIR__ . '/internal-stubs/echo-bootstrap-js.stub')) . PHP_EOL,
                         intval($permissions, 8)
                     );
                 }
@@ -187,7 +187,7 @@ class BroadcastingInstallCommand extends Command
 
                     $files->replace(
                         $appScriptPath,
-                        trim($appScript . PHP_EOL . $files->get(__DIR__ . '/stubs/echo-bootstrap-js.stub')) . PHP_EOL,
+                        trim($appScript . PHP_EOL . $files->get(__DIR__ . '/internal-stubs/echo-bootstrap-js.stub')) . PHP_EOL,
                         intval($permissions, 8)
                     );
                 }

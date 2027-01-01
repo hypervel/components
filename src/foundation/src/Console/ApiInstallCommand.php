@@ -65,7 +65,7 @@ class ApiInstallCommand extends Command
                 $mode = intval($permissions, 8);
             }
 
-            $routes = $files->get(__DIR__ . '/stubs/api-routes.stub');
+            $routes = $files->get(__DIR__ . '/internal-stubs/api-routes.stub');
 
             if ($this->option('passport')) {
                 $routes = str_replace('auth:sanctum', 'auth:passport', $routes);

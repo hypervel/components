@@ -425,7 +425,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $apiRoutesPath = $this->app->basePath('routes/api.php');
         $this->createdFiles[] = $apiRoutesPath;
         file_put_contents($apiRoutesPath, 'existing route');
-        $source = dirname((new ReflectionClass(ApiInstallCommand::class))->getFileName()) . '/stubs/api-routes.stub';
+        $source = dirname((new ReflectionClass(ApiInstallCommand::class))->getFileName()) . '/internal-stubs/api-routes.stub';
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$source}].");
         $files->expects('get')->with($source)->throws($readException);

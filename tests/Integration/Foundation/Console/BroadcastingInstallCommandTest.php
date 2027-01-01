@@ -556,7 +556,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $channelsPath = $this->app->basePath('routes/channels.php');
         file_put_contents($channelsPath, 'existing route');
         $source = dirname((new ReflectionClass(BroadcastingInstallCommand::class))->getFileName())
-            . '/stubs/broadcasting-routes.stub';
+            . '/internal-stubs/broadcasting-routes.stub';
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$source}].");
         $files->expects('get')->with($source)->throws($readException);
@@ -682,7 +682,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $echoPath = $this->app->resourcePath('js/echo.js');
         $source = dirname((new ReflectionClass(BroadcastingInstallCommand::class))->getFileName())
-            . '/stubs/echo-js-reverb.stub';
+            . '/internal-stubs/echo-js-reverb.stub';
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$source}].");
         $files->allows('get')->with($source)->throws($readException);
