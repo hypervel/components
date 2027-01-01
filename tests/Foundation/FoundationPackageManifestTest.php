@@ -103,16 +103,12 @@ class FoundationPackageManifestTest extends TestCase
     {
         $manifest = $this->makeManifest();
 
-        // package-a has TestOneServiceProvider
-        // package-b has TestTwoServiceProvider + TestThreeServiceProvider
-        // package-c is dont-discovered by package-a
-        // package-d has no hypervel extra
         $providers = $manifest->providers();
 
         $this->assertContains('Hypervel\Tests\Foundation\Bootstrap\TestOneServiceProvider', $providers);
         $this->assertContains('Hypervel\Tests\Foundation\Bootstrap\TestTwoServiceProvider', $providers);
         $this->assertContains('Hypervel\Tests\Foundation\Bootstrap\TestThreeServiceProvider', $providers);
-        $this->assertNotContains('Hypervel\Tests\Foundation\Bootstrap\TestFourServiceProvider', $providers);
+        $this->assertContains('Hypervel\Tests\Foundation\Bootstrap\TestFourServiceProvider', $providers);
     }
 
     public function testBuildWritesCacheFile(): void
@@ -516,7 +512,7 @@ class FoundationPackageManifestTest extends TestCase
     {
         $basePath = $this->makeTempComposerRoot('duplicate-module-names');
         $this->putInstalledPackages($basePath, [
-            $this->modulePackage('modules/blog'),
+            $this->modulePackage('modules/blog', ['extra' => ['hypervel' => ['dont-discover' => ['acme/blog']]]]),
             $this->modulePackage('acme/blog'),
         ]);
 
@@ -527,6 +523,7 @@ class FoundationPackageManifestTest extends TestCase
         } catch (UnexpectedValueException $exception) {
             $this->assertStringContainsString('Packages [modules/blog] and [acme/blog] both define the module [blog].', $exception->getMessage());
             $this->assertStringContainsString('composer remove', $exception->getMessage());
+            $this->assertStringContainsString('composer.json', $exception->getMessage());
             $this->assertStringContainsString('composer dump-autoload', $exception->getMessage());
         }
     }
@@ -535,13 +532,13 @@ class FoundationPackageManifestTest extends TestCase
     {
         $basePath = $this->makeTempComposerRoot('undiscovered-duplicate-module-name');
         $this->putInstalledPackages($basePath, [
-            $this->modulePackage('modules/blog', ['extra' => ['hypervel' => ['dont-discover' => ['acme/blog']]]]),
+            $this->modulePackage('modules/blog'),
             $this->modulePackage('acme/blog'),
         ]);
 
         $this->assertSame(
             ['modules/blog'],
-            array_keys(PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []))
+            array_keys(PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', ['acme/blog']))
         );
     }
 
@@ -652,8 +649,7 @@ class FoundationPackageManifestTest extends TestCase
 
         $manifest = new PackageManifest($this->filesystem, $basePath, $this->manifestPath);
 
-        // The two modules that are installed but not discovered are missing from the manifest.
-        $this->assertSame(['modules/blog'], array_keys($manifest->modules()));
+        $this->assertSame(['modules/blog', 'modules/quiet'], array_keys($manifest->modules()));
         $this->assertSame(['modules/shop' => $modulesPath . '/shop'], $manifest->uninstalledModules($modulesPath));
         $this->assertSame([], $manifest->uninstalledModules($basePath . '/missing'));
     }
@@ -787,12 +783,11 @@ class FoundationPackageManifestTest extends TestCase
         $this->assertFalse($manifest->hasPackage('vendor-a/nonexistent'));
     }
 
-    public function testHasPackageReturnsFalseForDontDiscoverPackage(): void
+    public function testDependencyCannotExcludeAnotherPackage(): void
     {
         $manifest = $this->makeManifest();
 
-        // package-c is dont-discovered by package-a
-        $this->assertFalse($manifest->hasPackage('vendor-a/package-c'));
+        $this->assertTrue($manifest->hasPackage('vendor-a/package-c'));
     }
 
     public function testDontDiscoverFromProjectComposerJson(): void
@@ -869,7 +864,6 @@ class FoundationPackageManifestTest extends TestCase
         $manifest->ignorePackageDiscoveriesFrom(['*']);
         $manifest->build();
 
-        // The file on disk should contain all packages (minus project/inter-package dont-discover)
         $cached = require $this->manifestPath;
 
         $this->assertArrayHasKey('vendor-a/package-a', $cached);

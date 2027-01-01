@@ -24,7 +24,6 @@ use function array_key_exists;
 use function array_key_last;
 use function array_keys;
 use function array_map;
-use function array_merge;
 use function array_values;
 use function basename;
 use function class_exists;
@@ -331,7 +330,6 @@ class PackageManifest
 
         $path = $vendorPath . '/composer/installed.json';
         $packages = [];
-        $ignore = $baseIgnore;
 
         $installed = static::installedPackages($files, $path);
         $rootIndex = null;
@@ -379,19 +377,6 @@ class PackageManifest
             }
         }
 
-        foreach ($packages as $configuration) {
-            $ignore = array_merge($ignore, (array) ($configuration['dont-discover'] ?? []));
-        }
-
-        $ignoreAll = in_array('*', $ignore, true);
-
-        $packages = array_filter(
-            $packages,
-            fn (int|string $package): bool => ! $ignoreAll
-                && ! in_array((string) $package, $ignore, true),
-            ARRAY_FILTER_USE_KEY
-        );
-
         static::ensureUniqueModuleNames($packages);
 
         return $packages;
@@ -415,7 +400,7 @@ class PackageManifest
 
             if (isset($modules[$module])) {
                 throw new UnexpectedValueException(
-                    "Packages [{$modules[$module]}] and [{$packageName}] both define the module [{$module}]. Module names must be unique. Remove one with [composer remove <package>] or exclude it via [extra.hypervel.dont-discover] and run [composer dump-autoload], since Artisan cannot start until the metadata is fixed."
+                    "Packages [{$modules[$module]}] and [{$packageName}] both define the module [{$module}]. Module names must be unique. Remove one with [composer remove <package>] or exclude it via [extra.hypervel.dont-discover] in the project's composer.json and run [composer dump-autoload], since Artisan cannot start until the metadata is fixed."
                 );
             }
 
