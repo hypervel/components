@@ -69,9 +69,15 @@ final class GeneratorPaths
         $source = $manifest['autoload']['psr-4'] ?? [];
         $development = $manifest['autoload-dev']['psr-4'] ?? [];
         $directories = [];
-        foreach ($source + $development as $prefix => $paths) {
-            if ($prefix !== '') {
-                $directories[$prefix] = array_map(fn (string $path) => realpath_allow_missing($this->root . '/' . $path), (array) $paths);
+        foreach ([$source, $development] as $mappings) {
+            foreach ($mappings as $prefix => $paths) {
+                if ($prefix === '') {
+                    continue;
+                }
+
+                foreach ((array) $paths as $path) {
+                    $directories[$prefix][] = realpath_allow_missing($this->root . '/' . $path);
+                }
             }
         }
 

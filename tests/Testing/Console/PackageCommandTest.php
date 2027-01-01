@@ -51,8 +51,8 @@ class PackageCommandTest extends TestCase
         $this->files->put($this->root . '/composer.json', <<<'JSON'
             {
                 "name": "test/package",
-                "autoload": {"psr-4": {"Example\\": ["src/", "generated/"], "Example\\Database\\Factories\\": "factories/"}},
-                "autoload-dev": {"psr-4": {"Example\\Tests\\": "tests/"}}
+                "autoload": {"psr-4": {"Example\\": ["src/", "lib/"], "Example\\Database\\Factories\\": "factories/"}},
+                "autoload-dev": {"psr-4": {"Example\\": "generated/", "Example\\Tests\\": "tests/"}}
             }
             JSON);
         $this->files->put($this->root . '/tests/app.php', <<<'PHP'
@@ -63,7 +63,7 @@ class PackageCommandTest extends TestCase
             use Hypervel\Foundation\Application;
             use Hypervel\Support\Composer;
 
-            Composer::getLoader()->addPsr4('Example\\', [dirname(__DIR__) . '/src', dirname(__DIR__) . '/generated']);
+            Composer::getLoader()->addPsr4('Example\\', [dirname(__DIR__) . '/src', dirname(__DIR__) . '/lib', dirname(__DIR__) . '/generated']);
             Composer::getLoader()->addPsr4('Example\\Database\\Factories\\', dirname(__DIR__) . '/factories');
             Composer::getLoader()->addPsr4('Example\\Tests\\', __DIR__);
             Composer::getLoader()->addPsr4('Fixtures\\', __DIR__ . '/Fixtures');
@@ -172,6 +172,27 @@ class PackageCommandTest extends TestCase
 
         $this->command('make:view', 'courier.mail::orders.print')->mustRun();
         $this->assertFileExists($this->root . '/templates/orders/print.blade.php');
+    }
+
+    public function testMissingPackageTestBasePreventsCompanionWrites(): void
+    {
+        $this->preparePackage();
+        $this->files->put($this->root . '/tests/empty.php', '<?php');
+        $this->files->replaceInFile(
+            'return static fn',
+            <<<'PHP'
+                Composer::getLoader()->addClassMap(['Hypervel\Testbench\TestCase' => __DIR__ . '/empty.php']);
+
+                return static fn
+                PHP,
+            $this->root . '/tests/app.php',
+        );
+
+        $make = $this->command('make:command', 'Probe', '--test');
+        $this->assertSame(1, $make->run());
+        $this->assertStringContainsString('hypervel/testbench', $make->getErrorOutput());
+        $this->assertFileDoesNotExist($this->root . '/src/Console/Commands/Probe.php');
+        $this->assertFileDoesNotExist($this->root . '/tests/Feature/Console/Commands/ProbeTest.php');
     }
 
     public function testCollisionsAndRuntimeDestinationsPreventCompanionWrites(): void

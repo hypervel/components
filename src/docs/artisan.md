@@ -1238,13 +1238,14 @@ php artisan make:model Invoice --module=billing --all --test
 
 Outside modules, a class name that matches a project PSR-4 prefix uses that mapping. Other names, including nested names like `Stripe/Customer`, are relative to the generator's default namespace even if a dependency defines that class. Start the name with `\` to require a local mapping. You can reference a dependency in `--model` or `--event` by giving its full name with a leading `\`.
 
-Hypervel checks requested files before writing. A collision stops the command with exit code 1. Commands that generate a companion view or `SKILL.md` can reuse that file. Use `--force` only when you intend to replace a file and the command supports it.
+Hypervel checks requested files before writing. A collision stops the command with exit code 1. Commands that generate a companion view or `SKILL.md` can reuse that file. Use `--force` to replace a file when the command supports it. `make:model --force` covers the model and, with `--test`, its matching test. An existing factory, seeder, form request or policy requested by `--all` still stops the command.
 
 ### Generate files in a package
 
 Run `vendor/bin/hypervel` from the package containing `tests/app.php` to generate files in the project. Tests and commands that inherit a test runtime write to that runtime.
 
-- Declare the source and test prefixes in Composer and run `composer dump-autoload`. If several independent prefixes match the task, pass the full class name. The longest matching prefix determines the directory. For a prefix with multiple directories, Hypervel checks all of them and creates new files in the first.
+- Declare the source and test prefixes in Composer and run `composer dump-autoload`. If several independent prefixes match the task, pass the full class name. The longest matching prefix determines the directory. For a prefix with multiple directories, Hypervel checks both `autoload` and `autoload-dev` in that order and creates new files in the first directory.
+- For `make:test` and `--test`, provide a `TestCase` in the package’s test namespace or install `hypervel/testbench` as a development dependency.
 - `make:provider` registers the provider in `composer.json` under `extra.hypervel.providers`. Register the package's migration directory with `loadMigrationsFrom()` before running migrations.
 - For packages with several independent source namespaces, choose a module with `--module` or run `vendor/bin/hypervel make:migration create_orders_table --path=orders/database/migrations` separately. The two options are mutually exclusive. Without a module, omit `--migration` and `--all` from `make:model` in these packages.
 - Framework table commands such as `make:queue-table` write to the CLI runtime unless you select a module. Check the printed path for each migration.

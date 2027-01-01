@@ -478,7 +478,15 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             return 'Tests\TestCase';
         }
 
-        return class_exists($prefix . 'TestCase') ? $prefix . 'TestCase' : 'Hypervel\Testbench\TestCase';
+        if (class_exists($prefix . 'TestCase')) {
+            return $prefix . 'TestCase';
+        }
+
+        if (! class_exists('Hypervel\Testbench\TestCase')) {
+            $this->fail("Define [{$prefix}TestCase] or install [hypervel/testbench] to generate package tests.");
+        }
+
+        return 'Hypervel\Testbench\TestCase';
     }
 
     protected function replaceTypeImport(string &$stub, string $placeholder, string $type, string $name, string $imported = ''): string
