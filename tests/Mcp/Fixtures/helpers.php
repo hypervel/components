@@ -76,10 +76,7 @@ function expectedDiscoverResponse(): array
 {
     $server = new ExampleServer(new ArrayTransport);
 
-    [$capabilities, $instructions] = (fn (): array => [
-        $this->capabilities,
-        $this->instructions,
-    ])->call($server);
+    $capabilities = (fn (): array => $this->capabilities)->call($server);
 
     return [
         'jsonrpc' => '2.0',
@@ -90,7 +87,6 @@ function expectedDiscoverResponse(): array
             'cacheScope' => 'private',
             'supportedVersions' => ['2026-07-28'],
             'capabilities' => $capabilities,
-            'instructions' => $instructions,
             '_meta' => [
                 'io.modelcontextprotocol/serverInfo' => [
                     'name' => 'Hypervel MCP Server',
