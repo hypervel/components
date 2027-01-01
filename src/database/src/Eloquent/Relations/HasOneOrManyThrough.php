@@ -6,8 +6,6 @@ namespace Hypervel\Database\Eloquent\Relations;
 
 use Closure;
 use Hypervel\Contracts\Database\Query\Expression;
-use Hypervel\Contracts\Pagination\CursorPaginator;
-use Hypervel\Contracts\Pagination\Paginator;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -20,7 +18,9 @@ use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Pagination\Cursor;
+use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
+use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\LazyCollection;
@@ -644,7 +644,7 @@ abstract class HasOneOrManyThrough extends Relation
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, TRelatedModel, EloquentCollection<int, TRelatedModel>>
      */
-    public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
+    public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): LengthAwarePaginator
     {
         return $this->prepareQueryBuilder($columns)->paginate($perPage, $columns, $pageName, $page, $total);
     }
@@ -653,9 +653,9 @@ abstract class HasOneOrManyThrough extends Relation
      * Paginate the given query into a simple paginator.
      *
      * @param array<int, Expression|string> $columns
-     * @return Paginator<int, TRelatedModel>
+     * @return Paginator<int, TRelatedModel, EloquentCollection<int, TRelatedModel>>
      */
-    public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): mixed
+    public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): Paginator
     {
         return $this->prepareQueryBuilder($columns)->simplePaginate($perPage, $columns, $pageName, $page);
     }
@@ -664,14 +664,14 @@ abstract class HasOneOrManyThrough extends Relation
      * Paginate the given query into a cursor paginator.
      *
      * @param array<int, Expression|string> $columns
-     * @return CursorPaginator<int, TRelatedModel>
+     * @return CursorPaginator<int, TRelatedModel, EloquentCollection<int, TRelatedModel>>
      */
     public function cursorPaginate(
         ?int $perPage = null,
         array $columns = ['*'],
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
-    ): mixed {
+    ): CursorPaginator {
         return $this->prepareQueryBuilder($columns)->cursorPaginate($perPage, $columns, $cursorName, $cursor);
     }
 

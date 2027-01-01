@@ -7,8 +7,6 @@ namespace Hypervel\Database\Eloquent\Relations;
 use Closure;
 use Generator;
 use Hypervel\Contracts\Database\Query\Expression;
-use Hypervel\Contracts\Pagination\CursorPaginator;
-use Hypervel\Contracts\Pagination\Paginator;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -24,7 +22,9 @@ use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Pagination\Cursor;
+use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
+use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\LazyCollection;
@@ -1148,38 +1148,40 @@ class BelongsToMany extends Relation
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, object{TAccessor: TPivotModel}&TRelatedModel, EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>>
      */
-    public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
+    public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): LengthAwarePaginator
     {
-        return tap($this->prepareQueryBuilder($columns)->paginate($perPage, $columns, $pageName, $page, $total), function ($paginator) {
-            $this->hydratePivotRelation($paginator->items());
-        });
+        $paginator = $this->prepareQueryBuilder($columns)->paginate($perPage, $columns, $pageName, $page, $total);
+        $this->hydratePivotRelation($paginator->items());
+
+        return $paginator;
     }
 
     /**
      * Paginate the given query into a simple paginator.
      *
      * @param array<int, Expression|string> $columns
-     * @return Paginator<int, object{TAccessor: TPivotModel}&TRelatedModel>
+     * @return Paginator<int, object{TAccessor: TPivotModel}&TRelatedModel, EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>>
      */
-    public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): mixed
+    public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): Paginator
     {
-        return tap($this->prepareQueryBuilder($columns)->simplePaginate($perPage, $columns, $pageName, $page), function ($paginator) {
-            $this->hydratePivotRelation($paginator->items());
-        });
+        $paginator = $this->prepareQueryBuilder($columns)->simplePaginate($perPage, $columns, $pageName, $page);
+        $this->hydratePivotRelation($paginator->items());
+
+        return $paginator;
     }
 
     /**
      * Paginate the given query into a cursor paginator.
      *
      * @param array<int, Expression|string> $columns
-     * @return CursorPaginator<int, object{TAccessor: TPivotModel}&TRelatedModel>
+     * @return CursorPaginator<int, object{TAccessor: TPivotModel}&TRelatedModel, EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>>
      */
     public function cursorPaginate(
         ?int $perPage = null,
         array $columns = ['*'],
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
-    ): mixed {
+    ): CursorPaginator {
         $casts = [];
 
         // Cursor parameters from the pivot must be encoded with the pivot's casts, not the related model's.
@@ -1189,9 +1191,10 @@ class BelongsToMany extends Relation
 
         $builder = $this->prepareQueryBuilder($columns)->withCasts($casts);
 
-        return tap($builder->cursorPaginate($perPage, $columns, $cursorName, $cursor), function ($paginator) {
-            $this->hydratePivotRelation($paginator->items());
-        });
+        $paginator = $builder->cursorPaginate($perPage, $columns, $cursorName, $cursor);
+        $this->hydratePivotRelation($paginator->items());
+
+        return $paginator;
     }
 
     /**
