@@ -76,7 +76,6 @@ abstract class FeatureTestCase extends TestCase
         parent::setUp();
 
         $cache = $this->app->make(CacheManager::class);
-        $cache->coordinationStore()->put('telescope:dump-watcher', true, ttl: null);
         $this->app->instance('env', 'production');
 
         // Clear any entries recorded during bootstrap (e.g. migrations).

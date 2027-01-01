@@ -5,30 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Http\Controllers;
 
 use Hypervel\Cache\CacheManager;
+use Hypervel\Http\Request;
+use Hypervel\Telescope\Telescope;
 
-class RecordingController
+final class RecordingController
 {
-    /**
-     * Create a new controller instance.
-     */
-    public function __construct(
-        private readonly CacheManager $cache
-    ) {
-    }
-
-    /**
-     * Toggle recording.
-     *
-     * @return array{success: true}
-     */
-    public function toggle(): array
+    /** @return array{success: true} */
+    public function update(Request $request, CacheManager $cache): array
     {
-        $cache = $this->cache->coordinationStore();
-        if ($cache->get('telescope:pause-recording')) {
-            $cache->forget('telescope:pause-recording');
-        } else {
-            $cache->put('telescope:pause-recording', true, now()->addDays(30));
-        }
+        $input = $request->validate(['recording' => ['required', 'boolean:strict']]);
+        Telescope::setRecordingPaused($cache, ! $input['recording']);
 
         return [
             'success' => true,

@@ -6,6 +6,7 @@ namespace Hypervel\Telescope\Console;
 
 use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
+use Hypervel\Telescope\Telescope;
 
 class PauseCommand extends Command
 {
@@ -24,10 +25,7 @@ class PauseCommand extends Command
      */
     public function handle(CacheManager $manager): void
     {
-        $cache = $manager->coordinationStore();
-        if (! $cache->get('telescope:pause-recording')) {
-            $cache->put('telescope:pause-recording', true, now()->addDays(30));
-        }
+        Telescope::setRecordingPaused($manager, true);
 
         $this->info('Telescope watchers paused successfully.');
     }

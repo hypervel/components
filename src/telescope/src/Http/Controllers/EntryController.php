@@ -8,6 +8,7 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Http\Request;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Storage\EntryQueryOptions;
+use Hypervel\Telescope\Telescope;
 
 abstract class EntryController
 {
@@ -65,7 +66,7 @@ abstract class EntryController
             return 'disabled';
         }
 
-        if ($this->cache->coordinationStore()->get('telescope:pause-recording', false)) {
+        if (Telescope::isRecordingPaused($this->cache)) {
             return 'paused';
         }
 

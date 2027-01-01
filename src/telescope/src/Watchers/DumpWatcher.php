@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Watchers;
 
-use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Coroutine\Coroutine;
-use Hypervel\Support\Redactor;
 use Hypervel\Telescope\IncomingDumpEntry;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\VarDumper\Cloner\VarCloner;
 use Symfony\Component\VarDumper\Dumper\HtmlDumper;
 use Symfony\Component\VarDumper\VarDumper;
-use Throwable;
 
 class DumpWatcher extends Watcher
 {
@@ -23,19 +19,6 @@ class DumpWatcher extends Watcher
      * Whether the Telescope dump handler is installed.
      */
     protected static bool $installed = self::DEFAULT_INSTALLED;
-
-    /**
-     * Create a new watcher instance.
-     *
-     * @param array<string, mixed> $options
-     */
-    public function __construct(
-        Redactor $redactor,
-        protected readonly CacheManager $cache,
-        array $options = []
-    ) {
-        parent::__construct($redactor, $options);
-    }
 
     /**
      * Register the watcher.
@@ -56,7 +39,7 @@ class DumpWatcher extends Watcher
         }
 
         $handler = function (mixed $value, ?string $label = null) use ($htmlDumper, $previous): void {
-            if (! Telescope::isRecording() || ! $this->shouldRecordDump()) {
+            if (! Telescope::isRecording()) {
                 $previous($value, $label);
 
                 return;
@@ -75,26 +58,6 @@ class DumpWatcher extends Watcher
         VarDumper::setHandler($handler);
 
         static::$installed = true;
-    }
-
-    /**
-     * Determine if the dumped value should be recorded.
-     */
-    protected function shouldRecordDump(): bool
-    {
-        if ($this->options['always'] ?? false) {
-            return true;
-        }
-
-        try {
-            return (bool) $this->cache->coordinationStore()->get('telescope:dump-watcher');
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            return false;
-        }
     }
 
     /**

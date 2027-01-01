@@ -39,6 +39,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Throwable;
+use TypeError;
 
 use function array_column;
 use function count;
@@ -381,14 +382,17 @@ class TelescopeTest extends FeatureTestCase
         $this->assertTrue(Telescope::shouldListen());
     }
 
-    public function testRecordingContinuesWhenThePauseStoreCannotBeBuilt(): void
+    #[TestWith([RuntimeException::class])]
+    #[TestWith([TypeError::class])]
+    public function testRecordingContinuesWhenThePauseStoreCannotBeBuilt(string $failure): void
     {
         Telescope::stopRecording();
         $cache = Double::for(new CacheManager($this->app))->passthru();
-        $cache->expects('coordinationStore')->throws(new RuntimeException('Cache unavailable.'));
+        $cache->expects('coordinationStore')->times(2)->throws(new $failure('Cache unavailable.'));
 
         Telescope::startRecording($cache);
 
+        $this->assertTrue(Telescope::scriptVariables($cache)['recording']);
         $this->assertTrue(Telescope::isRecording());
     }
 
@@ -397,7 +401,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
         $failure = new RuntimeException('Pause lookup cleanup failed.', previous: new CanceledException);
         $repository = Double::for(CacheRepository::class)->strict();
-        $repository->expects('get')->with('telescope:pause-recording', false)->throws($failure);
+        $repository->expects('boolean')->with('telescope:pause-recording', false)->throws($failure);
         $cache = Double::for(new CacheManager($this->app))->passthru();
         $cache->expects('coordinationStore')->returns($repository);
         $caught = null;

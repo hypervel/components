@@ -203,7 +203,7 @@ php artisan telescope:publish --force
 <a name="managing-telescope"></a>
 ## Managing Telescope
 
-Telescope uses the [coordination store](/docs/{{version}}/cache#coordination-store) for pause, resume and live dump signals. Point the dashboard, commands and workers at the same store.
+Telescope stores the pause flag in the [coordination store](/docs/{{version}}/cache#coordination-store) for 30 days. Point the dashboard, commands and workers at the same store. If the flag cannot be read, Telescope continues recording and saved entries remain available. Pause and resume report write failures.
 
 Pause recording while leaving Telescope enabled.
 
@@ -416,7 +416,7 @@ The command watcher records the command name, exit code, and input structure whe
 <a name="dump-watcher"></a>
 ### Dump Watcher
 
-The dump watcher records and displays your variable dumps in Telescope. When using Hypervel, variables may be dumped using the global `dump` function. The dump watcher tab must be open in a browser for the dump to be recorded, otherwise, the dumps will be ignored by the watcher.
+Set `TELESCOPE_DUMP_WATCHER=true` to send `dump()` output to Telescope while recording. This captures dumps even when the dashboard is closed. Leave it off to keep normal dump output. An explicit `VAR_DUMPER_FORMAT` takes precedence.
 
 <a name="event-watcher"></a>
 ### Event Watcher
