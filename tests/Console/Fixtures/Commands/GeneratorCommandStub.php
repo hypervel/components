@@ -117,10 +117,8 @@ class GeneratorCommandStub extends GeneratorCommand
     /**
      * Record matching test creation.
      */
-    protected function handleTestCreation(string $path): bool
+    protected function handleTestCreation(string $path): void
     {
         $this->matchingTestCreationHandled = true;
-
-        return true;
     }
 }

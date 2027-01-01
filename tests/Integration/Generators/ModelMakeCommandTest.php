@@ -160,6 +160,17 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('database/seeders/FooSeeder.php');
     }
 
+    public function testFormRequestsAreGeneratedBesideAPlainController(): void
+    {
+        $this->artisan('make:model', ['name' => 'Foo', '--controller' => true, '--requests' => true])
+            ->assertExitCode(0);
+
+        $this->assertFileContains(['class FooController'], 'app/Http/Controllers/FooController.php');
+        $this->assertFileDoesNotContains(['use App\Models\Foo;'], 'app/Http/Controllers/FooController.php');
+        $this->assertFilenameExists('app/Http/Requests/StoreFooRequest.php');
+        $this->assertFilenameExists('app/Http/Requests/UpdateFooRequest.php');
+    }
+
     public function testItCanGenerateModelFileWithFactoryOption(): void
     {
         $this->artisan('make:model', ['name' => 'Foo', '--factory' => true])

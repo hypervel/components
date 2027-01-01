@@ -54,9 +54,9 @@ class PolicyMakeCommand extends GeneratorCommand
             parent::buildClass($name)
         );
 
-        $model = $this->option('model');
+        $model = $this->optionString('model');
 
-        return $model ? $this->replaceModel($stub, $model) : $stub;
+        return $model === null ? $stub : $this->replaceModel($stub, $model);
     }
 
     /**
@@ -100,6 +100,8 @@ class PolicyMakeCommand extends GeneratorCommand
         $model = str_replace('/', '\\', $model);
 
         if (str_starts_with($model, '\\')) {
+            $this->ensureModelNameIsValid($model);
+
             $namespacedModel = trim($model, '\\');
         } else {
             $namespacedModel = $this->qualifyModel($model);

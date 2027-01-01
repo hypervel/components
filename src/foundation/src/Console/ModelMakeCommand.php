@@ -76,39 +76,45 @@ class ModelMakeCommand extends GeneratorCommand
             $this->input->setOption('resource', true);
         }
 
-        if ($this->option('factory')) {
-            $this->createFactory();
+        // Stop at the first companion that fails, so the command cannot report success for files it did not write.
+        if ($this->option('factory') && $this->createFactory() !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
-        if ($this->option('migration')) {
-            $this->createMigration();
+        if ($this->option('migration') && $this->createMigration() !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
-        if ($this->option('seed')) {
-            $this->createSeeder();
+        if ($this->option('seed') && $this->createSeeder() !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
-        if ($this->option('controller') || $this->option('resource') || $this->option('api')) {
-            $this->createController();
-        } elseif ($this->option('requests')) {
-            $this->createFormRequests();
+        $resourceController = $this->option('resource') || $this->option('api');
+
+        if (($this->option('controller') || $resourceController) && $this->createController() !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
-        if ($this->option('policy')) {
-            $this->createPolicy();
+        // A resource or API controller is given the model and writes its own form requests.
+        if ($this->option('requests') && ! $resourceController && $this->createFormRequests() !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
-        return static::SUCCESS;
+        if ($this->option('policy') && $this->createPolicy() !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+
+        return self::SUCCESS;
     }
 
     /**
      * Create a model factory for the model.
      */
-    protected function createFactory(): void
+    protected function createFactory(): int
     {
         $factory = Str::studly($this->argument('name'));
 
-        $this->call('make:factory', [
+        return $this->call('make:factory', [
             'name' => "{$factory}Factory",
             '--model' => $this->qualifyClass($this->getNameInput()),
         ]);
@@ -117,7 +123,7 @@ class ModelMakeCommand extends GeneratorCommand
     /**
      * Create a migration file for the model.
      */
-    protected function createMigration(): void
+    protected function createMigration(): int
     {
         $table = Str::snake(Str::pluralStudly(class_basename($this->argument('name'))));
 
@@ -125,7 +131,7 @@ class ModelMakeCommand extends GeneratorCommand
             $table = Str::singular($table);
         }
 
-        $this->call('make:migration', [
+        return $this->call('make:migration', [
             'name' => "create_{$table}_table",
             '--create' => $table,
         ]);
@@ -134,11 +140,11 @@ class ModelMakeCommand extends GeneratorCommand
     /**
      * Create a seeder file for the model.
      */
-    protected function createSeeder(): void
+    protected function createSeeder(): int
     {
         $seeder = Str::studly(class_basename($this->argument('name')));
 
-        $this->call('make:seeder', [
+        return $this->call('make:seeder', [
             'name' => "{$seeder}Seeder",
         ]);
     }
@@ -146,17 +152,17 @@ class ModelMakeCommand extends GeneratorCommand
     /**
      * Create a controller for the model.
      */
-    protected function createController(): void
+    protected function createController(): int
     {
         $controller = Str::studly(class_basename($this->argument('name')));
 
-        $modelName = $this->qualifyClass($this->getNameInput());
+        $resourceController = $this->option('resource') || $this->option('api');
 
-        $this->call('make:controller', array_filter([
+        return $this->call('make:controller', array_filter([
             'name' => "{$controller}Controller",
-            '--model' => $this->option('resource') || $this->option('api') ? $modelName : null,
+            '--model' => $resourceController ? $this->qualifyClass($this->getNameInput()) : null,
             '--api' => $this->option('api'),
-            '--requests' => $this->option('requests') || $this->option('all'),
+            '--requests' => $resourceController && ($this->option('requests') || $this->option('all')),
             '--test' => $this->option('test') || $this->option('phpunit'),
         ]));
     }
@@ -164,27 +170,27 @@ class ModelMakeCommand extends GeneratorCommand
     /**
      * Create the form requests for the model.
      */
-    protected function createFormRequests(): void
+    protected function createFormRequests(): int
     {
         $request = Str::studly(class_basename($this->argument('name')));
 
-        $this->call('make:request', [
-            'name' => "Store{$request}Request",
-        ]);
+        foreach (["Store{$request}Request", "Update{$request}Request"] as $name) {
+            if ($this->call('make:request', ['name' => $name]) !== self::SUCCESS) {
+                return self::FAILURE;
+            }
+        }
 
-        $this->call('make:request', [
-            'name' => "Update{$request}Request",
-        ]);
+        return self::SUCCESS;
     }
 
     /**
      * Create a policy file for the model.
      */
-    protected function createPolicy(): void
+    protected function createPolicy(): int
     {
         $policy = Str::studly(class_basename($this->argument('name')));
 
-        $this->call('make:policy', [
+        return $this->call('make:policy', [
             'name' => "{$policy}Policy",
             '--model' => $this->qualifyClass($this->getNameInput()),
         ]);

@@ -25,17 +25,23 @@ trait CreatesMatchingTest
     }
 
     /**
-     * Create the matching test case if requested.
+     * Create the matching test case if requested, failing the command when it cannot be created.
      */
-    protected function handleTestCreation(string $path): bool
+    protected function handleTestCreation(string $path): void
     {
         if (! $this->option('test') && ! $this->option('phpunit')) {
-            return false;
+            return;
         }
 
-        return $this->call('make:test', [
-            'name' => (new Stringable($path))->after($this->sourcePath())->beforeLast('.php')->append('Test')->value(),
+        $name = (new Stringable($path))->after($this->sourcePath())->beforeLast('.php')->append('Test')->value();
+
+        $status = $this->call('make:test', [
+            'name' => $name,
             '--force' => $this->hasOption('force') && $this->option('force'),
-        ]) === 0;
+        ]);
+
+        if ($status !== self::SUCCESS) {
+            $this->fail("The test [{$name}] was not created.");
+        }
     }
 }

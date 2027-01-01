@@ -6,7 +6,6 @@ namespace Hypervel\Routing\Console;
 
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use InvalidArgumentException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -22,7 +21,6 @@ use function Hypervel\Prompts\suggest;
 use function in_array;
 use function is_null;
 use function lcfirst;
-use function preg_match;
 use function str_replace;
 use function trim;
 
@@ -44,6 +42,38 @@ class ControllerMakeCommand extends GeneratorCommand
      * The type of class being generated.
      */
     protected string $type = 'Controller';
+
+    /**
+     * Execute the console command.
+     */
+    public function handle(): bool|int
+    {
+        if (parent::handle() === false) {
+            return false;
+        }
+
+        // Models and form requests are written only once the controller itself compiled and was written.
+        [$parentModelClass, $modelClass] = $this->modelClasses();
+
+        foreach ([$parentModelClass, $modelClass] as $class) {
+            if ($class !== null
+                && ! class_exists($class)
+                && confirm("A {$class} model does not exist. Do you want to generate it?", default: true)
+                && $this->call('make:model', ['name' => $class]) !== self::SUCCESS) {
+                return self::FAILURE;
+            }
+        }
+
+        if ($modelClass !== null && $this->option('requests')) {
+            foreach ($this->formRequestClasses($modelClass) as $requestClass) {
+                if ($this->call('make:request', ['name' => $requestClass]) !== self::SUCCESS) {
+                    return self::FAILURE;
+                }
+            }
+        }
+
+        return self::SUCCESS;
+    }
 
     /**
      * Get the stub file for the generator.
@@ -109,12 +139,14 @@ class ControllerMakeCommand extends GeneratorCommand
 
         $replace = [];
 
-        if ($this->option('parent')) {
-            $replace = $this->buildParentReplacements();
+        [$parentModelClass, $modelClass] = $this->modelClasses();
+
+        if ($parentModelClass !== null) {
+            $replace = $this->buildParentReplacements($parentModelClass);
         }
 
-        if ($this->option('model')) {
-            $replace = $this->buildModelReplacements($replace);
+        if ($modelClass !== null) {
+            $replace = $this->buildModelReplacements($replace, $modelClass);
         }
 
         if ($this->option('creatable')) {
@@ -138,20 +170,36 @@ class ControllerMakeCommand extends GeneratorCommand
     }
 
     /**
+     * Get the qualified parent and model classes the options name.
+     *
+     * @return array{?string, ?string}
+     */
+    private function modelClasses(): array
+    {
+        $parent = $this->optionString('parent');
+        $model = $this->optionString('model');
+
+        if ($parent !== null && $model === null) {
+            $this->fail('A nested controller needs the model it manages. Pass --model with --parent.');
+        }
+
+        if ($model === null && $this->option('requests')) {
+            $this->fail('Form requests are named after the model. Pass --model with --requests.');
+        }
+
+        return [
+            $parent === null ? null : $this->qualifyModel($parent),
+            $model === null ? null : $this->qualifyModel($model),
+        ];
+    }
+
+    /**
      * Build the replacements for a parent controller.
      *
      * @return array<string, string>
      */
-    protected function buildParentReplacements(): array
+    protected function buildParentReplacements(string $parentModelClass): array
     {
-        // @phpstan-ignore argument.type (called only when the option has a value)
-        $parentModelClass = $this->parseModel($this->option('parent'));
-
-        if (! class_exists($parentModelClass)
-            && confirm("A {$parentModelClass} model does not exist. Do you want to generate it?", default: true)) {
-            $this->call('make:model', ['name' => $parentModelClass]);
-        }
-
         return [
             'ParentDummyFullModelClass' => $parentModelClass,
             '{{ namespacedParentModel }}' => $parentModelClass,
@@ -171,15 +219,8 @@ class ControllerMakeCommand extends GeneratorCommand
      * @param array<string, string> $replace
      * @return array<string, string>
      */
-    protected function buildModelReplacements(array $replace): array
+    protected function buildModelReplacements(array $replace, string $modelClass): array
     {
-        // @phpstan-ignore argument.type (called only when the option has a value)
-        $modelClass = $this->parseModel($this->option('model'));
-
-        if (! class_exists($modelClass) && confirm("A {$modelClass} model does not exist. Do you want to generate it?", default: true)) {
-            $this->call('make:model', ['name' => $modelClass]);
-        }
-
         $replace = $this->buildFormRequestReplacements($replace, $modelClass);
 
         return array_merge($replace, [
@@ -193,20 +234,6 @@ class ControllerMakeCommand extends GeneratorCommand
             '{{ modelVariable }}' => lcfirst(class_basename($modelClass)),
             '{{modelVariable}}' => lcfirst(class_basename($modelClass)),
         ]);
-    }
-
-    /**
-     * Get the fully-qualified model class name.
-     *
-     * @throws InvalidArgumentException
-     */
-    protected function parseModel(string $model): string
-    {
-        if (preg_match('/[^A-Za-z0-9_\/\\\]/', $model)) {
-            throw new InvalidArgumentException('Model name contains invalid characters.');
-        }
-
-        return $this->qualifyModel($model);
     }
 
     /**
@@ -224,11 +251,7 @@ class ControllerMakeCommand extends GeneratorCommand
         if ($this->option('requests')) {
             $namespace = $this->rootNamespace() . 'Http\Requests';
 
-            [$storeRequestClass, $updateRequestClass] = $this->generateFormRequests(
-                $modelClass,
-                $storeRequestClass,
-                $updateRequestClass
-            );
+            [$storeRequestClass, $updateRequestClass] = $this->formRequestClasses($modelClass);
         }
 
         $namespacedRequests = $namespace . '\\' . $storeRequestClass . ';';
@@ -252,25 +275,15 @@ class ControllerMakeCommand extends GeneratorCommand
     }
 
     /**
-     * Generate the form requests for the given model and classes.
+     * Get the store and update form request class names for a model.
      *
      * @return array{string, string}
      */
-    protected function generateFormRequests(string $modelClass, string $storeRequestClass, string $updateRequestClass): array
+    private function formRequestClasses(string $modelClass): array
     {
-        $storeRequestClass = 'Store' . class_basename($modelClass) . 'Request';
+        $model = class_basename($modelClass);
 
-        $this->call('make:request', [
-            'name' => $storeRequestClass,
-        ]);
-
-        $updateRequestClass = 'Update' . class_basename($modelClass) . 'Request';
-
-        $this->call('make:request', [
-            'name' => $updateRequestClass,
-        ]);
-
-        return [$storeRequestClass, $updateRequestClass];
+        return ["Store{$model}Request", "Update{$model}Request"];
     }
 
     /**

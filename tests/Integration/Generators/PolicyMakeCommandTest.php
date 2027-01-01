@@ -47,6 +47,17 @@ class PolicyMakeCommandTest extends TestCase
         ], 'app/Policies/FooPolicy.php');
     }
 
+    public function testAnInvalidOrBlankModelIsRejectedBeforeThePolicyIsWritten(): void
+    {
+        foreach (['\Bar;Baz' => 'is not a valid class name', '   ' => 'The --model option requires a value.'] as $model => $message) {
+            $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => $model])
+                ->assertOutputContains($message)
+                ->assertExitCode(1);
+
+            $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
+        }
+    }
+
     public function testItCanGeneratePolicyFileForZeroNamedGuard(): void
     {
         $this->app->make('config')->set([
