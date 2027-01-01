@@ -71,16 +71,14 @@ class DoctorCommand extends Command
             $format = $this->format();
             $failOn = $this->failOn();
 
-            if ($format === null || $failOn === null || ! $this->fixOptionIsValidFor($format)) {
-                return self::FAILURE;
+            if ($format !== 'cli' && $format !== 'agent' && $this->input()->boolean('fix')) {
+                $this->fail('The --fix option may only be used with the cli or agent output formats.');
             }
 
             try {
                 $runner = $this->runner($doctor, $format);
             } catch (InvalidArgumentException $exception) {
-                $this->error($exception->getMessage());
-
-                return self::FAILURE;
+                $this->fail($exception->getMessage());
             }
 
             $report = $runner->run();
@@ -91,13 +89,11 @@ class DoctorCommand extends Command
                 $onlyConfigured = $config->array('doctor.only') !== [];
 
                 if ($onlyOption || $onlyConfigured) {
-                    $this->error(match (true) {
+                    $this->fail(match (true) {
                         $onlyOption && $onlyConfigured => 'No diagnostics matched the --only option within the doctor.only configuration.',
                         $onlyOption => 'No diagnostics matched the --only option.',
                         default => 'No diagnostics matched the doctor.only configuration.',
                     });
-
-                    return self::FAILURE;
                 }
 
                 if ($format === 'cli') {
@@ -130,8 +126,7 @@ class DoctorCommand extends Command
     protected function ensureValidTimezoneForTermination(Repository $config, Configured $configured): void
     {
         // Configuration is shared by the whole process, so leave it alone when another command or a worker runs Doctor.
-        // Compare the name as typed, because Artisan also accepts abbreviations such as "doct".
-        if (! $this->hypervel->runningConsoleCommand($this->input->getFirstArgument() ?? 'doctor')) {
+        if (! $this->hypervel->runningConsoleCommand('doctor')) {
             return;
         }
 
@@ -150,16 +145,14 @@ class DoctorCommand extends Command
     /**
      * Get the requested output format.
      *
-     * @return null|'agent'|'cli'|'github'|'json'
+     * @return 'agent'|'cli'|'github'|'json'
      */
-    protected function format(): ?string
+    protected function format(): string
     {
         $format = $this->input()->string('format')->toString();
 
         if (! in_array($format, ['cli', 'json', 'github', 'agent'], true)) {
-            $this->error('The --format option must be one of: cli, json, github, agent.');
-
-            return null;
+            $this->fail('The --format option must be one of: cli, json, github, agent.');
         }
 
         if (! $this->input->hasParameterOption('--format') && AgentDetector::detect()->isAgent) {
@@ -172,35 +165,17 @@ class DoctorCommand extends Command
     /**
      * Get the configured exit-code threshold.
      *
-     * @return null|'fail'|'never'|'warn'
+     * @return 'fail'|'never'|'warn'
      */
-    protected function failOn(): ?string
+    protected function failOn(): string
     {
         $failOn = $this->input()->string('fail-on')->toString();
 
         if (! in_array($failOn, [Status::Fail->value, Status::Warn->value, 'never'], true)) {
-            $this->error('The --fail-on option must be one of: fail, warn, never.');
-
-            return null;
+            $this->fail('The --fail-on option must be one of: fail, warn, never.');
         }
 
         return $failOn;
-    }
-
-    /**
-     * Determine whether the fix option is valid for the format.
-     *
-     * @param 'agent'|'cli'|'github'|'json' $format
-     */
-    protected function fixOptionIsValidFor(string $format): bool
-    {
-        if ($format === 'cli' || $format === 'agent' || ! $this->input()->boolean('fix')) {
-            return true;
-        }
-
-        $this->error('The --fix option may only be used with the cli or agent output formats.');
-
-        return false;
     }
 
     /**

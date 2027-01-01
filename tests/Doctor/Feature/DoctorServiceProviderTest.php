@@ -74,6 +74,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Process;
 
 use function array_column;
@@ -138,13 +139,11 @@ class DoctorServiceProviderTest extends TestCase
         ], config('doctor.environments'));
     }
 
-    #[TestWith(['doctor'])]
-    #[TestWith(['doct'])]
-    public function testAllowsHypervelToTerminateTheCommandWhenTheApplicationTimezoneIsInvalid(string $command): void
+    public function testAllowsHypervelToTerminateTheCommandWhenTheApplicationTimezoneIsInvalid(): void
     {
         config(['app.timezone' => 'Invalid/Timezone']);
 
-        [$output, $exitCode] = $this->runDoctorProcess($command);
+        [$output, $exitCode] = $this->runDoctorProcess();
 
         $this->assertStringContainsString('Invalid/Timezone', $output);
         $this->assertStringContainsString('valid PHP timezone.', $output);
@@ -180,14 +179,14 @@ class DoctorServiceProviderTest extends TestCase
      *
      * @return array{string, int}
      */
-    private function runDoctorProcess(string $command = 'doctor'): array
+    private function runDoctorProcess(): array
     {
         $arguments = $_SERVER['argv'];
-        $_SERVER['argv'] = ['artisan', $command];
+        $_SERVER['argv'] = ['artisan', 'doctor'];
 
         try {
             $input = new ArrayInput([
-                'command' => $command,
+                'command' => 'doctor',
                 '--only' => ['ApplicationTimezoneIsValid'],
                 '--no-interaction' => true,
             ]);
@@ -1249,13 +1248,19 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertSame(0, $exitCode);
 
         // A command selector outside the configured list selects nothing, which is a mistake in the command.
-        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+        // The message goes to the error stream, so a reader of the JSON on stdout gets nothing to misparse.
+        $command = $this->app->make(DoctorCommand::class);
+        $command->setHypervel($this->app);
+        $tester = new CommandTester($command);
+
+        $exitCode = $tester->execute([
             '--only' => 'EnvironmentFileExists',
             '--format' => 'json',
             '--fail-on' => 'never',
-        ], $output);
+        ], ['capture_stderr_separately' => true]);
 
-        $this->assertSame("No diagnostics matched the --only option within the doctor.only configuration.\n", $output->fetch());
+        $this->assertSame('', $tester->getDisplay());
+        $this->assertStringContainsString('No diagnostics matched the --only option within the doctor.only configuration.', $tester->getErrorOutput());
         $this->assertSame(1, $exitCode);
     }
 

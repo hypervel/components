@@ -80,6 +80,12 @@ A mistake in a selection stops the command with exit code 1 before any check or 
 In an interactive terminal Doctor asks before applying each fix. Declining leaves the failure in the report with its remediation text.
 
 ```shell
+php artisan doctor
+```
+
+`--fix` applies every available fix without asking. A piped or non-interactive run cannot ask, so it repairs nothing without the flag.
+
+```shell
 php artisan doctor --fix
 ```
 
