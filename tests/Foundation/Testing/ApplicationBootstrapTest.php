@@ -81,7 +81,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(using: static function (): void {
         require dirname(__DIR__) . '/routes/web.php';
     })
-    ->withExceptions()
     ->create();
 PHP);
         $this->filesystem->put($this->appBasePath . '/config/app.php', <<<'PHP'
@@ -184,9 +183,8 @@ PHP);
         $first = Application::configure($this->appBasePath)
             ->withProviders([FirstProvider::class])
             ->withProviders([SecondProvider::class], withBootstrapProviders: false)
-            ->withExceptions()
             ->create();
-        $second = Application::configure($this->appBasePath)->withExceptions()->create();
+        $second = Application::configure($this->appBasePath)->create();
 
         $first->make(Kernel::class)->bootstrap();
         $this->assertTrue($first->providerIsLoaded(FirstProvider::class));
@@ -210,7 +208,7 @@ PHP);
 $this->command('test:example', static fn (): int => 0);
 PHP);
 
-        $app = Application::configure($this->appBasePath)->withRouting(commands: $path)->withExceptions()->create();
+        $app = Application::configure($this->appBasePath)->withRouting(commands: $path)->create();
         $kernel = $app->make(Kernel::class);
 
         $app->booting(function () use ($kernel): void {
@@ -238,7 +236,6 @@ PHP);
 
         Application::configure($this->appBasePath)
             ->withRouting(...[$group => $routes])
-            ->withExceptions()
             ->create()->make(Kernel::class)->bootstrap();
     }
 

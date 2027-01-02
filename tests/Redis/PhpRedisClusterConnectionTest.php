@@ -9,7 +9,7 @@ use Hypervel\ConnectionPool\PoolOptions;
 use Hypervel\Contracts\ConnectionPool\ConnectionPool;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Redis\BackoffAlgorithm;
-use Hypervel\Redis\ClusterFailover;
+use Hypervel\Redis\ClusterReadRouting;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Redis\PhpRedisClusterConnection;
 use Hypervel\Support\ClassInvoker;
@@ -576,6 +576,7 @@ class PhpRedisClusterConnectionTest extends TestCase
         $client = Double::for(RedisCluster::class)->strict();
         $client->allows('getMode')->returns(Redis::ATOMIC);
         $client->allows('getLastError')->returns(null);
+        $client->allows('getOption')->with(Redis::OPT_PREFIX)->returns('');
         $client->expects('rawCommand')
             ->with('{user}:1', 'GET', '{user}:1')
             ->returns(null);
@@ -591,8 +592,9 @@ class PhpRedisClusterConnectionTest extends TestCase
     {
         $client = Double::for(RedisCluster::class)->strict();
         $client->expects('getMode')->returns(Redis::MULTI);
+        $client->allows('getOption')->with(Redis::OPT_PREFIX)->returns('app:');
         $client->expects('rawCommand')
-            ->with('{user}:1', 'GET', '{user}:1')
+            ->with('key', 'GET', 'app:key')
             ->returns($client);
 
         $connection = new PhpRedisClusterConnectionStub;
@@ -601,7 +603,7 @@ class PhpRedisClusterConnectionTest extends TestCase
 
         $this->assertSame(
             $client,
-            $connection->__call('executeRaw', [['GET', '{user}:1']]),
+            $connection->__call('executeRaw', [['GET', 'app:key']]),
         );
     }
 
@@ -772,7 +774,7 @@ class PhpRedisClusterConnectionTest extends TestCase
 
     public function testClusterOptionsUseNativeFailoverAndPackIgnoreNumbersConstants(): void
     {
-        $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig(['options' => ['failover' => ClusterFailover::Distribute, 'pack_ignore_numbers' => true]])) extends PhpRedisClusterConnectionStub {
+        $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig(['options' => ['read_routing' => ClusterReadRouting::PrimaryAndReplicas, 'pack_ignore_numbers' => true]])) extends PhpRedisClusterConnectionStub {
             /**
              * Apply the configured options to the given client.
              */

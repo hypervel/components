@@ -6,6 +6,7 @@ namespace Hypervel\Telescope;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\NonCopyableContext;
+use Hypervel\Contracts\Queue\Job;
 
 /**
  * Coroutine-owned Telescope queues and deferred storage state.
@@ -16,6 +17,8 @@ use Hypervel\Context\NonCopyableContext;
 class RecordingState implements NonCopyableContext
 {
     private const string CONTEXT_KEY = '__telescope.recording_state';
+
+    public ?Job $job = null;
 
     /**
      * The entries awaiting deferred storage.

@@ -222,9 +222,7 @@ class QueueBeanstalkdJobTest extends TestCase
     {
         [$pool, $lease] = $this->lease();
         $job = $this->getJob();
-        $job->getPheanstalk()->expects('statsJob')
-            ->times(2)
-            ->returns($this->stats(1), $this->stats(2));
+        $job->getPheanstalk()->expects('statsJob')->times(1)->returns($this->stats(2));
         $job->getPheanstalk()->expects('delete');
 
         $job->withPoolLease($lease);

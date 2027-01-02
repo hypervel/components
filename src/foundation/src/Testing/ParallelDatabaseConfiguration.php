@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 
@@ -12,6 +14,14 @@ use function is_array;
 
 class ParallelDatabaseConfiguration
 {
+    /** @param array<string, mixed> $configuration */
+    public static function replaceConnection(Repository $config, string $name, array $configuration): void
+    {
+        $connections = $config->array('database.connections');
+        $connections[ConnectionName::parse($name)->base] = $configuration;
+        $config->set('database.connections', $connections);
+    }
+
     /**
      * Normalize and validate a database configuration for automatic parallel testing management.
      *

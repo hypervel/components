@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Database\Sqlite;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
@@ -306,7 +307,7 @@ class PoolConnectionManagementTest extends TestCase
             $manager = $this->app->make(DatabaseManager::class);
 
             // Clear any existing connection from context
-            $contextKey = '__database.connection.pool_test';
+            $contextKey = $this->app->make(ConnectionScope::class)->connectionKey('pool_test');
             CoroutineContext::forget($contextKey);
 
             // This should not throw
@@ -349,7 +350,7 @@ class PoolConnectionManagementTest extends TestCase
             $manager = $this->app->make(DatabaseManager::class);
 
             // Clear any existing connection from context
-            $contextKey = '__database.connection.pool_test';
+            $contextKey = $this->app->make(ConnectionScope::class)->connectionKey('pool_test');
             CoroutineContext::forget($contextKey);
 
             // Reconnect should get a fresh connection

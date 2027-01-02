@@ -6,12 +6,15 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\Seeder;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 
 use function touch;
 
@@ -96,7 +99,7 @@ class MigrationsConnectionRoutingTest extends TestCase
         $db->purge('other');
         $db->purge('missing-secondary');
 
-        CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+        CoroutineContext::forget(Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY);
 
         File::delete($this->primaryPath);
         File::delete($this->migrationsPath);
@@ -108,10 +111,6 @@ class MigrationsConnectionRoutingTest extends TestCase
 
     public function testMigrationRepositoryLandsOnMigrationsConnection(): void
     {
-        // setConnection() swaps the name via resolveMigrationConnectionName()
-        // and propagates the swapped name to the shared repository singleton
-        // via $repository->setSource(). After that, any call on the repository
-        // (like createRepository) targets the migrations_connection sibling.
         /** @var Migrator $migrator */
         $migrator = $this->app->make('migrator');
         $migrator->setConnection('primary');
@@ -133,6 +132,55 @@ class MigrationsConnectionRoutingTest extends TestCase
             $db->connection('primary')->getSchemaBuilder()->hasTable('migrations'),
             'Migrations table must NOT live on the pooled primary connection',
         );
+    }
+
+    public function testReadAliasCannotRunMigrationsEvenWithAConfiguredRedirect(): void
+    {
+        $this->assertThrows(
+            fn () => $this->artisan('migrate', ['--database' => 'primary::read', '--force' => true]),
+            InvalidArgumentException::class,
+            'primary::read',
+        );
+
+        $this->assertSame('', File::get($this->primaryPath));
+        $this->assertSame('', File::get($this->migrationsPath));
+    }
+
+    public function testDottedMigrationTargetCannotSelectAnotherConnectionsReadEndpoint(): void
+    {
+        $connections = config('database.connections');
+        $connections['primary']['migrations_connection'] = 'primary.read';
+        $connections['primary']['read'] = $connections['other'];
+        $connections['primary.read'] = $connections['primary-migrations'];
+        config(['database.connections' => $connections]);
+
+        try {
+            $connection = $this->app->make(Migrator::class)->resolveConnection('primary');
+            $this->assertSame($this->migrationsPath, $connection->getDatabaseName());
+        } finally {
+            $this->app->make('db')->purge('primary.read');
+        }
+    }
+
+    public function testDatabaseInspectionUsesTheScopedConnectionAndOmitsRawSettings(): void
+    {
+        $connections = config('database.connections');
+        $connections['reporting.direct'] = $connections['other'] + [
+            'password' => 'private',
+            'options' => ['secret' => 'private'],
+        ];
+        config(['database.connections' => $connections]);
+
+        try {
+            $data = DB::usingConnection('reporting.direct::write', fn () => $this->artisan('db:show', ['--json' => true])
+                ->assertSuccessful()->json());
+            $this->assertSame('reporting.direct::write', $data['platform']['connection']);
+            $this->assertSame($this->otherPath, $data['platform']['config']['database']);
+            $this->assertArrayNotHasKey('password', $data['platform']['config']);
+            $this->assertArrayNotHasKey('options', $data['platform']['config']);
+        } finally {
+            DB::purge('reporting.direct::write');
+        }
     }
 
     public function testResolveConnectionRoutesToMigrationsConnection(): void
@@ -172,6 +220,20 @@ class MigrationsConnectionRoutingTest extends TestCase
             $db->connection('primary')->getSchemaBuilder()->hasTable('probe'),
             'Schema change must not land on the primary (pooled) connection',
         );
+    }
+
+    public function testMigrateWithSeedRestoresTheApplicationConnectionBeforeSeeding(): void
+    {
+        $this->artisan('migrate', [
+            '--path' => [__DIR__ . '/Fixtures/empty'],
+            '--realpath' => true,
+            '--seed' => true,
+            '--seeder' => MigrationConnectionSeeder::class,
+            '--force' => true,
+        ])->assertExitCode(0);
+
+        $this->assertTrue(DB::connection('primary')->getSchemaBuilder()->hasTable('seeded'));
+        $this->assertTrue(DB::connection('primary-migrations')->getSchemaBuilder()->hasTable('migrations'));
     }
 
     public function testUsingConnectionWithNullRoutesViaConfiguredDefault(): void
@@ -229,7 +291,7 @@ class MigrationsConnectionRoutingTest extends TestCase
         $this->app->make('config')->set('database.default', 'other');
 
         // Simulate the outer DB::usingConnection('primary', ...) scope.
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'primary');
+        DB::setDefaultConnection('primary');
 
         try {
             /** @var Migrator $migrator */
@@ -261,7 +323,7 @@ class MigrationsConnectionRoutingTest extends TestCase
 
             $this->assertSame(
                 'primary',
-                CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                DB::getDefaultConnection(),
                 'Outer scope\'s Context override must be restored after the inner usingConnection',
             );
         } finally {
@@ -297,5 +359,15 @@ class MigrationsConnectionRoutingTest extends TestCase
         $this->assertFileExists($this->missingPath);
         $this->assertTrue($db->connection('missing-secondary')->getSchemaBuilder()->hasTable('missing_fresh_probe'));
         $this->assertFalse($db->connection('primary')->getSchemaBuilder()->hasTable('primary_fresh_probe'));
+    }
+}
+
+final class MigrationConnectionSeeder extends Seeder
+{
+    public function run(): void
+    {
+        DB::connection()->getSchemaBuilder()->create('seeded', static function (Blueprint $table): void {
+            $table->id();
+        });
     }
 }

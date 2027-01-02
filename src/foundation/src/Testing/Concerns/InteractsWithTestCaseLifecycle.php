@@ -6,6 +6,7 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionsManager;
@@ -420,7 +421,7 @@ trait InteractsWithTestCaseLifecycle
         // Rebuild all fixture tables together so none survive on a second connection.
         foreach (RefreshDatabaseState::$inMemoryConnectionConfigurations as $name => $configuration) {
             if (isset(RefreshDatabaseState::$inMemoryConnections[$name])
-                && $this->app->make('config')->nullableArray("database.connections.{$name}", null) !== $configuration) {
+                && ($this->app->make('config')->array('database.connections', [])[ConnectionName::parse((string) $name)->base] ?? null) !== $configuration) {
                 RefreshDatabaseState::$inMemoryConnections = [];
                 RefreshDatabaseState::$inMemoryConnectionConfigurations = [];
                 RefreshDatabaseState::$migrated = false;

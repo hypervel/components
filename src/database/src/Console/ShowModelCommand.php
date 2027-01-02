@@ -44,7 +44,7 @@ class ShowModelCommand extends Command implements PromptsForMissingInput
         try {
             $info = $modelInspector->inspect(
                 $this->argument('model'),
-                $this->option('database')
+                $this->optionString('database')
             );
         } catch (BindingResolutionException $e) {
             $this->fail($e->getMessage());

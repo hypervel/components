@@ -1599,7 +1599,7 @@ class TenantExporter
         /** @var null|Tenant $tenant */
         $tenant = $this->tenantModel()
             ->newQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->whereKey($tenantKey)
             ->first();
 

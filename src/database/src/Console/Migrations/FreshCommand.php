@@ -63,7 +63,7 @@ class FreshCommand extends BaseCommand
             return self::FAILURE;
         }
 
-        $database = $this->input->getOption('database');
+        $database = $this->optionString('database');
         $schemaPath = $this->optionString('schema-path');
         // A blank seeder must stop the command before any table is dropped.
         $this->optionString('seeder');
@@ -73,7 +73,7 @@ class FreshCommand extends BaseCommand
 
         if ($this->option('schema-only')) {
             // Check the dump before any database is created or wiped. Migrate then loads this exact file.
-            $schemaPath ??= $this->defaultSchemaPath($database);
+            $schemaPath ??= $this->defaultSchemaPath($connections[0]);
 
             if (! is_file($schemaPath)) {
                 $this->components->error("Schema dump [{$schemaPath}] does not exist.");

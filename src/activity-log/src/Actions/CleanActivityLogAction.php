@@ -79,7 +79,7 @@ class CleanActivityLogAction
                 $cutOffDate,
                 $logName,
             )
-                ->useWritePdo()
+                ->requireWriter()
                 ->orderBy($createdAtColumn)
                 ->orderBy($key)
                 ->limit($batchSize)

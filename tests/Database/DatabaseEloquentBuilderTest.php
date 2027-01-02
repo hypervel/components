@@ -3434,7 +3434,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
 
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getTablePrefix')->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3450,7 +3450,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testUpdateWithTimestampValue(): void
     {
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->expects('getTablePrefix')->times(2)->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3466,7 +3466,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testUpdateWithQualifiedTimestampValue(): void
     {
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getTablePrefix')->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3484,7 +3484,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
 
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getTablePrefix')->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3499,7 +3499,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testUpdateWithoutTimestamp(): void
     {
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->expects('getTablePrefix')->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3517,7 +3517,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
 
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getTablePrefix')->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3535,7 +3535,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
 
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getTablePrefix')->returns('');
         $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
         $builder = new Builder($query);
@@ -3553,7 +3553,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow('2017-10-10 10:10:10');
 
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getTablePrefix')->returns('prefix_');
         $query = new BaseBuilder($connection, new MySqlGrammar($connection), Double::for(Processor::class)->strict());
         $builder = (new Builder($query))->setModel((new Stub)->setDateFormat('Y-m-d H:i:s'));
@@ -3681,7 +3681,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
 
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table')->returns($query);
         $query->from = 'foo_table';
 
@@ -3710,7 +3710,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
 
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table')->returns($query);
         $query->from = 'foo_table';
 
@@ -3743,7 +3743,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow('2017-10-10 10:10:10');
 
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table')->returns($query);
         $query->from = 'foo_table';
 
@@ -3762,7 +3762,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow('2017-10-10 10:10:10');
 
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table')->returns($query);
         $query->from = 'foo_table';
 
@@ -3781,7 +3781,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         CarbonImmutable::setTestNow('2017-10-10 10:10:10');
 
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table')->returns($query);
         $query->from = 'foo_table';
 
@@ -3800,7 +3800,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testTouchWithoutUpdatedAtColumn(): void
     {
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('table')->returns($query);
         $query->from = 'table';
 
@@ -3992,7 +3992,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testIncrementEachCallsToBaseWithUpdatedAt(): void
     {
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table');
         $query->expects('getFromAlias')->returns('foo_table');
         $query->expects('incrementEach')->with(Argument::all(function (array $columns, array $extra): bool {
@@ -4017,7 +4017,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testDecrementEachCallsToBaseWithUpdatedAt(): void
     {
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table');
         $query->expects('getFromAlias')->returns('foo_table');
         $query->expects('decrementEach')->with(Argument::all(function (array $columns, array $extra): bool {
@@ -4042,7 +4042,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
     public function testIncrementEachWithoutTimestamps(): void
     {
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->expects('from')->with('foo_table');
         $query->expects('incrementEach')->with(['votes' => 1], [])->returns(1);
 
@@ -4079,6 +4079,22 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertSame($bindings, $builder->getBindings());
     }
 
+    private function writableConnection(): Connection
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getNameWithReadWriteType')->returns('testing');
+
+        return $connection;
+    }
+
+    private function writableQuery(): BaseBuilder
+    {
+        $query = Double::for(BaseBuilder::class)->strict();
+        $query->allows('getConnection')->returns($this->writableConnection());
+
+        return $query;
+    }
+
     /**
      * Bind a controlled connection for the model.
      */
@@ -4087,7 +4103,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $grammarClass = 'Hypervel\Database\Query\Grammars\\' . $database . 'Grammar';
         $processorClass = 'Hypervel\Database\Query\Processors\\' . $database . 'Processor';
         $processor = new $processorClass;
-        $connection = Double::for(Connection::class)->strict();
+        $connection = $this->writableConnection();
         $connection->allows('getPostProcessor')->returns($processor);
         $grammar = new $grammarClass($connection);
         $connection->allows('getQueryGrammar')->returns($grammar);
@@ -4210,7 +4226,7 @@ class DatabaseEloquentBuilderTest extends TestCase
      */
     protected function getMockQueryBuilder(): BaseBuilder
     {
-        $query = Double::for(BaseBuilder::class)->strict();
+        $query = $this->writableQuery();
         $query->allows('from')->with('foo_table');
         $query->allows('getFromAlias')->returns(null);
 

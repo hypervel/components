@@ -98,8 +98,9 @@ class ActivityLogLifecycleTest extends TestCase
         $this->assertSame(0, ActivityBuffer::current()?->count());
     }
 
-    public function testSyncJobLeavesTheBufferToTheEnclosingBoundary(): void
+    public function testInlineJobLeavesTheBufferToTheEnclosingBackgroundJob(): void
     {
+        $background = new SyncJob($this->app, '{}', 'background', 'default', runsInline: false);
         activity()->log('sync job activity');
         $syncJob = new SyncJob($this->app, '{}', 'sync', 'sync');
 
@@ -108,7 +109,7 @@ class ActivityLogLifecycleTest extends TestCase
         $this->assertSame(0, Activity::query()->count());
         $this->assertSame(1, ActivityBuffer::current()?->count());
 
-        ActivityBuffer::finalizeCurrent();
+        $this->app->make('events')->dispatch(new JobAttempted('background', $background));
 
         $this->assertSame(
             ['sync job activity'],

@@ -18,6 +18,7 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Queue\Attributes\DebounceFor;
 use Hypervel\Queue\Events\JobDebounced;
+use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Bus;
@@ -27,6 +28,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function serialize;
 use function unserialize;
@@ -439,19 +441,24 @@ class DebouncedJobTest extends QueueTestCase
         $this->assertSame(30, $fresh->delay);
     }
 
-    public function testMaxDebounceWaitStartsOverAfterTheDebouncedJobRuns(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testMaxDebounceWaitStartsOverAfterTheDebouncedJobCompletes(bool $skip): void
     {
         $this->markTestSkippedWhenUsingQueueDrivers(['beanstalkd']);
 
         DebouncedWithMaxWaitJob::resetState();
+        if ($skip) {
+            $this->app->make('events')->listen(JobProcessing::class, static fn (JobProcessing $event) => $event->job->delete());
+        }
 
-        // First dispatch at t=0, which runs once the debounce window closes.
-        dispatch(new DebouncedWithMaxWaitJob('entity-1'));
+        dispatch($first = new DebouncedWithMaxWaitJob('entity-1'));
 
         $this->travelTo(CarbonImmutable::now()->addSeconds(31));
         $this->runQueueWorkerCommand(['--once' => true]);
 
-        $this->assertSame(1, DebouncedWithMaxWaitJob::$handleCount);
+        $this->assertSame($skip ? 0 : 1, DebouncedWithMaxWaitJob::$handleCount);
+        $this->assertNotNull($this->app->make(CacheManager::class)->coordinationStore()->get(DebounceLock::getKey($first)));
 
         // Second dispatch at t=92, long after the first job stopped waiting.
         $this->travelTo(CarbonImmutable::now()->addSeconds(61));

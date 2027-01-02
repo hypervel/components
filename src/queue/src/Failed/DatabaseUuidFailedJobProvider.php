@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Failed;
 
 use DateTimeInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\Facades\Date;
@@ -27,6 +28,7 @@ class DatabaseUuidFailedJobProvider implements CountableFailedJobProvider, Faile
         protected ?string $database,
         protected string $table,
     ) {
+        ConnectionName::requireWritable($database);
     }
 
     /**
@@ -62,7 +64,7 @@ class DatabaseUuidFailedJobProvider implements CountableFailedJobProvider, Faile
     public function ids(?string $queue = null): array
     {
         // @phpstan-ignore return.type (default queries and keyless plucks return sequential rows and mapping preserves the keys)
-        return $this->getTable()
+        return $this->getTable()->useWritePdo()
             ->when(! is_null($queue), fn ($query) => $query->where('queue', $queue))
             ->orderBy('id', 'desc')
             ->pluck('uuid')
@@ -90,7 +92,7 @@ class DatabaseUuidFailedJobProvider implements CountableFailedJobProvider, Faile
      */
     public function find(mixed $id): ?object
     {
-        if ($record = $this->getTable()->where('uuid', $id)->first()) {
+        if ($record = $this->getTable()->useWritePdo()->where('uuid', $id)->first()) {
             $record->id = $record->uuid;
             unset($record->uuid);
         }
@@ -152,6 +154,8 @@ class DatabaseUuidFailedJobProvider implements CountableFailedJobProvider, Faile
      */
     public function getTable(): Builder
     {
-        return $this->resolver->connection($this->database)->table($this->table);
+        return $this->resolver->connection(
+            $this->database ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection())
+        )->table($this->table);
     }
 }

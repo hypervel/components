@@ -212,9 +212,7 @@ class OAuthAccounts
         $partition = null;
 
         if (static::$partitionColumn !== null) {
-            $original = $account->getRawOriginal();
-            $value = $original[static::$partitionColumn]
-                ?? ($account->wasRecentlyCreated ? $account->getAttribute(static::$partitionColumn) : null);
+            $value = $account->getRawOriginal()[static::$partitionColumn] ?? null;
 
             if ((! is_int($value) && ! is_string($value)) || $value === '' || (string) $value !== $current) {
                 throw new LogicException('The OAuth account belongs to another partition.');
@@ -250,7 +248,7 @@ class OAuthAccounts
     public function find(OAuthAccountIdentity $identity): OAuthAccount
     {
         $this->ensurePartition($identity);
-        $read = fn (): OAuthAccount => $identity->query()->useWritePdo()->firstOrFail()->unsetRelations();
+        $read = fn (): OAuthAccount => $identity->query()->requireWriter()->firstOrFail()->unsetRelations();
 
         $account = static::cacheEnabled($this->config)
             ? $this->cacheCoordinator->fill(
@@ -363,7 +361,7 @@ class OAuthAccounts
     protected function renew(OAuthAccountIdentity $identity, Closure $refreshUsing, int $attempt, ?int &$retryDelay): OAuthAuthenticator
     {
         $this->ensurePartition($identity);
-        $account = $identity->query()->useWritePdo()->firstOrFail();
+        $account = $identity->query()->requireWriter()->firstOrFail();
         $this->ensurePartition($identity);
 
         if (($token = $this->usableToken($account)) !== null) {
@@ -459,7 +457,7 @@ class OAuthAccounts
 
             if ($oauthError === 'invalid_grant') {
                 $this->ensurePartition($identity);
-                $latest = $identity->query()->useWritePdo()->first();
+                $latest = $identity->query()->requireWriter()->first();
                 $this->ensurePartition($identity);
 
                 if ($latest !== null && $latest->credential_revision !== $revision) {
@@ -478,7 +476,7 @@ class OAuthAccounts
     protected function replacementToken(OAuthAccountIdentity $identity): OAuthAuthenticator
     {
         $this->ensurePartition($identity);
-        $account = $identity->query()->useWritePdo()->firstOrFail();
+        $account = $identity->query()->requireWriter()->firstOrFail();
         $this->ensurePartition($identity);
 
         return $this->usableToken($account)

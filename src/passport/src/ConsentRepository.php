@@ -23,7 +23,7 @@ class ConsentRepository
      */
     public function findForUser(string $clientId, ?string $provider, int|string $userId): ?Consent
     {
-        return Passport::consent()->newQuery()->useWritePdo()->where([
+        return Passport::consent()->newQuery()->requireWriter()->where([
             'client_id' => $clientId,
             'provider' => $provider ?? '',
             'user_id' => $userId,

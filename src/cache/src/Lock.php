@@ -29,7 +29,7 @@ abstract class Lock implements LockContract
     protected string $name;
 
     /**
-     * The number of seconds the lock should be maintained.
+     * @var non-negative-int seconds until expiration, or zero for an indefinite lock
      */
     protected int $seconds;
 

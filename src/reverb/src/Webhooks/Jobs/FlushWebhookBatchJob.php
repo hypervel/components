@@ -51,10 +51,7 @@ class FlushWebhookBatchJob implements ShouldQueue
 
         $sender->send($application, $config, $batch['payload']);
 
-        // A flush that took the batch over owns it now, so this only deletes our own claim.
-        $buffer->acknowledge($this->appId, $batch['token']);
-
-        if ($buffer->hasRemaining($this->appId)) {
+        if ($buffer->acknowledgeAndCheckRemaining($this->appId, $batch['token'])) {
             $scheduler->schedule($this->appId);
         }
     }

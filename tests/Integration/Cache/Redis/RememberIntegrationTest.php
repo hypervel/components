@@ -4,366 +4,66 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Testbench\Attributes\WithConfig;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
-class RememberIntegrationTest extends RedisCacheIntegrationTestCase
+final class RememberIntegrationTest extends RedisCacheIntegrationTestCase
 {
-    public function testAllModeRemembersValueWithTags(): void
+    #[TestWith([60, false])]
+    #[TestWith([null, false])]
+    #[TestWith([60, true])]
+    #[TestWith([null, true])]
+    public function testRememberUsesExistingValuesUntilInvalidation(?int $ttl, bool $indexed): void
     {
-        $this->setTagMode(TagMode::All);
+        config(['cache.stores.redis.tags' => $indexed]);
+        if ($indexed) {
+            $this->skipIfHashFieldExpirationUnsupported();
+        }
 
-        $result = Cache::tags(['remember_tag'])->remember('remember_key', 60, fn () => 'computed_value');
-
-        $this->assertSame('computed_value', $result);
-        $this->assertSame('computed_value', Cache::tags(['remember_tag'])->get('remember_key'));
-
-        // Verify flush works
-        Cache::tags(['remember_tag'])->flush();
-        $this->assertNull(Cache::tags(['remember_tag'])->get('remember_key'));
+        $this->assertSame('plain', Cache::remember('plain', $ttl, fn () => 'plain'));
+        $this->assertSame('plain', Cache::get('plain'));
+        if ($indexed) {
+            $tags = ['one', 'two', 'three'];
+            $this->assertSame('first', Cache::remember('key', $ttl, fn () => 'first', tags: $tags));
+            $this->assertSame('first', Cache::get('key'));
+            $this->assertSame('first', Cache::remember('key', $ttl, fn () => self::fail(), tags: ['other']));
+            Cache::invalidateTags(['two']);
+            $this->assertNull(Cache::get('key'));
+            $this->assertSame('refilled', Cache::remember('key', $ttl, fn () => 'refilled', tags: $tags));
+            $this->assertSame('plain', Cache::get('plain'));
+        }
     }
 
-    public function testAllModeReturnsCachedValueOnSecondCall(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    #[TestWith([60])]
+    #[TestWith([null])]
+    public function testRememberPropagatesLoaderFailures(?int $ttl): void
     {
-        $this->setTagMode(TagMode::All);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $failure = new RuntimeException('Callback failed');
+        try {
+            Cache::remember('key', $ttl, fn () => throw $failure, tags: ['failed']);
+            $this->fail('Expected the loader failure.');
+        } catch (RuntimeException $caught) {
+            $this->assertSame($failure, $caught);
+        }
 
-        // First call
-        Cache::tags(['hit_tag'])->remember('hit_key', 60, fn () => 'value_1');
-
-        // Second call should return cached value, not execute closure
-        $result = Cache::tags(['hit_tag'])->remember('hit_key', 60, fn () => 'value_2');
-
-        $this->assertSame('value_1', $result);
+        $this->assertFalse($this->hasForwardField('failed', 'key'));
+        $this->assertTrue(Cache::add('key', 'value', $ttl));
     }
 
-    public function testAllModeRemembersForever(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    public function testRememberCachesFalsyValues(): void
     {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::tags(['forever_tag'])->remember('forever_key', null, fn () => 'forever_value');
-
-        $this->assertSame('forever_value', $result);
-        $this->assertSame('forever_value', Cache::tags(['forever_tag'])->get('forever_key'));
-
-        Cache::tags(['forever_tag'])->flush();
-        $this->assertNull(Cache::tags(['forever_tag'])->get('forever_key'));
-    }
-
-    public function testAllModeRemembersWithMultipleTags(): void
-    {
-        $this->setTagMode(TagMode::All);
-        $tags = ['tag1', 'tag2', 'tag3'];
-
-        $result = Cache::tags($tags)->remember('multi_tag_key', 60, fn () => 'multi_tag_value');
-
-        $this->assertSame('multi_tag_value', $result);
-        $this->assertSame('multi_tag_value', Cache::tags($tags)->get('multi_tag_key'));
-
-        // Flush one tag should remove it
-        Cache::tags(['tag2'])->flush();
-        $this->assertNull(Cache::tags($tags)->get('multi_tag_key'));
-    }
-
-    public function testAnyModeRemembersValueWithTags(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::tags(['remember_tag'])->remember('remember_key', 60, fn () => 'computed_value');
-
-        $this->assertSame('computed_value', $result);
-        $this->assertSame('computed_value', Cache::get('remember_key'));
-
-        // Verify flush works
-        Cache::tags(['remember_tag'])->flush();
-        $this->assertNull(Cache::get('remember_key'));
-    }
-
-    public function testAnyModeReturnsCachedValueOnSecondCall(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        // First call
-        Cache::tags(['hit_tag'])->remember('hit_key', 60, fn () => 'value_1');
-
-        // Second call should return cached value, not execute closure
-        $result = Cache::tags(['hit_tag'])->remember('hit_key', 60, fn () => 'value_2');
-
-        $this->assertSame('value_1', $result);
-    }
-
-    public function testAnyModeRemembersForever(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::tags(['forever_tag'])->remember('forever_key', null, fn () => 'forever_value');
-
-        $this->assertSame('forever_value', $result);
-        $this->assertSame('forever_value', Cache::get('forever_key'));
-
-        Cache::tags(['forever_tag'])->flush();
-        $this->assertNull(Cache::get('forever_key'));
-    }
-
-    public function testAnyModeRemembersWithMultipleTags(): void
-    {
-        $this->setTagMode(TagMode::Any);
-        $tags = ['tag1', 'tag2', 'tag3'];
-
-        $result = Cache::tags($tags)->remember('multi_tag_key', 60, fn () => 'multi_tag_value');
-
-        $this->assertSame('multi_tag_value', $result);
-        $this->assertSame('multi_tag_value', Cache::get('multi_tag_key'));
-
-        // Flush one tag should remove it (union behavior)
-        Cache::tags(['tag2'])->flush();
-        $this->assertNull(Cache::get('multi_tag_key'));
-    }
-
-    public function testAllModeDoesNotCallCallbackWhenValueExists(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $callCount = 0;
-        Cache::tags(['existing_tag'])->remember('existing_key', 60, function () use (&$callCount) {
-            ++$callCount;
-
-            return 'first';
-        });
-        $this->assertEquals(1, $callCount);
-
-        // Second call should NOT invoke callback
-        $result = Cache::tags(['existing_tag'])->remember('existing_key', 60, function () use (&$callCount) {
-            ++$callCount;
-
-            return 'second';
-        });
-
-        $this->assertEquals(1, $callCount); // Still 1
-        $this->assertSame('first', $result);
-    }
-
-    public function testAnyModeDoesNotCallCallbackWhenValueExists(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $callCount = 0;
-        Cache::tags(['existing_tag'])->remember('existing_key', 60, function () use (&$callCount) {
-            ++$callCount;
-
-            return 'first';
-        });
-        $this->assertEquals(1, $callCount);
-
-        // Second call should NOT invoke callback
-        $result = Cache::tags(['existing_tag'])->remember('existing_key', 60, function () use (&$callCount) {
-            ++$callCount;
-
-            return 'second';
-        });
-
-        $this->assertEquals(1, $callCount); // Still 1
-        $this->assertSame('first', $result);
-    }
-
-    public function testAllModeReExecutesClosureAfterFlush(): void
-    {
-        $this->setTagMode(TagMode::All);
-        $tags = ['tag1', 'tag2'];
-
-        // 1. Remember (Miss)
-        $result = Cache::tags($tags)->remember('lifecycle_key', 60, fn () => 'val_1');
-        $this->assertSame('val_1', $result);
-
-        // 2. Remember (Hit)
-        $result = Cache::tags($tags)->remember('lifecycle_key', 60, fn () => 'val_2');
-        $this->assertSame('val_1', $result);
-
-        // 3. Flush tag1
-        Cache::tags(['tag1'])->flush();
-
-        // 4. Remember (Miss - because key was deleted)
-        $result = Cache::tags($tags)->remember('lifecycle_key', 60, fn () => 'val_3');
-        $this->assertSame('val_3', $result);
-    }
-
-    public function testAnyModeReExecutesClosureAfterFlush(): void
-    {
-        $this->setTagMode(TagMode::Any);
-        $tags = ['tag1', 'tag2'];
-
-        // 1. Remember (Miss)
-        $result = Cache::tags($tags)->remember('lifecycle_key', 60, fn () => 'val_1');
-        $this->assertSame('val_1', $result);
-
-        // 2. Remember (Hit)
-        $result = Cache::tags($tags)->remember('lifecycle_key', 60, fn () => 'val_2');
-        $this->assertSame('val_1', $result);
-
-        // 3. Flush tag1
-        Cache::tags(['tag1'])->flush();
-
-        // 4. Remember (Miss - because key was deleted)
-        $result = Cache::tags($tags)->remember('lifecycle_key', 60, fn () => 'val_3');
-        $this->assertSame('val_3', $result);
-    }
-
-    public function testAllModePropagatesExceptionFromRememberCallback(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Callback failed');
-
-        Cache::tags(['exception_tag'])->remember('exception_key', 60, function () {
-            throw new RuntimeException('Callback failed');
-        });
-    }
-
-    public function testAnyModePropagatesExceptionFromRememberCallback(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Callback failed');
-
-        Cache::tags(['exception_tag'])->remember('exception_key', 60, function () {
-            throw new RuntimeException('Callback failed');
-        });
-    }
-
-    public function testAllModePropagatesExceptionFromRememberWithNullLifetimeCallback(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Forever callback failed');
-
-        Cache::tags(['forever_exception_tag'])->remember('forever_exception_key', null, function () {
-            throw new RuntimeException('Forever callback failed');
-        });
-    }
-
-    public function testAnyModePropagatesExceptionFromRememberWithNullLifetimeCallback(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Forever callback failed');
-
-        Cache::tags(['forever_exception_tag'])->remember('forever_exception_key', null, function () {
-            throw new RuntimeException('Forever callback failed');
-        });
-    }
-
-    public function testAllModeHandlesFalseReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::tags(['false_tag'])->remember('false_key', 60, fn () => false);
-
-        $this->assertFalse($result);
-        $this->assertFalse(Cache::tags(['false_tag'])->get('false_key'));
-    }
-
-    public function testAnyModeHandlesFalseReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::tags(['false_tag'])->remember('false_key', 60, fn () => false);
-
-        $this->assertFalse($result);
-        $this->assertFalse(Cache::get('false_key'));
-    }
-
-    public function testAllModeHandlesEmptyStringReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::tags(['empty_tag'])->remember('empty_key', 60, fn () => '');
-
-        $this->assertSame('', $result);
-        $this->assertSame('', Cache::tags(['empty_tag'])->get('empty_key'));
-    }
-
-    public function testAnyModeHandlesEmptyStringReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::tags(['empty_tag'])->remember('empty_key', 60, fn () => '');
-
-        $this->assertSame('', $result);
-        $this->assertSame('', Cache::get('empty_key'));
-    }
-
-    public function testAllModeHandlesZeroReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::tags(['zero_tag'])->remember('zero_key', 60, fn () => 0);
-
-        $this->assertEquals(0, $result);
-        $this->assertEquals(0, Cache::tags(['zero_tag'])->get('zero_key'));
-    }
-
-    public function testAnyModeHandlesZeroReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::tags(['zero_tag'])->remember('zero_key', 60, fn () => 0);
-
-        $this->assertEquals(0, $result);
-        $this->assertEquals(0, Cache::get('zero_key'));
-    }
-
-    public function testAllModeHandlesEmptyArrayReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::tags(['array_tag'])->remember('array_key', 60, fn () => []);
-
-        $this->assertSame([], $result);
-        $this->assertSame([], Cache::tags(['array_tag'])->get('array_key'));
-    }
-
-    public function testAnyModeHandlesEmptyArrayReturnFromRemember(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::tags(['array_tag'])->remember('array_key', 60, fn () => []);
-
-        $this->assertSame([], $result);
-        $this->assertSame([], Cache::get('array_key'));
-    }
-
-    public function testNonTaggedRememberInAllMode(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::remember('untagged_remember', 60, fn () => 'untagged_value');
-
-        $this->assertSame('untagged_value', $result);
-        $this->assertSame('untagged_value', Cache::get('untagged_remember'));
-    }
-
-    public function testNonTaggedRememberInAnyMode(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::remember('untagged_remember', 60, fn () => 'untagged_value');
-
-        $this->assertSame('untagged_value', $result);
-        $this->assertSame('untagged_value', Cache::get('untagged_remember'));
-    }
-
-    public function testNonTaggedRememberWithNullLifetimeInAllMode(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $result = Cache::remember('untagged_forever', null, fn () => 'forever_untagged');
-
-        $this->assertSame('forever_untagged', $result);
-        $this->assertSame('forever_untagged', Cache::get('untagged_forever'));
+        $this->skipIfHashFieldExpirationUnsupported();
+        foreach ([false, '', 0, []] as $index => $value) {
+            $key = "key:{$index}";
+            $this->assertSame($value, Cache::remember($key, 60, fn () => $value, tags: ['values']));
+            $this->assertSame($value === 0 ? '0' : $value, Cache::get($key));
+            $this->assertSame($value === 0 ? '0' : $value, Cache::remember($key, 60, fn () => self::fail()));
+        }
     }
 
     public function testNullResultsLeaveKeysAvailableForAdd(): void
@@ -392,135 +92,26 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertTrue($cache->add('key', 'refilled', 60));
     }
 
-    public function testNonTaggedRememberWithNullLifetimeInAnyMode(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    public function testCachedNullBlocksAddsUntilItsTagIsInvalidated(): void
     {
-        $this->setTagMode(TagMode::Any);
-
-        $result = Cache::remember('untagged_forever', null, fn () => 'forever_untagged');
-
-        $this->assertSame('forever_untagged', $result);
-        $this->assertSame('forever_untagged', Cache::get('untagged_forever'));
-    }
-
-    public function testAllModeRememberNullableStoresSentinelAndReturnsNull(): void
-    {
-        $this->setTagMode(TagMode::All);
-
+        $this->skipIfHashFieldExpirationUnsupported();
         $count = 0;
-        $result1 = Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
+        $load = static function () use (&$count): null {
             ++$count;
+
             return null;
-        });
-        $result2 = Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
+        };
 
-        $this->assertNull($result1);
-        $this->assertNull($result2);
-        $this->assertSame(1, $count, 'Callback should only run once — sentinel is recognized as a hit on the second call');
-    }
-
-    public function testAllModeTagFlushRemovesSentinelAndAllowsCallbackToReRun(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        $count = 0;
-        Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
-
-        Cache::tags(['users'])->flush();
-
-        Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
-
-        $this->assertSame(2, $count, 'Callback runs again after tag flush — sentinel was invalidated with the tag');
-    }
-
-    public function testAnyModeRememberNullableStoresSentinelAndReturnsNull(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $count = 0;
-        $result1 = Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
-        $result2 = Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
-
-        $this->assertNull($result1);
-        $this->assertNull($result2);
+        $this->assertNull(Cache::rememberNullable('profile', 60, $load, tags: ['users']));
+        $this->assertNull(Cache::get('profile'));
+        $this->assertNull(Cache::rememberNullable('profile', 60, $load, tags: ['users']));
+        $this->assertNull(Cache::remember('profile', 60, fn () => self::fail()));
+        $this->assertFalse(Cache::add('profile', 'new', null));
         $this->assertSame(1, $count);
-    }
 
-    public function testAnyModeTagFlushRemovesSentinelAndAllowsCallbackToReRun(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        $count = 0;
-        Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
-
-        Cache::tags(['users'])->flush();
-
-        Cache::tags(['users'])->rememberNullable('profile', 60, function () use (&$count) {
-            ++$count;
-            return null;
-        });
-
+        Cache::invalidateTags(['users']);
+        $this->assertNull(Cache::rememberNullable('profile', 60, $load, tags: ['users']));
         $this->assertSame(2, $count);
-    }
-
-    public function testAllModePlainRememberOnSentinelStoredKeyReturnsNullWithoutReRunning(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        Cache::tags(['users'])->rememberNullable('profile', 60, fn () => null);
-
-        // Plain remember() on the sentinel-stored key: Repository::remember() uses getRaw()
-        // internally, sees the sentinel as a hit, unwraps to null, and does NOT re-run the callback.
-        $invoked = false;
-        $result = Cache::tags(['users'])->remember('profile', 60, function () use (&$invoked) {
-            $invoked = true;
-            return 'should-not-run';
-        });
-
-        $this->assertNull($result);
-        $this->assertFalse($invoked);
-    }
-
-    public function testAnyModePlainRememberOnSentinelStoredKeyReturnsNullWithoutReRunning(): void
-    {
-        $this->setTagMode(TagMode::Any);
-
-        Cache::tags(['users'])->rememberNullable('profile', 60, fn () => null);
-
-        $invoked = false;
-        $result = Cache::tags(['users'])->remember('profile', 60, function () use (&$invoked) {
-            $invoked = true;
-            return 'should-not-run';
-        });
-
-        $this->assertNull($result);
-        $this->assertFalse($invoked);
-    }
-
-    public function testAllModeSentinelIsStoredAsExpected(): void
-    {
-        $this->setTagMode(TagMode::All);
-
-        Cache::tags(['users'])->rememberNullable('profile', 60, fn () => null);
-
-        // Reading the tagged key back via get() on the tagged cache still unwraps to null.
-        $this->assertNull(Cache::tags(['users'])->get('profile'));
     }
 }

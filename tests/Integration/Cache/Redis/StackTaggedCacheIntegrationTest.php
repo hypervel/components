@@ -8,17 +8,15 @@ use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
-use Hypervel\Cache\TagMode;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 
 use function assert;
 use function sleep;
-use function time;
 
-class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
+final class StackTaggedCacheIntegrationTest extends IndexedRedisCacheTestCase
 {
     private ?string $tempDir = null;
 
@@ -44,27 +42,23 @@ class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
 
     public function testTaggedWriteIsReadablePlainAndIndexedInRedis(): void
     {
-        $this->setTagMode(TagMode::Any);
-
         $stack = $this->stackCache();
 
-        $this->assertTrue($stack->tags(['stack-tag'])->tryPut('stack-key', 'value', 30));
+        $this->assertTrue($stack->tryPut('stack-key', 'value', 30, tags: ['stack-tag']));
 
         $this->assertSame('value', $stack->get('stack-key'));
-        $this->assertTrue($this->anyModeTagHasEntry('stack-tag', 'stack-key'));
-        $this->assertContains('stack-tag', $this->getAnyModeReverseIndex('stack-key'));
+        $this->assertTrue($this->hasForwardField('stack-tag', 'stack-key'));
+        $this->assertTrue((bool) $this->redis()->hExists($this->indexBucket('stack-key') . 'r:stack-key', 'stack-tag'));
     }
 
     public function testTagFlushLeavesOnlyBoundedL1Staleness(): void
     {
-        $this->setTagMode(TagMode::Any);
-
         $stack = $this->stackCache(l1Ttl: 1);
 
-        $stack->tags(['stack-tag'])->put('stack-key', 'value', 30);
+        $stack->put('stack-key', 'value', 30, tags: ['stack-tag']);
         $this->assertSame('value', $stack->get('stack-key'));
 
-        $stack->tags(['stack-tag'])->flush();
+        $stack->invalidateTags(['stack-tag']);
 
         $this->assertNull($this->cache()->get('stack-key'));
         $this->assertSame('value', $stack->get('stack-key'));
@@ -76,81 +70,60 @@ class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
 
     public function testNonTaggableLayerBelowRedisWouldResurrectFlushedValues(): void
     {
-        $this->setTagMode(TagMode::Any);
-
-        $stack = new StackStore([
-            new StackStoreProxy($this->store()),
-            new StackStoreProxy($this->fileStore()),
-        ]);
+        $stack = new StackStore([$this->store(), $this->fileStore()]);
 
         $this->expectException(NotSupportedException::class);
 
-        $stack->tags(['stack-tag']);
+        $stack->put('key', 'value', 30, tags: ['stack-tag']);
     }
 
     public function testReadBackfillsL1FromTaggedL2Record(): void
     {
-        $this->setTagMode(TagMode::Any);
-
         $file = $this->fileStore();
         $stack = $this->stackCache(file: $file);
 
-        $expiration = time() + 30;
-
-        $this->cache()->tags(['stack-tag'])->put('stack-key', [
-            'value' => 'from-redis',
-            'expiration' => $expiration,
-        ], 30);
+        $stack->put('stack-key', 'from-redis', 30, tags: ['stack-tag']);
+        $record = $file->get('stack-key');
+        $this->assertTrue($file->forget('stack-key'));
 
         $this->assertSame('from-redis', $stack->get('stack-key'));
-        $this->assertSame([
-            'value' => 'from-redis',
-            'expiration' => $expiration,
-        ], $file->get('stack-key'));
+        $this->assertSame(['stack-tag'], $record['tags']);
+        $this->assertSame($record, $file->get('stack-key'));
     }
 
     public function testMemoizedTagsReadThroughTheStackAndShareItsPlainKeys(): void
     {
-        $this->setTagMode(TagMode::Any);
-
         $file = $this->fileStore();
         $stack = $this->stackCache(file: $file);
         $memoized = new CacheRepository(new MemoizedStore('stack', $stack));
 
-        $expiration = time() + 30;
+        $stack->put('stack-key', 'from-redis', 30, tags: ['stack-tag']);
+        $record = $file->get('stack-key');
+        $this->assertTrue($file->forget('stack-key'));
 
-        $this->cache()->tags(['stack-tag'])->put('stack-key', [
-            'value' => 'from-redis',
-            'expiration' => $expiration,
-        ], 30);
-
-        $this->assertSame('from-redis', $memoized->tags(['stack-tag'])->remember('stack-key', 30, fn (): string => 'unused'));
-        $this->assertSame([
-            'value' => 'from-redis',
-            'expiration' => $expiration,
-        ], $file->get('stack-key'));
+        $this->assertSame('from-redis', $memoized->remember('stack-key', 30, fn (): string => 'unused', tags: ['stack-tag']));
+        $this->assertSame(['stack-tag'], $record['tags']);
+        $this->assertSame($record, $file->get('stack-key'));
 
         $stack->put('stack-key', 'plain', 30);
 
         $this->assertSame('from-redis', $memoized->get('stack-key'));
 
-        $memoized->tags(['stack-tag'])->put('stack-key', 'tagged', 30);
+        $memoized->put('stack-key', 'tagged', 30, tags: ['stack-tag']);
 
         $this->assertSame('tagged', $memoized->get('stack-key'));
     }
 
     public function testPlainForgetPreventsTagFlushFromDeletingReusedStackKey(): void
     {
-        $this->setTagMode(TagMode::Any);
-
         $stack = $this->stackCache();
 
-        $stack->tags(['stack-tag'])->put('stack-key', 'tagged', 30);
+        $stack->put('stack-key', 'tagged', 30, tags: ['stack-tag']);
 
         $stack->forget('stack-key');
 
         $stack->put('stack-key', 'plain', 30);
-        $stack->tags(['stack-tag'])->flush();
+        $stack->invalidateTags(['stack-tag']);
 
         $this->assertSame('plain', $stack->get('stack-key'));
     }
@@ -158,8 +131,8 @@ class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
     private function stackCache(?FileStore $file = null, int $l1Ttl = 1): CacheRepository
     {
         return new CacheRepository(new StackStore([
-            new StackStoreProxy($file ?? $this->fileStore(), $l1Ttl),
-            new StackStoreProxy($this->store()),
+            new StackLayer($file ?? $this->fileStore(), $l1Ttl),
+            $this->store(),
         ]));
     }
 

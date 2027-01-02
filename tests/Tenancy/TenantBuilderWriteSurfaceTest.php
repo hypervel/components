@@ -16,12 +16,14 @@ use ReflectionClass;
 use ReflectionMethod;
 
 use function array_diff;
+use function array_fill_keys;
 use function array_filter;
 use function array_intersect;
 use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
+use function ksort;
 use function preg_split;
 use function sort;
 use function trim;
@@ -52,7 +54,7 @@ orWhereNotBetween orWhereNotBetweenColumns orWhereNotBinary orWhereNotExists orW
 orWhereNull orWhereNullSafeEquals orWherePast orWhereRaw orWhereRowValues orWhereTime orWhereToday orWhereTodayOrAfter
 orWhereTodayOrBefore orWhereValueBetween orWhereValueNotBetween orWhereVectorDistanceLessThan orWhereYear orderBy orderByDesc orderByRaw
 orderByVectorDistance orderedChunkById paginate pipe pluck pluckWithColumn prepareCursorOrdering prepareRelationshipSubquery prepareValueAndOperator prioritizeKeysetOrders raw rawValue
-reorder reorderDesc restoreKeysetOrdersFrom rightJoin rightJoinSub rightJoinWhere select selectExpression selectRaw
+reorder reorderDesc requireWriter restoreKeysetOrdersFrom rightJoin rightJoinSub rightJoinWhere select selectExpression selectRaw
 selectSub selectVectorDistance setBindings sharedLock simplePaginate skip skipLocked sole soleValue
 straightJoin straightJoinSub straightJoinWhere sum supportsAttributeRows take tap timeout toRawSql
 toSql truncate union unionAll unless update updateFrom updateOrInsert
@@ -245,11 +247,12 @@ METHODS;
         $this->assertNotFalse($constant);
 
         $forwardedMutations = $constant->getValue();
-        sort($forwardedMutations);
-        sort($queryOnlyMutations);
+        $expected = array_fill_keys(array_map(strtolower(...), $queryOnlyMutations), true);
+        ksort($forwardedMutations);
+        ksort($expected);
 
         $this->assertSame(
-            $queryOnlyMutations,
+            $expected,
             $forwardedMutations,
             'TenantRootBuilder must forward only Query Builder mutations that Eloquent does not declare itself.',
         );

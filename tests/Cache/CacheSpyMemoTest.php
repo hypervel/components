@@ -73,14 +73,16 @@ class CacheSpyMemoTest extends TestCase
         $memoizedCache->shouldHaveReceived('remember')->once()->with('key', 60, m::type(Closure::class));
     }
 
-    public function testCacheSpyTracksRememberCallsOnMemoizedCache(): void
+    public function testCacheSpySharesCallHistoryForTheSameMemoizedRepository(): void
     {
+        $repository = Cache::memo();
+        $repository->put('key', 'existing', 60);
+
         Cache::spy();
-
-        $memoizedCache = Cache::memo();
-        $memoizedCache->remember('key', 60, fn (): string => 'bar');
-
-        $memoizedCache->shouldHaveReceived('remember')->once()->with('key', 60, m::type(Closure::class));
+        $memo = Cache::memo();
+        $this->assertSame($memo, Cache::memo('array'));
+        $this->assertSame('existing', Cache::memo('array')->remember('key', 60, fn () => 'new'));
+        $memo->shouldHaveReceived('remember')->once()->with('key', 60, m::type(Closure::class));
     }
 
     public function testCacheSpyMemoReturnsSpiedRepository(): void

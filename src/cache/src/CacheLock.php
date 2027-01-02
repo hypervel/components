@@ -6,9 +6,6 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\Store;
 
-use function is_null;
-use function method_exists;
-
 class CacheLock extends Lock
 {
     /**
@@ -31,21 +28,7 @@ class CacheLock extends Lock
      */
     public function acquire(): bool
     {
-        if (method_exists($this->store, 'add') && $this->seconds > 0) {
-            return $this->store->add(
-                $this->name,
-                $this->owner,
-                $this->seconds
-            );
-        }
-
-        if (! is_null($this->store->get($this->name))) {
-            return false;
-        }
-
-        return ($this->seconds > 0)
-            ? $this->store->put($this->name, $this->owner, $this->seconds)
-            : $this->store->forever($this->name, $this->owner);
+        return $this->store->add($this->name, $this->owner, $this->seconds === 0 ? null : $this->seconds);
     }
 
     /**

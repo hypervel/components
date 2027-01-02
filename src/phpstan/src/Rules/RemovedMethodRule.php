@@ -5,8 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules;
 
 use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
+use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
+use Hypervel\Cache\DatabaseStore;
+use Hypervel\Cache\Events\CacheEvent;
+use Hypervel\Cache\Events\CacheFlushed;
+use Hypervel\Cache\Events\CacheFlushFailed;
+use Hypervel\Cache\Events\CacheFlushing;
+use Hypervel\Cache\FileStore;
+use Hypervel\Cache\RedisStore;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\GeneratorCommand;
@@ -18,6 +26,8 @@ use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Cache\Store as CacheStore;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Contracts\Session\Session;
@@ -25,6 +35,7 @@ use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Database\Migrations\MigrationCreator;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\DiagnosticSource;
 use Hypervel\Doctor\EnvironmentMode;
@@ -63,6 +74,7 @@ use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
+use Hypervel\Jwt\Blacklist;
 use Hypervel\Mail\Mailable;
 use Hypervel\Mcp\Console\Commands\MakeAppResourceCommand;
 use Hypervel\Mcp\Console\Commands\MakeSkillCommand;
@@ -71,17 +83,23 @@ use Hypervel\Passport\Passport;
 use Hypervel\Pennant\PennantServiceProvider;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Redis\RedisSentinelFactory;
+use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Saloon\Console\Commands\MakeRequest;
+use Hypervel\Session\DatabaseSessionHandler;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\App;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Pipeline as PipelineFacade;
+use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Support\Facades\URL;
@@ -130,7 +148,15 @@ class RemovedMethodRule implements Rule
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
+    private const array CACHE_AND_STORES = [...self::CACHE, CacheStore::class];
+
+    private const array CACHE_CONNECTIONS = [DatabaseStore::class, RedisStore::class];
+
+    private const array WEBHOOK_ACKNOWLEDGEMENT = [[WebhookBatchBuffer::class], 'Use acknowledgeAndCheckRemaining() when the batch has been sent.'];
+
     private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
+
+    private const array QUEUE_MANAGERS = [QueueManager::class, Queue::class];
 
     private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
 
@@ -159,9 +185,23 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'before' => [self::QUEUE_MANAGERS, 'Listen for JobProcessing on the event dispatcher.'],
+        'after' => [self::QUEUE_MANAGERS, 'Listen for JobProcessed on the event dispatcher.'],
+        'exceptionoccurred' => [self::QUEUE_MANAGERS, 'Listen for JobExceptionOccurred on the event dispatcher.'],
+        'looping' => [self::QUEUE_MANAGERS, 'Listen for Looping on the event dispatcher.'],
+        'failing' => [self::QUEUE_MANAGERS, 'Listen for JobFailed on the event dispatcher.'],
+        'starting' => [self::QUEUE_MANAGERS, 'Listen for WorkerStarting on the event dispatcher.'],
+        'stopping' => [self::QUEUE_MANAGERS, 'Listen for WorkerStopping on the event dispatcher.'],
+        'setdirectory' => [[FileStore::class], 'Pass directory to the FileStore constructor.'],
+        'setcontainer' => [[DatabaseSessionHandler::class], 'Pass container to the DatabaseSessionHandler constructor.'],
+        'setmodel' => [[EloquentUserProvider::class], 'Pass model to the EloquentUserProvider constructor.'],
+        'sethasher' => [[EloquentUserProvider::class], 'Pass hasher to the EloquentUserProvider constructor.'],
+        'setkey' => [[Blacklist::class], 'Pass key to the Blacklist constructor.'],
+        'setgraceperiod' => [[Blacklist::class], 'Pass gracePeriod to the Blacklist constructor.'],
+        'setrefreshttl' => [[Blacklist::class], 'Pass refreshTTL to the Blacklist constructor.'],
+        'resolvemigrationconnectionname' => [[Migrator::class], 'Inject MigrationTarget and call resolve() to get the migration connection name.'],
         'explicitapplicationbasepath' => [[Bootstrapper::class], 'Testbench reads APP_BASE_PATH at startup. Use $app->basePath() for the active directory.'],
         'afterloadingenvironment' => [[Application::class, App::class], 'Use afterBootstrapping(LoadEnvironmentVariables::class, $callback).'],
-        'starting' => [[ConsoleApplication::class], 'Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.'],
         'forgetbootstrappers' => [[ConsoleApplication::class], 'Create a fresh application. Each provider owns its commands.'],
         'alwaysuse' => [[LoadConfiguration::class], 'Load the configuration cache from the application cache path.'],
         'alwaysusediscoveredcommands' => [[Kernel::class, Artisan::class], 'Register commands with withCommands() on the application builder.'],
@@ -190,6 +230,7 @@ class RemovedMethodRule implements Rule
         'alreadyexists' => [[GeneratorCommand::class], 'Use queueFile() to check for collisions before writing.'],
         'databasepath' => [[GeneratorCommand::class], 'Use $this->paths()->migrationDirectory($this->localModule()) for migrations.'],
         'testspath' => [[GeneratorCommand::class], 'Resolve the test class with $this->paths()->classPath().'],
+        'userprovidermodel' => [[GeneratorCommand::class], 'Use the Hypervel\Foundation\Console\Concerns\ResolvesUserProviderModel trait in your generator.'],
         'isreservedname' => [[GeneratorCommand::class], 'Use queueFile() to check the generated PHP before writing.'],
         'replaceclass' => [[GeneratorCommand::class], 'Call parent::buildClass($name) to fill the class and namespace.'],
         'replacenamespace' => [[GeneratorCommand::class], 'Call parent::buildClass($name) to fill the class and namespace.'],
@@ -246,7 +287,22 @@ class RemovedMethodRule implements Rule
         'truncateexceptionsat' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
         'donttruncateexceptions' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
         'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
+        'acknowledge' => self::WEBHOOK_ACKNOWLEDGEMENT,
+        'hasremaining' => self::WEBHOOK_ACKNOWLEDGEMENT,
+        'getmany' => [[ConfigRepository::class, Config::class], 'Read each configuration key with its typed getter.'],
         'clear' => [self::CACHE, 'Use flush().'],
+        'decrement' => [self::CACHE_AND_STORES, 'Pass a negative amount to increment().'],
+        'tags' => [self::CACHE_AND_STORES, 'Pass tags: [...] when writing, read by key and use invalidateTags([...]) to invalidate.'],
+        'gettagmode' => [self::CACHE_AND_STORES, 'Use supportsTags().'],
+        'anytagops' => [[RedisStore::class], 'Use invalidateTags() or flushStaleTags() on the indexed store.'],
+        'alltagops' => [[RedisStore::class], 'Use invalidateTags() or flushStaleTags() on the indexed store.'],
+        'getdefaultstorenamesfordriver' => [self::CACHE_MANAGERS, 'Use getStoreNamesForDriver() for exact driver names or pruningStoreNames() for maintenance.'],
+        'settagmode' => [[RedisStore::class], 'Set tags to true in the Redis cache store configuration.'],
+        'settags' => [[CacheEvent::class, CacheFlushing::class, CacheFlushed::class, CacheFlushFailed::class], 'Pass tags to the event constructor.'],
+        'setstore' => [self::CACHE, 'Create a repository for the new store with CacheManager::repository().'],
+        'setconnection' => [self::CACHE_CONNECTIONS, 'Configure connection when creating the cache store.'],
+        'setlockconnection' => [self::CACHE_CONNECTIONS, 'Configure lock_connection when creating the cache store.'],
+        'setprefix' => [self::CACHE_CONNECTIONS, 'Configure prefix when creating the cache store.'],
         'delete' => [self::CACHE, 'Use forget().'],
         'deletemultiple' => [self::CACHE, 'Use forgetMany().'],
         'driver' => [[CacheFactory::class, Cache::class], 'Use store().'],
@@ -276,10 +332,11 @@ class RemovedMethodRule implements Rule
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'hashfieldexpirationclienterror' => [[RedisRequirements::class], 'Use RedisRequirements::clientError($version) for every Redis feature.'],
         'hashfieldexpirationservererror' => [[RedisRequirements::class], 'Use RedisRequirements::serverError($info, hashFieldExpiration: true).'],
+        'resolvemaster' => [[RedisSentinelFactory::class], 'Use RedisManager::connection() or its subscriber() to verify the primary after connecting.'],
         'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
-        'setstore' => [self::CACHE, self::CACHE_RESET],
+        'resolve' => [self::CACHE_MANAGERS, 'Use store() for a named cache store.'],
         'setcache' => [[Worker::class], self::COORDINATION],
         'usecache' => [[Schedule::class, ScheduleFacade::class], self::COORDINATION],
         'usestore' => [[CommandMutex::class, EventMutex::class, SchedulingMutex::class], self::COORDINATION],
@@ -413,6 +470,11 @@ class RemovedMethodRule implements Rule
         $classes = $receiver->getObjectClassReflections();
         if ($classes === [] || $receiver->hasMethod($method)->yes()) {
             return [];
+        }
+
+        if ($name === 'starting' && $classes[0]->is(ConsoleApplication::class)) {
+            $receivers = [ConsoleApplication::class];
+            $replacement = 'Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.';
         }
 
         if ($name === 'flushstate' && $classes[0]->is(CompilerEngine::class)) {

@@ -126,7 +126,8 @@ class SessionDriverIsReachableTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('getSchemaBuilder')->returns($schema);
         $database = Double::for(DatabaseManager::class)->strict();
-        $database->expects('connection')->with(null)->returns($connection);
+        $database->expects('getDefaultConnection')->returns('sessions');
+        $database->expects('connection')->with('sessions')->returns($connection);
         $this->app->instance('db', $database);
 
         $this->assertSame('pass', $this->app->makeTransient(SessionDriverIsReachable::class)->check()->status->value);

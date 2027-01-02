@@ -6,8 +6,9 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
+use Hypervel\Contracts\Cache\TaggableStore;
 
-class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
+class NullStore implements CanFlushLocks, LockProvider, TaggableStore
 {
     use RetrievesMultipleKeys;
 
@@ -22,7 +23,17 @@ class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
     /**
      * Store an item in the cache for a given number of seconds.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
+    {
+        return $seconds !== null && $seconds <= 0;
+    }
+
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
+    {
+        return $values === [] || ($seconds !== null && $seconds <= 0);
+    }
+
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): false
     {
         return false;
     }
@@ -30,15 +41,7 @@ class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): bool
-    {
-        return false;
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): bool
+    public function increment(string $key, int $value = 1, ?array $tags = null): false
     {
         return false;
     }
@@ -49,6 +52,16 @@ class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
     public function forever(string $key, mixed $value): bool
     {
         return false;
+    }
+
+    public function supportsTags(): bool
+    {
+        return true;
+    }
+
+    public function invalidateTags(array $tags): bool
+    {
+        return true;
     }
 
     public function supportsLocks(): bool
@@ -93,7 +106,7 @@ class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function touch(string $key, int $seconds): bool
     {
-        return false;
+        return $seconds <= 0;
     }
 
     /**

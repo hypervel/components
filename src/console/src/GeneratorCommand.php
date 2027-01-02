@@ -505,29 +505,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         return $short;
     }
 
-    protected function userProviderModel(?string $guard = null): string
-    {
-        $config = $this->hypervel->make('config');
-
-        if ($guard === null) {
-            $guard = $config->nullableString('auth.defaults.guard', null);
-        }
-
-        $model = null;
-        if ($guard !== null) {
-            $provider = $config->nullableString("auth.guards.{$guard}.provider", null);
-            if ($provider === null && $config->nullableArray("auth.guards.{$guard}", null) === null) {
-                $this->fail("Auth guard [{$guard}] is not defined.");
-            }
-
-            if ($provider !== null) {
-                $model = $config->nullableString("auth.providers.{$provider}.model", null);
-            }
-        }
-
-        return $model ?? $this->modelNamespace() . 'User';
-    }
-
     /**
      * Ensure the generated PHP compiles before it is written.
      */

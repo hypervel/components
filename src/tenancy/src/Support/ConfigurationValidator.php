@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Support;
 
 use Cron\CronExpression;
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Routing\UrlGenerator;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -174,7 +176,7 @@ class ConfigurationValidator
         $roles = $this->roles->all();
 
         foreach ($roles as $name => $role) {
-            if (! $this->config->has("auth.guards.{$role->guard}")) {
+            if (AuthConfig::guard($this->config, $role->guard) === null) {
                 throw MisconfigurationException::because(
                     "role [{$name}] names missing auth guard [{$role->guard}].",
                 );
@@ -956,7 +958,8 @@ class ConfigurationValidator
      */
     protected function validateTenantCacheStores(): void
     {
-        foreach ($this->config->array('cache.stores', []) as $name => $store) {
+        $stores = $this->config->array('cache.stores', []);
+        foreach ($stores as $name => $store) {
             if (
                 ! is_array($store)
                 || ($store['driver'] ?? null) !== 'tenant'
@@ -1227,7 +1230,7 @@ class ConfigurationValidator
 
         $parser = new ConfigurationUrlParser;
         foreach ([$connection, $managementConnection, ...$additionalConnections] as $name) {
-            $settings = $parser->parseConfiguration($this->config->array("database.connections.{$name}", []));
+            $settings = $parser->parseConfiguration($this->config->array('database.connections', [])[ConnectionName::parse($name)->base] ?? []);
             if (($settings['driver'] ?? null) !== 'pgsql') {
                 throw MisconfigurationException::because(
                     "RLS connection [{$name}] must name a configured PostgreSQL connection.",
@@ -1270,7 +1273,7 @@ class ConfigurationValidator
      */
     protected function providerModelForGuard(string $guard): ?string
     {
-        $provider = $this->config->nullableString("auth.guards.{$guard}.provider", null);
+        $provider = AuthConfig::guardString($this->config, $guard, 'provider');
 
         return $provider !== null
             ? $this->providerModel($provider)
@@ -1284,7 +1287,7 @@ class ConfigurationValidator
      */
     protected function providerModel(string $provider): ?string
     {
-        $model = $this->config->nullableString("auth.providers.{$provider}.model", null);
+        $model = AuthConfig::providerModel($this->config, $provider);
 
         if ($model === null || ! is_a($model, Model::class, true)) {
             return null;

@@ -24,6 +24,7 @@ use Hypervel\Tests\ActivityLog\Models\ActivityWithoutUpdatedAt;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
@@ -55,6 +56,19 @@ class ActivityBufferTest extends TestCase
 
         $this->assertSame(0, Activity::query()->count());
         $this->assertTrue($this->buffer()->hasPending());
+    }
+
+    public function testBufferRejectsAReaderBeforeAcceptingActivities(): void
+    {
+        $connection = DB::connection();
+        $connection->setReadWriteType('read');
+
+        try {
+            $this->assertThrows(static fn () => activity()->log('event'), InvalidArgumentException::class, '::read');
+            $this->assertFalse($this->buffer()->hasPending());
+        } finally {
+            $connection->setReadWriteType(null);
+        }
     }
 
     public function testFlushesBufferedActivitiesToTheDatabase(): void

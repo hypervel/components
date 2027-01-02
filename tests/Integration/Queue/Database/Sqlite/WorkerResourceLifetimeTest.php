@@ -275,7 +275,9 @@ class WorkerResourceLifetimeTest extends TestCase
         $job->expects('maxTries')->returns(null);
         $job->expects('retryUntil')->returns(null);
         $job->expects('attempts')->returns(1);
-        $job->expects('isDeleted')->returns(false);
+        $job->allows('hasLostReservation')->returns(false);
+        $job->allows('hasFailed')->returns(false);
+        $job->expects('isDeletedOrReleased')->returns(false);
         $job->expects('isReleased')->returns(false);
         $job->expects('timeout')->returns(null);
         $job->expects('fire')->resolves(static function (): void {
@@ -322,7 +324,9 @@ class WorkerResourceLifetimeTest extends TestCase
             $job->expects('maxTries')->returns(null);
             $job->expects('retryUntil')->returns(null);
             $job->expects('attempts')->returns(1);
-            $job->expects('isDeleted')->returns(false);
+            $job->allows('hasLostReservation')->returns(false);
+            $job->allows('hasFailed')->returns(false);
+            $job->expects('isDeletedOrReleased')->returns(false);
             $job->expects('isReleased')->returns(false);
             $job->expects('timeout')->returns(null);
             $job->expects('fire')->resolves($handler);

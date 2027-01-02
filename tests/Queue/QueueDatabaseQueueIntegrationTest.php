@@ -12,6 +12,7 @@ use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Database\QueryException;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Queue\Attributes\Backoff;
 use Hypervel\Queue\Attributes\CountCrashesAsExceptions;
@@ -135,6 +136,36 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         $this->assertEquals(1, $poppedJob->attempts(), 'The "attempts" attribute of the Job object was not updated by pop!');
     }
 
+    #[TestWith(['delete', 'delete'])]
+    #[TestWith(['release', 'release'])]
+    #[TestWith(['delete', 'fail'])]
+    #[TestWith(['release', 'fail'])]
+    public function testFailedQueueWriteCannotBecomeASuccessfulRetry(string $operation, string $retry): void
+    {
+        $this->app->make(Dispatcher::class)->listen(JobFailed::class, static fn () => self::fail('Unexpected job failure event.'));
+        $this->queue->push('MyJob');
+        $job = $this->queue->pop();
+        $connection = $this->connection();
+        $connection->statement("CREATE TRIGGER block_delete BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'operation rejected'); END");
+        try {
+            $job->{$operation}();
+            $this->fail('Expected the queue write to fail.');
+        } catch (QueryException $failure) {
+            $connection->statement('DROP TRIGGER block_delete');
+        }
+
+        try {
+            $job->{$retry}();
+            $this->fail('The second call hid the queue failure.');
+        } catch (QueryException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertFalse($job->hasFailed());
+        $this->assertFalse($job->hasLostReservation());
+        $this->assertNotNull($this->rows()->sole()->reserved_at);
+    }
+
     public function testReleasedAttemptIsNotFailedAlongsideItsQueuedRetry(): void
     {
         $handler = new DatabaseQueueReleasedAttemptHandler;
@@ -166,6 +197,8 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
             $this->assertSame($handler->exception, $exception);
         }
 
+        $first->fail($handler->exception);
+        $this->assertFalse($first->hasFailed());
         $this->assertSame([], $handler->failures);
         $this->assertSame([], $failures);
         $this->assertSame(1, $this->queue->size());
@@ -320,10 +353,12 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         [$stale, $current] = $this->reserveAgainAfterExpiry();
 
         $stale->delete();
+        $this->assertTrue($stale->hasLostReservation());
 
         $this->assertSame(2, (int) $this->rows()->sole()->attempts);
 
         $current->delete();
+        $this->assertFalse($current->hasLostReservation());
 
         $this->assertCount(0, $this->rows());
     }
@@ -341,6 +376,7 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         }
 
         $stale->release();
+        $this->assertTrue($stale->hasLostReservation());
 
         $this->assertEquals($reserved, $this->rows());
     }

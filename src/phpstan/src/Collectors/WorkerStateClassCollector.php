@@ -48,7 +48,7 @@ class WorkerStateClassCollector implements Collector
      * The events every model makes observable, as HasEvents::getObservableEvents() lists them.
      */
     private const array MODEL_EVENTS = [
-        'retrieved', 'creating', 'created', 'updating', 'updated',
+        'retrieved', 'creating', 'created', 'updating', 'counterUpdated', 'updated',
         'saving', 'saved', 'restoring', 'restored', 'replicating',
         'trashed', 'deleting', 'deleted', 'forceDeleting', 'forceDeleted',
     ];

@@ -441,6 +441,20 @@ class TenantRepositoryTest extends TestCase
         );
     }
 
+    public function testDomainCounterCanDisableACachedHostname(): void
+    {
+        $tenant = $this->tenant('acme', 'acme-code', 1);
+        $domain = $this->domain($tenant, 'verified.acme.test');
+        $repository = $this->repository();
+        $this->assertNotNull($repository->findByHostname('verified.acme.test'));
+
+        $this->app->make(TenancyManager::class)->forTenant($tenant, function () use ($domain): void {
+            $domain->increment('verification_failures', 1, ['disabled_at' => now()]);
+        });
+
+        $this->assertNull($repository->findByHostname('verified.acme.test'));
+    }
+
     /**
      * Assert domain rename invalidates both hostname spellings.
      */

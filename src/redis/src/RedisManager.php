@@ -60,12 +60,13 @@ class RedisManager implements FactoryContract, ConnectionContract
         }
 
         // Reject invalid or missing connections before caching a lazy proxy.
-        $this->config->connectionConfig($name);
+        $config = $this->config->connectionConfig($name);
 
         return $this->connections[$name] = new RedisProxy(
             $this->poolManager,
             $name,
             $this->sentinelFactory,
+            $config['options']['read_routing'] ?? ClusterReadRouting::Primary,
         );
     }
 

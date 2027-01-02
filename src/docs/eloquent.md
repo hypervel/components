@@ -165,7 +165,7 @@ class Flight extends Model
 }
 ```
 
-By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`. When a non-incrementing key is an integer, assign integer values to it instead of numeric strings.
+By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`. When a non-incrementing key is an integer, assign integer values to it instead of numeric strings. If a new non-incrementing model still has no attributes after creation hooks and timestamps run, `save()` throws `LogicException`.
 
 ```php
 <?php
@@ -791,7 +791,7 @@ Route::get('/api/flights/{id}', function (string $id) {
 <a name="retrieving-or-creating-models"></a>
 ### Retrieving or Creating Models
 
-The `firstOrCreate` method will attempt to locate a database record using the given column / value pairs. If the model cannot be found in the database, a record will be inserted with the attributes resulting from merging the first array argument with the optional second argument.
+`firstOrCreate` looks up the attributes on the writer. If the row is missing, it inserts a record using the first array merged with the optional second array. Relationship lookups and helpers such as `updateOrCreate` also use the writer so a lagging replica cannot supply a deleted row. Use the base connection or `::write`.
 
 The `firstOrNew` method, like `firstOrCreate`, will attempt to locate a record in the database matching the given attributes. However, if a model is not found, a new model instance will be returned. Note that the model returned by `firstOrNew` has not yet been persisted to the database. You will need to manually call the `save` method to persist it:
 
@@ -956,9 +956,13 @@ $flight->decrementEach([
 ]);
 ```
 
-These methods dispatch the model's `updating` and `updated` events. To perform the same updates without dispatching model events, use `incrementEachQuietly` or `decrementEachQuietly`.
+Instance increments and decrements fire `updating`, `counterUpdated`, then `updated`. They skip `saved`. If your cache listens to `saved`, also listen to `counterUpdated`. A counter on a cached user can force a user reload after every write. Store frequently updated counters separately when possible. Quiet methods such as `incrementEachQuietly` skip all events, including cache invalidation.
 
-When calling `increment`, `decrement`, or their `Each` variants on a saved model, load the counter first. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`$refreshes` property](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
+Use `getPrevious()` for the old counter value inside a listener. The counter and refreshed columns are already clean so a nested save cannot write a stale count over another writer's increment. Use `refresh()` when you need the database's current count.
+
+Call counter methods on a saved model to update one row. An unsaved model throws a `LogicException`. PHP rejects static calls to these instance methods. For a bulk update, use an explicit query such as `Flight::query()->where('active', true)->increment('miles_flown', 50)`.
+
+Load the counter first when updating a model instance. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`$refreshes` property](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
 
 To create a counter with an initial value or increment an existing one, you may use `incrementOrCreate`:
 
@@ -1973,7 +1977,9 @@ if ($post->author()->is($user)) {
 > [!NOTE]
 > Want to broadcast your Eloquent events directly to your client-side application? Check out Hypervel's [model event broadcasting](/docs/{{version}}/broadcasting#model-broadcasting).
 
-Eloquent models dispatch several events, allowing you to hook into the following moments in a model's lifecycle: `retrieved`, `creating`, `created`, `updating`, `updated`, `saving`, `saved`, `deleting`, `deleted`, `trashed`, `forceDeleting`, `forceDeleted`, `restoring`, `restored`, and `replicating`.
+Eloquent model events include `retrieved`, `creating`, `created`, `updating`, `counterUpdated`, `updated`, `saving`, `saved`, `deleting`, `deleted`, `trashed`, `forceDeleting`, `forceDeleted`, `restoring`, `restored`, and `replicating`.
+
+On insert, `created` and `saved` listeners start with the inserted values as originals. Edits made in those listeners stay dirty until saved. Set values in `creating` or `updating` to include them in the same write.
 
 The `retrieved` event will dispatch when an existing model is retrieved from the database. When a new model is saved for the first time, the `creating` and `created` events will dispatch. The `updating` / `updated` events will dispatch when an existing model is modified and the `save` method is called. The `saving` / `saved` events will dispatch when a model is created or updated - even if the model's attributes have not been changed. Event names ending with `-ing` are dispatched before any changes to the model are persisted, while events ending with `-ed` are dispatched after the changes to the model are persisted.
 

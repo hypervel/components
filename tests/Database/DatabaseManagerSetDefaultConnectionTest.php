@@ -7,7 +7,8 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\PoolManager;
@@ -29,7 +30,7 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
 
     protected function tearDown(): void
     {
-        CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+        CoroutineContext::forget(FrameworkCoroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY);
         Container::setInstance(null);
 
         parent::tearDown();
@@ -43,7 +44,7 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
 
         $this->assertSame(
             'reporting',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            Container::getInstance()->make(ConnectionScope::class)->override(),
             'setDefaultConnection must write to coroutine Context',
         );
     }
@@ -52,12 +53,12 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
     {
         $manager = $this->makeManager(['default' => 'pgsql']);
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'something');
+        $manager->setDefaultConnection('something');
 
         $manager->setDefaultConnection(null);
 
         $this->assertNull(
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            CoroutineContext::get(FrameworkCoroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY),
             'setDefaultConnection(null) must forget the Context override',
         );
     }

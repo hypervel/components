@@ -14,11 +14,13 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
+use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 #[WithMigration]
 #[WithMigration('queue')]
@@ -136,6 +138,27 @@ class JobChainingTest extends QueueTestCase
         $this->assertTrue(JobChainingTestSecondJob::$ran);
     }
 
+    #[TestWith(['sync'])]
+    #[TestWith(['database'])]
+    public function testDeletedChainHeadSkipsHandlingAndCompletesItsBatch(string $connection): void
+    {
+        config(['queue.default' => $connection]);
+        $this->app->make('events')->listen(JobProcessing::class, static function (JobProcessing $event): void {
+            if ($event->job->resolveQueuedJobClass() === JobChainingTestBatchedJob::class) {
+                $event->job->delete();
+            }
+        });
+
+        $batch = Bus::batch([[
+            new JobChainingTestBatchedJob('skipped'),
+            new JobChainingNamedTestJob('tail'),
+        ]])->onConnection($connection)->dispatch();
+        $this->runQueueWorkerCommand(['--stop-when-empty' => true]);
+
+        $this->assertSame(['tail'], JobRunRecorder::$results);
+        $this->assertSame(0, $batch->fresh()->pendingJobs);
+    }
+
     public function testJobsChainedOnExplicitDelete(): void
     {
         JobChainingTestDeletingJob::dispatch()->chain([
@@ -199,12 +222,17 @@ class JobChainingTest extends QueueTestCase
 
     public function testSecondJobIsNotFiredIfFirstReleased(): void
     {
+        if ($this->getQueueDriver() === 'sync') {
+            config(['queue.default' => 'database']);
+        }
+
         Queue::push((new JobChainingTestReleasingJob)->chain([
             new JobChainingTestSecondJob,
         ]));
 
         $this->runQueueWorkerCommand(['--stop-when-empty' => true]);
 
+        $this->assertSame(1, Queue::delayedSize());
         $this->assertFalse(JobChainingTestSecondJob::$ran);
     }
 

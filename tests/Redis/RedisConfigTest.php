@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Redis;
 
 use Hypervel\Config\Repository;
 use Hypervel\Redis\BackoffAlgorithm;
+use Hypervel\Redis\ClusterReadRouting;
 use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisSerializer;
@@ -205,7 +206,11 @@ class RedisConfigTest extends TestCase
     #[TestWith([['options' => ['backoff_algorithm' => 0]], 'backoff_algorithm'])]
     #[TestWith([['options' => ['SeRiAlIzEr' => 'php']], 'snake_case'])]
     #[TestWith([['options' => [1 => 'json']], 'named Redis options'])]
-    #[TestWith([['options' => ['failover' => 'distribute']], 'Cluster'])]
+    #[TestWith([['options' => ['failover' => 'distribute']], 'read_routing'])]
+    #[TestWith([['url' => 'redis://localhost?failover=none'], 'options.read_routing'])]
+    #[TestWith([['options' => ['read_routing' => 'primary_and_replicas']], 'Cluster'])]
+    #[TestWith([['cluster' => ['enabled' => true, 'seeds' => ['node:7000']], 'options' => ['read_routing' => ClusterReadRouting::Replicas]], 'primary_and_replicas'])]
+    #[TestWith([['url' => 'redis://host?cluster[enabled]=true&cluster[seeds][]=host:6379&options[read_routing]=replicas'], 'primary_and_replicas'])]
     #[TestWith([['options' => ['read_timeout' => -0.1]], 'read_timeout'])]
     #[TestWith([['url' => 'redis://localhost?options[read_timeout]=-0.0'], 'read_timeout'])]
     #[TestWith([['options' => ['scan_retry' => 'false']], 'boolean'])]

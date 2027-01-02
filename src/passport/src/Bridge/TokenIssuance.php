@@ -264,7 +264,7 @@ class TokenIssuance implements NonCopyableContext, Transient
             if ($grant instanceof RefreshToken) {
                 self::revokeRefreshTokenFamily($grant->family_id);
             } elseif ($grant instanceof AuthCode) {
-                $record = $grant->newQuery()->useWritePdo()->whereKey($grant->getKey())->first();
+                $record = $grant->newQuery()->requireWriter()->whereKey($grant->getKey())->first();
 
                 if ($record !== null) {
                     self::revokeAuthCodeTokens($record);

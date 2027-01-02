@@ -95,7 +95,9 @@ trait BuildsPermissionRelations
         );
         $partition = $context->partition;
         $team = $context->team;
-        $instance = $this->newRelatedInstance($related);
+        // A forward relation joins the permission tables, so its related model keeps its own
+        // connection. Eloquent would move one with no connection onto the subject's.
+        $instance = $inverse ? $this->newRelatedInstance($related) : new $related;
 
         $this->ensurePermissionRelationParentMatches($registrar, $partition);
         $query = $this->permissionRelationQuery($instance, $partition);

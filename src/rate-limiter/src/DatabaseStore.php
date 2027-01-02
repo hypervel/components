@@ -7,6 +7,7 @@ namespace Hypervel\RateLimiter;
 use Closure;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DetectsConcurrencyErrors;
 use Hypervel\Database\Query\Builder;
@@ -46,9 +47,15 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function __construct(
         protected ConnectionResolverInterface $connections,
-        protected ?string $connectionName,
+        protected readonly string $connectionName,
         protected string $table,
     ) {
+        ConnectionName::requireWritable($connectionName);
+    }
+
+    private function connection(): ConnectionInterface
+    {
+        return $this->connections->connection($this->connectionName);
     }
 
     /**
@@ -56,7 +63,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function consume(string $key, AdmissionPolicy $policy): LimitResult
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         return $this->mutateState($connection, $key, fn (
@@ -76,7 +83,7 @@ class DatabaseStore implements PrunableStore, Store
             return [];
         }
 
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
         $keys = array_values(array_unique(array_column($policies, 'key')));
         sort($keys, SORT_STRING);
@@ -157,7 +164,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function block(string $key, int $durationMicroseconds): CooldownResult
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         return $this->mutateState($connection, $key, fn (
@@ -175,7 +182,7 @@ class DatabaseStore implements PrunableStore, Store
         string $key,
         AdmissionPolicy|Backoff|Cooldown $policy,
     ): LimitResult|BackoffResult|CooldownResult {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $clock = $this->clockExpression($connection->getDriverName());
 
         if ($clock === null) {
@@ -198,7 +205,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function recordFailure(string $key, Backoff $backoff): BackoffResult
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         return $this->mutateState($connection, $key, fn (
@@ -214,7 +221,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function clear(string $key): bool
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         // Replaying a delete after a lost reply could clear a new charge for the same key.
@@ -236,7 +243,7 @@ class DatabaseStore implements PrunableStore, Store
             ));
         }
 
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
         $cutoff = $this->currentDatabaseTimeInMicroseconds($connection);
         $pruned = 0;
@@ -661,7 +668,7 @@ class DatabaseStore implements PrunableStore, Store
         // concurrent update commits, exhausting the limiter's transaction attempts.
         if ($isolationLevel !== null
             && (! is_string($isolationLevel) || strcasecmp($isolationLevel, 'read committed') !== 0)) {
-            $connectionName = $connection->getName() ?? $this->connectionName ?? 'default';
+            $connectionName = $connection->getName() ?? $this->connectionName;
 
             throw new InvalidArgumentException(
                 "PostgreSQL database rate limiter connection [{$connectionName}] must use READ COMMITTED transaction isolation."

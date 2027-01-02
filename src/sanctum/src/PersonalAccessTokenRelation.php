@@ -31,11 +31,7 @@ class PersonalAccessTokenRelation extends MorphMany
         return Container::getInstance()->make(ModelCacheCoordinator::class)->mutate(
             $this->getQuery(),
             static fn (Builder $batch): int => $batch->delete(),
-            static function (array $ids) use ($tokenModel): void {
-                foreach ($ids as $id) {
-                    $tokenModel::clearTokenCache($id);
-                }
-            },
+            $tokenModel::clearTokenCaches(...),
         );
     }
 }

@@ -105,8 +105,12 @@ parameters:
     level: 8
     paths:
         - app
+        - bootstrap/app.php
+        - bootstrap/providers.php
         - config
+        - database
         - modules
+        - routes
         - tests
 ```
 
@@ -937,6 +941,8 @@ When a setting accepts several types, such as `false` or a URL, ignore the diagn
 <a name="configuration-values"></a>
 ### Configuration Values
 
+`hypervel.namedConfigEntry` flags dynamic names in paths passed directly to configuration calls for `database.connections`, `database.redis`, `cache.stores`, `auth.guards`, `auth.providers` and `auth.passwords`. Read the map and index it by the literal name, as in `$config->array('database.connections')[$name]`. Otherwise `reports.read` can select the read endpoint of `reports`. When changing an entry in tests, update the map and set it back. The check does not trace paths stored in intermediate variables.
+
 The typed configuration getters, such as `Config::string()` and `config()->integer()`, throw an exception when the value has a different type. The analysis reports a typed getter, or a `collection()` call, whose key can never hold the required type:
 
 ```php
@@ -969,7 +975,7 @@ parameters:
 <a name="typed-configuration-getters"></a>
 ### Typed Configuration Getters
 
-By default, Hypervel reports untyped config reads in applications and packages as `hypervel.untypedConfigRead`. The rule checks `config('key')` and calls to `get()` or `getMany()` on the `Config` facade or a configuration repository. It also checks injected repositories, variable keys and multi-key reads. Array access such as `$config['app.name']` is outside this check.
+By default, Hypervel reports untyped config reads in applications and packages as `hypervel.untypedConfigRead`. The rule checks `config('key')` and calls to `get()` on the `Config` facade or a configuration repository, including injected repositories and variable keys. Array access such as `$config['app.name']` is outside this check.
 
 Choose a [typed getter](/docs/{{version}}/configuration#typed-configuration-values) that matches the values the caller accepts. When analysis can determine the type from the application's configuration, the message names the getter. Without a default, the key must exist. If the setting may be omitted, pass its documented fallback:
 

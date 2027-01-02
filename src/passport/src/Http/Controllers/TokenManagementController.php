@@ -142,7 +142,7 @@ class TokenManagementController
             return null;
         }
 
-        $token = Passport::refreshToken()->newQuery()->useWritePdo()->find($claims['refresh_token_id']);
+        $token = Passport::refreshToken()->newQuery()->requireWriter()->find($claims['refresh_token_id']);
 
         return $token === null ? null : [$token, $claims];
     }

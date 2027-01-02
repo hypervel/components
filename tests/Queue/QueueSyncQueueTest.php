@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Queue;
 
-use Exception;
 use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Container\Container;
@@ -14,6 +13,7 @@ use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
+use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Queue\QueueableEntity;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldQueue;
@@ -247,7 +247,9 @@ class QueueSyncQueueTest extends TestCase
         $this->assertInstanceOf(SyncJob::class, $_SERVER['__sync.test'][0]);
     }
 
-    public function testFailedJobGetsHandledWhenAnExceptionIsThrown(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedJobGetsHandledWhenAnExceptionIsThrown(bool $releaseFirst): void
     {
         unset($_SERVER['__sync.failed']);
 
@@ -264,9 +266,13 @@ class QueueSyncQueueTest extends TestCase
         $sync->setContainer($container);
 
         try {
-            $sync->push(FailingSyncQueueTestHandler::class, ['foo' => 'bar']);
-        } catch (Exception) {
-            $this->assertTrue($_SERVER['__sync.failed']);
+            $sync->push(FailingSyncQueueTestHandler::class, ['release' => $releaseFirst]);
+            $this->fail('The synchronous job did not throw.');
+        } catch (LogicException $exception) {
+            if ($releaseFirst) {
+                $this->assertStringContainsString('cannot release jobs', $exception->getMessage());
+            }
+            $this->assertTrue($_SERVER['__sync.failed'] ?? false);
         }
 
         $this->assertSame([
@@ -275,6 +281,32 @@ class QueueSyncQueueTest extends TestCase
             JobFailed::class,
             JobAttempted::class,
         ], $dispatched);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testProcessingListenerCanFinishTheJobBeforeItsHandlerRuns(bool $fail): void
+    {
+        unset($_SERVER['__sync.test']);
+        $container = $this->getContainer();
+        $events = $container->make(EventDispatcher::class);
+        $container->instance('events', $events);
+        $events->listen(JobProcessing::class, static function (JobProcessing $event) use ($fail): void {
+            if ($fail) {
+                $event->job->fail();
+            } else {
+                $event->job->delete();
+            }
+        });
+        $outcomes = [];
+        $events->listen([JobProcessed::class, JobFailed::class, JobAttempted::class], static function ($event) use (&$outcomes): void {
+            $outcomes[] = $event::class;
+        });
+
+        (new SyncQueue)->setContainer($container)->setConnectionName('sync')->push(SyncQueueTestHandler::class);
+
+        $this->assertArrayNotHasKey('__sync.test', $_SERVER);
+        $this->assertSame([$fail ? JobFailed::class : JobProcessed::class, JobAttempted::class], $outcomes);
     }
 
     public function testDurationIsPassedToJobEvents(): void
@@ -465,6 +497,8 @@ class QueueSyncQueueTest extends TestCase
         $container = $this->getContainer();
         $container->instance('events', $events);
         $job = Double::for(SyncJob::class)->strict();
+        $job->allows('isDeleted')->returns(false);
+        $job->allows('hasFailed')->returns(false);
         $job->expects('fire')->throws($jobFailure);
         $job->expects('fail')->never();
         $sync = Double::for(SyncQueue::class)->passthru(new SyncQueue);
@@ -723,9 +757,13 @@ class FailingSyncQueueTestHandler
     /**
      * Fail the synchronous job.
      */
-    public function fire(SyncJob $job, array $data): never
+    public function fire(Job $job, array $data): never
     {
-        throw new Exception;
+        if ($data['release']) {
+            $job->release();
+        }
+
+        throw new LogicException;
     }
 
     /**

@@ -85,7 +85,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -105,12 +104,11 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
 
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
         $connection->expects('supportsSkipLocked')->returns($supportsSkipLocked);
 
         $queue = new TestDatabaseQueue(
             resolver: $resolver,
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -194,7 +192,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1000,
@@ -204,7 +201,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $query = Double::for(Builder::class)->strict();
         $connection->expects('table')->with('table')->returns($query);
-        $resolver->expects('connection')->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
 
         $query->expects('insertGetId')->resolves(function (array $array) use ($uuid, $now): int {
             $this->assertSame('default', $array['queue']);
@@ -268,14 +265,13 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
         );
         $queue->setContainer(new Container);
 
-        $resolver->expects('connection')->with(null)->returns($connection = Double::for(PdoConnection::class)->strict());
+        $resolver->expects('connection')->with('jobs')->returns($connection = Double::for(PdoConnection::class)->strict());
         $connection->expects('maxBindings')->returns(12);
         $connection->expects('transaction')->never();
         $connection->expects('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
@@ -288,14 +284,13 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
         );
         $queue->setContainer(new Container);
 
-        $resolver->expects('connection')->with(null)->returns($connection = Double::for(PdoConnection::class)->strict());
+        $resolver->expects('connection')->with('jobs')->returns($connection = Double::for(PdoConnection::class)->strict());
         $connection->expects('maxBindings')->returns(12);
         $connection->expects('transaction')->resolves(
             static fn (Closure $callback): mixed => $callback()
@@ -316,14 +311,13 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
         );
         $queue->setContainer(new Container);
 
-        $resolver->expects('connection')->with(null)->returns($connection = Double::for(Connection::class)->strict());
+        $resolver->expects('connection')->with('jobs')->returns($connection = Double::for(Connection::class)->strict());
         $connection->expects('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
         $query->expects('insert')->returns(false);
 
@@ -336,7 +330,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -348,7 +341,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         DispatchLockContext::registerDebounce($first, $cache, 'first', 'owner-1');
         DispatchLockContext::registerDebounce($second, $cache, 'second', 'owner-2');
 
-        $resolver->expects('connection')->with(null)->returns($connection = Double::for(PdoConnection::class)->strict());
+        $resolver->expects('connection')->with('jobs')->returns($connection = Double::for(PdoConnection::class)->strict());
         $connection->expects('maxBindings')->returns(6);
         $connection->expects('transactionLevel')->times(2)->returns(0);
         $connection->expects('transaction')->resolves(function (Closure $callback) use ($first, $second): mixed {
@@ -374,7 +367,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -391,7 +383,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $exception = new RuntimeException('Listener failed.');
         $notified = [];
 
-        $resolver->expects('connection')->with(null)->returns($connection = Double::for(Connection::class)->strict());
+        $resolver->expects('connection')->with('jobs')->returns($connection = Double::for(Connection::class)->strict());
         $connection->expects('transactionLevel')->times(2)->returns(0);
         $connection->expects('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
         $query->expects('insert')->returns(true);
@@ -418,7 +410,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -430,7 +421,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
         $query->expects('insert')->resolves(function (array $records): bool {
             $this->assertSame('first-final', json_decode($records[0]['payload'], true)['telemetry']);
             $this->assertSame('second-final', json_decode($records[1]['payload'], true)['telemetry']);
@@ -472,7 +463,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -485,7 +475,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $exception = new RuntimeException('Insert failed.');
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
         $query->expects('insert')->throws($exception);
 
         $events = [];
@@ -524,7 +514,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -538,7 +527,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $exception = new RuntimeException('Insert failed.');
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
         $query->expects('insert')->throws($exception);
 
         $listener = new RuntimeException('Listener failed.');
@@ -649,7 +638,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -661,7 +649,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('table')->with('table')->returns($query = Double::for(Builder::class)->strict());
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
         $gate = $this->armCurrentCoroutineCancellation();
         $cleanup = new RuntimeException('Insert cleanup failed.');
         $query->expects('insert')->resolves(static function () use ($gate, $cleanup, $cleanupThrows): never {
@@ -722,14 +710,12 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $queue = new TestDatabaseQueue(
             resolver: $immediateResolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
         );
         $deferredQueue = new TestDatabaseQueue(
             resolver: $deferredResolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502804,
@@ -744,7 +730,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $immediateConnection = Double::for(Connection::class)->strict();
         $immediateConnection->allows('table')->with('table')->returns($immediateQuery = Double::for(Builder::class)->strict());
-        $immediateResolver->expects('connection')->with(null)->returns($immediateConnection);
+        $immediateResolver->expects('connection')->with('jobs')->returns($immediateConnection);
         $immediateRecords = [];
         $immediateQuery->expects('insert')->resolves(static function (array $records) use (&$immediateRecords): bool {
             $immediateRecords = $records;
@@ -754,7 +740,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $deferredConnection = Double::for(Connection::class)->strict();
         $deferredConnection->allows('table')->with('table')->returns($deferredQuery = Double::for(Builder::class)->strict());
-        $deferredResolver->expects('connection')->with(null)->returns($deferredConnection);
+        $deferredResolver->expects('connection')->with('jobs')->returns($deferredConnection);
         $deferredRecords = [];
         $deferredQuery->expects('insert')->resolves(static function (array $records) use (&$deferredRecords): bool {
             $deferredRecords = $records;
@@ -791,7 +777,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $queue = new TestDatabaseQueue(
             resolver: $resolver = Double::for(ConnectionResolverInterface::class)->strict(),
-            connection: null,
             table: 'table',
             default: 'default',
             currentTime: 1732502704,
@@ -873,7 +858,8 @@ class QueueDatabaseQueueUnitTest extends TestCase
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
-        $resolver->allows('connection')->with(null)->returns($connection);
+        $resolver->allows('getDefaultConnection')->returns('jobs');
+        $resolver->allows('connection')->with('jobs')->returns($connection);
         $connection->allows('transactionLevel')->returns(0);
         $connection->expects('transaction')->resolves(static fn (Closure $callback): mixed => $callback());
 
@@ -902,13 +888,12 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
         $query = Double::for(Builder::class)->strict();
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('connection')->with('jobs')->returns($connection);
         $connection->expects('table')->with('table')->returns($query);
 
         return [
             new TestDatabaseQueue(
                 resolver: $resolver,
-                connection: null,
                 table: 'table',
                 default: 'default',
                 currentTime: 1732502704,
@@ -950,12 +935,11 @@ class TestDatabaseQueue extends DatabaseQueue
      */
     public function __construct(
         ConnectionResolverInterface $resolver,
-        ?string $connection,
         string $table,
         string $default,
         private readonly int $currentTime,
     ) {
-        parent::__construct($resolver, $connection, $table, $default);
+        parent::__construct($resolver, 'jobs', $table, $default);
     }
 
     /**

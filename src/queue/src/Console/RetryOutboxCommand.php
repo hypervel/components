@@ -36,7 +36,7 @@ class RetryOutboxCommand extends Command
     public function handle(): int
     {
         $uuids = array_values(array_unique($this->argument('uuid')));
-        $database = $this->option('database');
+        $database = $this->optionString('database');
 
         if ($uuids === ['all']) {
             $count = 0;

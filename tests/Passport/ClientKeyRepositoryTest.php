@@ -84,9 +84,9 @@ class ClientKeyRepositoryTest extends TestCase
     {
         config(['cache.stores.client-keys' => ['driver' => 'refuse-document']]);
         Cache::extend('refuse-document', static fn () => new Repository(new class extends ArrayStore {
-            public function put(string $key, mixed $value, int $seconds): bool
+            public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
             {
-                return ! is_array($value) && parent::put($key, $value, $seconds);
+                return ! is_array($value) && parent::put($key, $value, $seconds, $tags);
             }
         }));
         Http::fake(['https://keys.example/jwks' => Http::response(['keys' => [$this->key()]])]);

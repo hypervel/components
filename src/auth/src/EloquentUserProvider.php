@@ -13,19 +13,22 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\FailureReporter;
 use InvalidArgumentException;
+use LogicException;
 use SensitiveParameter;
 use Throwable;
 
 use function array_all;
 use function array_filter;
+use function array_is_list;
 use function array_key_exists;
-use function array_values;
 use function hash_equals;
 use function is_array;
 use function is_int;
@@ -47,9 +50,12 @@ class EloquentUserProvider implements UserProvider
      * provider's boot() method. Evaluated at call time so it can read
      * per-request context (e.g., tenant ID from Context).
      *
-     * @var null|(Closure(mixed, class-string<Model&UserContract>, null|(Model&UserContract)): string)
+     * @var null|(Closure(mixed, class-string<Model&UserContract>, null|array<string, mixed>): string)
      */
     protected static ?Closure $cacheKeyResolver = null;
+
+    /** @var array<class-string, list<non-empty-string>> */
+    private static array $cacheScopeFields = [];
 
     /**
      * The internal callback returning an optional leading scope prefix for cache keys.
@@ -68,7 +74,7 @@ class EloquentUserProvider implements UserProvider
      * Set once in a service provider's boot() method. Evaluated fresh on
      * each cache put so it can read per-request context.
      *
-     * @var null|(Closure(): list<string>)
+     * @var null|(Closure(): list<non-empty-string>)
      */
     protected static ?Closure $cacheTagsResolver = null;
 
@@ -83,13 +89,6 @@ class EloquentUserProvider implements UserProvider
      * @var array<class-string, array<string, array{storeName: ?string, prefix: string}>>
      */
     protected static array $cachedProviders = [];
-
-    /**
-     * Whether model event listeners have been registered for a model class.
-     *
-     * @var array<class-string, true>
-     */
-    protected static array $cacheEventsRegistered = [];
 
     /**
      * The callback that may modify the user retrieval queries.
@@ -109,14 +108,6 @@ class EloquentUserProvider implements UserProvider
     protected ModelCacheCoordinator $cacheCoordinator;
 
     /**
-     * The cache store name (null = default store).
-     *
-     * Stored so the descriptor registry can re-resolve the store by name
-     * on invalidation without holding a strong reference to this provider.
-     */
-    protected ?string $cacheStoreName = null;
-
-    /**
      * The cache TTL in seconds.
      */
     protected int $cacheTtl;
@@ -126,13 +117,8 @@ class EloquentUserProvider implements UserProvider
      */
     protected string $cachePrefix;
 
-    /**
-     * Static tags applied to every cache write (unioned with whatever the
-     * tag resolver returns). Null = no tags configured.
-     *
-     * @var null|list<string>
-     */
-    protected ?array $cacheTags = null;
+    /** @var null|Closure(): non-empty-list<non-empty-string> */
+    private ?Closure $resolveCacheTags = null;
 
     /**
      * Create a new database user provider.
@@ -140,8 +126,8 @@ class EloquentUserProvider implements UserProvider
      * @param class-string<Model&UserContract> $model
      */
     public function __construct(
-        protected HasherContract $hasher,
-        protected string $model,
+        protected readonly HasherContract $hasher,
+        protected readonly string $model,
     ) {
     }
 
@@ -159,8 +145,8 @@ class EloquentUserProvider implements UserProvider
             fn (): Model => $this->createModel(),
             $this->buildCacheKey($identifier),
             $this->cacheTtl,
-            fn () => $this->fetchUserByIdForCache($identifier),
-            writeCache: fn (): CacheRepository => $this->resolveWriteCache($cache),
+            fn () => $this->fetchUserById($identifier),
+            resolveTags: $this->resolveCacheTags,
         );
     }
 
@@ -170,14 +156,6 @@ class EloquentUserProvider implements UserProvider
     protected function fetchUserById(mixed $identifier): ?UserContract
     {
         return $this->newUserByIdQuery($identifier)->first();
-    }
-
-    /**
-     * Fetch a user by ID from the write connection for cache publication.
-     */
-    protected function fetchUserByIdForCache(mixed $identifier): ?UserContract
-    {
-        return $this->newUserByIdQuery($identifier)->useWritePdo()->first();
     }
 
     /**
@@ -229,7 +207,9 @@ class EloquentUserProvider implements UserProvider
         $user->timestamps = false;
 
         try {
-            $user->save();
+            if (! $user->save()) {
+                throw new ModelWriteCanceledException($user, 'remember token update');
+            }
         } finally {
             $user->timestamps = $timestamps;
         }
@@ -304,7 +284,11 @@ class EloquentUserProvider implements UserProvider
 
         $user->forceFill([
             $user->getAuthPasswordName() => $this->hasher->make($credentials['password']),
-        ])->save();
+        ]);
+
+        if (! $user->save()) {
+            throw new ModelWriteCanceledException($user, 'password rehash');
+        }
     }
 
     /**
@@ -362,7 +346,7 @@ class EloquentUserProvider implements UserProvider
      * model's worker-wide cache invalidation is registered once, so enabling
      * the cache on a newly created provider is safe.
      *
-     * @param null|array<string> $tags optional tag names enabling tag-based bulk flush; requires any-mode tag support
+     * @param null|list<non-empty-string> $tags optional labels for bulk invalidation
      * @return $this
      *
      * @throws InvalidArgumentException when the TTL, tags, or resolved store are not supported
@@ -378,8 +362,8 @@ class EloquentUserProvider implements UserProvider
             throw new InvalidArgumentException('The auth user cache TTL must be greater than zero.');
         }
 
-        if ($tags !== null && ! array_all($tags, static fn (mixed $tag): bool => is_string($tag))) {
-            throw new InvalidArgumentException('The auth user cache tags must contain only strings.');
+        if ($tags !== null && (! array_is_list($tags) || ! array_all($tags, static fn (mixed $tag): bool => is_string($tag) && $tag !== ''))) {
+            throw new InvalidArgumentException('The auth user cache tags must be a list of non-empty strings.');
         }
 
         $container = Container::getInstance();
@@ -394,19 +378,19 @@ class EloquentUserProvider implements UserProvider
         );
 
         if ($tags !== null && $tags !== []) {
-            $validator->validateAnyModeTags($cache, $feature);
-            $this->cacheTags = array_values($tags);
+            $validator->validateTags($cache, $feature);
+            $resolveTags = static fn (): array => static::$cacheTagsResolver === null
+                ? $tags
+                : [...$tags, ...(static::$cacheTagsResolver)()];
         } else {
-            $this->cacheTags = null;
+            $resolveTags = null;
         }
 
+        $this->cachePrefix = static::registerCacheInvalidation($this->model, $storeName, $prefix);
+        $this->resolveCacheTags = $resolveTags;
         $this->cache = $cache;
         $this->cacheCoordinator = $coordinator;
-        $this->cacheStoreName = $storeName;
         $this->cacheTtl = $ttl;
-        $this->cachePrefix = $prefix === null || $prefix === '' ? self::DEFAULT_CACHE_PREFIX : $prefix;
-
-        $this->registerCacheInvalidationEvents();
 
         return $this;
     }
@@ -422,8 +406,7 @@ class EloquentUserProvider implements UserProvider
     /**
      * Clear the cached user for the given identifier.
      *
-     * Uses the same key resolver as retrieveById(), passing null for the user
-     * model so context-aware keys use the caller's current context.
+     * As in retrieveById(), null scope fields select the caller's current context.
      */
     public function clearUserCache(mixed $identifier): void
     {
@@ -440,29 +423,16 @@ class EloquentUserProvider implements UserProvider
     }
 
     /**
-     * Set the cache key resolver for all cached Eloquent user providers.
+     * Lookups use the current context. Model events supply only the declared immutable scope fields.
      *
-     * The callback receives the user identifier and provider model class.
-     * Invalidation triggered by a model event also provides the saved or
-     * deleted user; lookups and manual invalidation provide null. It should
-     * return a string that uniquely identifies the user within the current
-     * context (e.g., including tenant ID for multi-tenant apps). Called once
-     * in a service provider's boot() method — the closure is evaluated fresh
-     * on each lookup or invalidation so per-request context like tenant ID
-     * is current.
-     *
-     * The fully qualified model class name is always included in the key
-     * automatically. The resolver only controls the identifier segment.
-     *
-     * The resolver persists in a static property for the worker lifetime
-     * and runs on every cached user lookup and invalidation.
-     *
-     * @param Closure(mixed, class-string<Model&UserContract>, null|(Model&UserContract)): string $callback
+     * @param Closure(mixed, class-string<Model&UserContract>, null|array<string, mixed>): string $callback
+     * @param array<class-string<Model&UserContract>, list<non-empty-string>> $scopeFields
      */
     #[BootOnly]
-    public static function resolveUserCacheKeyUsing(Closure $callback): void
+    public static function resolveUserCacheKeyUsing(Closure $callback, array $scopeFields = []): void
     {
         static::$cacheKeyResolver = $callback;
+        self::$cacheScopeFields = $scopeFields;
     }
 
     /**
@@ -495,24 +465,12 @@ class EloquentUserProvider implements UserProvider
      * The resolver persists in a static property for the worker lifetime
      * and runs on every cached user write.
      *
-     * @param Closure(): list<string> $callback
+     * @param Closure(): list<non-empty-string> $callback
      */
     #[BootOnly]
     public static function resolveUserCacheTagsUsing(Closure $callback): void
     {
         static::$cacheTagsResolver = $callback;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$cacheKeyResolver = null;
-        static::$cacheKeyScopeResolver = null;
-        static::$cacheTagsResolver = null;
-        static::$cachedProviders = [];
-        static::$cacheEventsRegistered = [];
     }
 
     /**
@@ -546,9 +504,9 @@ class EloquentUserProvider implements UserProvider
         $scope = static::$cacheKeyScopeResolver !== null
             ? (static::$cacheKeyScopeResolver)($model, $user)
             : null;
-        $segment = static::$cacheKeyResolver !== null
-            ? (static::$cacheKeyResolver)($identifier, $model, $user)
-            : (string) $identifier;
+        $segment = static::$cacheKeyResolver === null
+            ? (string) $identifier
+            : (static::$cacheKeyResolver)($identifier, $model, $user?->only(self::$cacheScopeFields[$model] ?? []));
 
         return $scope !== null
             ? $scope . ':' . $segment
@@ -556,98 +514,49 @@ class EloquentUserProvider implements UserProvider
     }
 
     /**
-     * Resolve the cache repository to use for puts.
+     * Register store names without retaining providers. A worker may save a user before its first login.
      *
-     * If static tags are configured (opt-in gate), returns a tagged
-     * repository with the union of static and dynamic tags. Otherwise
-     * returns the plain repo. Computed per-write because dynamic tags
-     * can change per request.
-     *
-     * Uses Repository::tags() rather than reaching into the raw store
-     * via getStore()->tags() so the tagged cache inherits the
-     * repository's config and event dispatcher wiring (CachePut events
-     * etc. fire correctly on tagged writes).
+     * @internal
+     * @param class-string<Model&UserContract> $modelClass
+     * @return string the effective key prefix
      */
-    protected function resolveWriteCache(CacheRepository $cache): CacheRepository
+    public static function registerCacheInvalidation(string $modelClass, ?string $storeName, ?string $prefix): string
     {
-        $effectiveTags = $this->effectiveCacheTags();
-
-        if ($effectiveTags === []) {
-            return $cache;
+        if ($modelClass::getEventDispatcher() === null) {
+            throw new LogicException("Enable user caching for [{$modelClass}] after the database provider boots so model events can invalidate cached users.");
         }
 
-        return $cache->tags($effectiveTags);
-    }
-
-    /**
-     * Compute the effective tag set: static config tags ∪ dynamic resolver output.
-     *
-     * The static tag config is the feature gate: if no static tags are
-     * configured, returns an empty array and the dynamic resolver is
-     * ignored. This matches where enableCache() performs the store
-     * validation — without static tags, the store was never checked for
-     * TaggableStore + any-mode support, so there's no safe way to apply
-     * dynamic tags either.
-     *
-     * @return list<string>
-     */
-    protected function effectiveCacheTags(): array
-    {
-        $tags = $this->cacheTags;
-
-        if ($tags === null || $tags === []) {
-            return [];
+        $prefix = $prefix === null || $prefix === '' ? self::DEFAULT_CACHE_PREFIX : $prefix;
+        if (! isset(static::$cachedProviders[$modelClass])) {
+            self::listenForUserChanges($modelClass);
         }
 
-        $dynamic = static::$cacheTagsResolver !== null
-            ? (static::$cacheTagsResolver)()
-            : [];
-
-        return [...$tags, ...$dynamic];
-    }
-
-    /**
-     * Register this provider's cache descriptor and set up model event
-     * listeners for automatic cache invalidation.
-     *
-     * Uses a descriptor-based registry: each (storeName, prefix) pair is
-     * stored under a serialized identity for its model class so duplicate
-     * configs collapse. On save/delete, the listener resolves the cache-key
-     * identifier while the model context is available. After commit, it reads
-     * the current descriptors, re-resolves each store by name, and invalidates
-     * the exact key under its fill lock. Nothing holds a reference to a provider
-     * instance — safe against forgetGuards() + re-resolve cycles under Swoole.
-     *
-     * Event listener registration is guarded by the model's dispatcher
-     * being non-null — HasEvents::registerModelEvent() silently no-ops
-     * when the dispatcher isn't set, so we only mark the class as
-     * registered after a successful attempt, leaving a retry window on
-     * the next enableCache() call.
-     */
-    protected function registerCacheInvalidationEvents(): void
-    {
-        $modelClass = $this->model;
-
-        // Insert or replace the descriptor — duplicate configs collapse.
-        $descriptorKey = serialize([$this->cacheStoreName, $this->cachePrefix]);
-
-        static::$cachedProviders[$modelClass][$descriptorKey] = [
-            'storeName' => $this->cacheStoreName,
-            'prefix' => $this->cachePrefix,
+        static::$cachedProviders[$modelClass][serialize([$storeName, $prefix])] = [
+            'storeName' => $storeName,
+            'prefix' => $prefix,
         ];
 
-        if (isset(static::$cacheEventsRegistered[$modelClass])) {
-            return;
-        }
+        return $prefix;
+    }
 
-        // registerModelEvent() silently no-ops if the dispatcher isn't set.
-        // Use the public getEventDispatcher() since Model::$dispatcher is
-        // protected. Inside withoutEvents() this returns a NullDispatcher
-        // wrapping the real one — non-null, so we proceed, and the listener
-        // still attaches to the real dispatcher underneath.
-        if ($modelClass::getEventDispatcher() === null) {
-            return;
-        }
+    /** @param class-string<Model&UserContract> $modelClass */
+    private static function listenForUserChanges(string $modelClass): void
+    {
+        $checkIdentity = static function (Model&UserContract $user) use ($modelClass): void {
+            $attributes = $user->getAttributes();
+            $identifier = $user->getAuthIdentifierName();
+            if (! isset($attributes[$identifier]) || $user->isDirty($identifier)) {
+                throw new LogicException("Cached users require a loaded, unchanged [{$identifier}] on [{$modelClass}]. Disable user caching for mutable identifiers.");
+            }
+
+            foreach (self::$cacheScopeFields[$modelClass] ?? [] as $field) {
+                if (! array_key_exists($field, $attributes) || $user->isDirty($field)) {
+                    throw new LogicException("Select [{$field}] on [{$modelClass}] and keep it unchanged while user caching is enabled.");
+                }
+            }
+        };
+        $modelClass::updating($checkIdentity);
+        $modelClass::deleting($checkIdentity);
 
         $invalidate = static function (Model&UserContract $user) use ($modelClass): void {
             $id = $user->getAuthIdentifier();
@@ -681,9 +590,8 @@ class EloquentUserProvider implements UserProvider
         };
 
         $modelClass::saved($invalidate);
+        $modelClass::counterUpdated($invalidate);
         $modelClass::deleted($invalidate);
-
-        static::$cacheEventsRegistered[$modelClass] = true;
     }
 
     /**
@@ -702,7 +610,9 @@ class EloquentUserProvider implements UserProvider
 
         with($query, $this->queryCallback);
 
-        return $query;
+        ConnectionName::requireWritable($query->getQuery()->getConnection()->getNameWithReadWriteType());
+
+        return $query->useWritePdo();
     }
 
     /**
@@ -724,22 +634,6 @@ class EloquentUserProvider implements UserProvider
     }
 
     /**
-     * Set the hasher implementation.
-     *
-     * User providers are held by cached guards; runtime use mutates password
-     * verification for every subsequent authentication lookup.
-     *
-     * @return $this
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function setHasher(HasherContract $hasher): static
-    {
-        $this->hasher = $hasher;
-
-        return $this;
-    }
-
-    /**
      * Get the name of the Eloquent user model.
      *
      * @return class-string<Model&UserContract>
@@ -747,27 +641,6 @@ class EloquentUserProvider implements UserProvider
     public function getModel(): string
     {
         return $this->model;
-    }
-
-    /**
-     * Set the name of the Eloquent user model.
-     *
-     * User providers are held by cached guards; runtime use changes the model
-     * used by every subsequent authentication lookup.
-     *
-     * @param class-string<Model&UserContract> $model
-     * @return $this
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function setModel(string $model): static
-    {
-        $this->model = $model;
-
-        if ($this->cache !== null) {
-            $this->registerCacheInvalidationEvents();
-        }
-
-        return $this;
     }
 
     /**
@@ -795,5 +668,17 @@ class EloquentUserProvider implements UserProvider
         $this->queryCallback = $queryCallback;
 
         return $this;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$cacheKeyResolver = null;
+        self::$cacheScopeFields = [];
+        static::$cacheKeyScopeResolver = null;
+        static::$cacheTagsResolver = null;
+        static::$cachedProviders = [];
     }
 }

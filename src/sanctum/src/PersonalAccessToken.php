@@ -9,6 +9,7 @@ use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Sanctum\Contracts\HasAbilities;
@@ -95,7 +96,7 @@ class PersonalAccessToken extends Model implements HasAbilities
      */
     public function tokenable(): MorphTo
     {
-        return $this->morphTo('tokenable');
+        return $this->morphTo('tokenable', inheritConnection: false);
     }
 
     /**
@@ -122,7 +123,7 @@ class PersonalAccessToken extends Model implements HasAbilities
         // Read the writer so replica lag cannot hide new tokens or delay revocation.
         $accessToken = Sanctum::cacheEnabled(config())
             ? static::findTokenUsingCache($id)
-            : static::query()->useWritePdo()->find($id);
+            : static::query()->requireWriter()->find($id);
 
         if (! $accessToken) {
             return null;
@@ -145,7 +146,7 @@ class PersonalAccessToken extends Model implements HasAbilities
             static fn (): static => new static,
             static::getCacheKey($id),
             config()->integer('sanctum.cache.ttl', Sanctum::DEFAULT_CACHE_TTL),
-            fn () => static::query()->useWritePdo()->find($id)?->unsetRelation('tokenable'),
+            fn () => static::query()->requireWriter()->find($id)?->unsetRelation('tokenable'),
         );
     }
 
@@ -158,32 +159,34 @@ class PersonalAccessToken extends Model implements HasAbilities
             return $accessToken->getRelation('tokenable');
         }
 
-        if (! Sanctum::cacheEnabled(config())) {
-            return $accessToken->getAttribute('tokenable');
+        if (Sanctum::cacheEnabled(config())) {
+            $morphType = (string) $accessToken->getAttribute('tokenable_type');
+            /** @var int|string $morphId */
+            $morphId = $accessToken->getAttribute('tokenable_id');
+
+            $tokenable = static::getCacheCoordinator()->fill(
+                static::getCache(),
+                static fn (): Model => new ($accessToken::getActualClassNameForMorph($morphType)),
+                static::getTokenableCacheKey($morphType, $morphId),
+                config()->integer('sanctum.cache.ttl', Sanctum::DEFAULT_CACHE_TTL),
+                $accessToken->readTokenable(...),
+                cacheNull: false,
+            );
+            $tokenable = $tokenable instanceof Authenticatable ? $tokenable : null;
+        } else {
+            $tokenable = $accessToken->readTokenable();
         }
-
-        $morphType = (string) $accessToken->getAttribute('tokenable_type');
-        /** @var int|string $morphId */
-        $morphId = $accessToken->getAttribute('tokenable_id');
-
-        $tokenable = static::getCacheCoordinator()->fill(
-            static::getCache(),
-            static fn (): Model => $accessToken->newRelatedInstance($accessToken->getActualClassNameForMorph($morphType)),
-            static::getTokenableCacheKey($morphType, $morphId),
-            config()->integer('sanctum.cache.ttl', Sanctum::DEFAULT_CACHE_TTL),
-            function () use ($accessToken): ?Authenticatable {
-                $tokenable = $accessToken->tokenable()->useWritePdo()->getResults();
-
-                return $tokenable instanceof Authenticatable ? $tokenable : null;
-            },
-            cacheNull: false,
-        );
-
-        $tokenable = $tokenable instanceof Authenticatable ? $tokenable : null;
 
         $accessToken->setRelation('tokenable', $tokenable);
 
         return $tokenable;
+    }
+
+    private function readTokenable(): ?Authenticatable
+    {
+        $tokenable = $this->tokenable()->requireWriter()->getResults();
+
+        return $tokenable instanceof Authenticatable ? $tokenable : null;
     }
 
     /**
@@ -210,12 +213,16 @@ class PersonalAccessToken extends Model implements HasAbilities
      */
     public static function clearTokenCache(int|string $tokenId): void
     {
-        $cache = static::getCache();
-        $coordinator = static::getCacheCoordinator();
+        static::clearTokenCaches([$tokenId], (new static)->getConnection());
+    }
 
-        (new static)->getConnection()->afterCommitOrNow(
-            fn () => $coordinator->invalidate($cache, static::getCacheKey($tokenId)),
-        );
+    /**
+     * @internal
+     * @param array<int, int|string> $ids
+     */
+    public static function clearTokenCaches(array $ids, ConnectionInterface $connection): void
+    {
+        static::getCacheCoordinator()->invalidateAfterCommit($connection, static::getCache(), $ids, static::getCacheKey(...));
     }
 
     /**
@@ -281,12 +288,7 @@ class PersonalAccessToken extends Model implements HasAbilities
 
         /** @var int|string $id */
         $id = $token->getKey();
-        $cache = static::getCache();
-        $coordinator = static::getCacheCoordinator();
-
-        $token->getConnection()->afterCommitOrNow(
-            fn () => $coordinator->invalidate($cache, static::getCacheKey($id)),
-        );
+        static::clearTokenCaches([$id], $token->getConnection());
     }
 
     /**

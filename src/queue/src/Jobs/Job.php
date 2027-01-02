@@ -14,9 +14,11 @@ use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\JobLifecycleCallbacks;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\ObjectPool\Lease;
+use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\ManuallyFailedException;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\TimeoutExceededException;
 use Hypervel\Support\InteractsWithTime;
 use JsonException;
@@ -37,7 +39,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
     /**
      * The job handler instance.
      */
-    protected mixed $instance;
+    protected mixed $instance = null;
 
     /**
      * The validated job payload.
@@ -60,6 +62,9 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      * Indicates if the job has been deleted.
      */
     protected bool $deleted = false;
+
+    // Only false confirms a lost reservation. A failed call may have reached the queue.
+    protected bool|Throwable|null $reservationResult = null;
 
     /**
      * Indicates if the job has been released.
@@ -178,11 +183,16 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         $lease = $this->poolLease;
         $this->poolLease = null;
 
-        if ($lease === null) {
-            throw $exception;
+        if ($lease !== null) {
+            try {
+                $lease->discardAfterFailure($exception);
+            } catch (Throwable $failure) {
+                $exception = $failure;
+            }
         }
 
-        $lease->discardAfterFailure($exception);
+        $this->reservationResult = $exception;
+        throw $exception;
     }
 
     /**
@@ -205,11 +215,23 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         ($this->instance = $this->resolve($class))->{$method}($this, $payload['data']);
     }
 
+    /** @internal Complete a job deleted by a JobProcessing listener. */
+    public function completeDeleted(): void
+    {
+        $payload = $this->payload();
+        if (! JobName::hasJobObject($payload) || $payload['job'] !== Queue::protocol()->objectJobHandler) {
+            return;
+        }
+
+        $this->resolve(CallQueuedHandler::class)->completeDeleted($this, $payload['data']);
+    }
+
     /**
      * Delete the job from the queue.
      */
     public function delete(): void
     {
+        $this->rethrowReservationFailure();
         $this->deleted = true;
     }
 
@@ -226,6 +248,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function release(int $delay = 0): void
     {
+        $this->rethrowReservationFailure();
         $this->runBeforeReleasingCallbacks();
 
         $this->released = true;
@@ -265,6 +288,18 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
     public function isDeletedOrReleased(): bool
     {
         return $this->isDeleted() || $this->isReleased();
+    }
+
+    public function hasLostReservation(): bool
+    {
+        return $this->reservationResult === false;
+    }
+
+    protected function rethrowReservationFailure(): void
+    {
+        if ($this->reservationResult instanceof Throwable) {
+            throw $this->reservationResult;
+        }
     }
 
     /**
@@ -308,6 +343,12 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function fail(?Throwable $e = null): void
     {
+        $this->rethrowReservationFailure();
+
+        if ($this->isReleased()) {
+            return;
+        }
+
         if ($this->isDeleted()) {
             $this->markAsFailed();
 
@@ -358,12 +399,9 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         $canceled = false;
 
         try {
-            // If the job has failed, we will delete it, call the "failed" method and then call
-            // an event indicating the job has failed so it can be logged if needed. This is
-            // to allow every developer to better keep monitor of their failed queue jobs.
             $this->delete();
 
-            if ($this->payloadException === null) {
+            if (! $this->hasLostReservation() && $this->payloadException === null) {
                 $this->failed($e);
             }
         } catch (Throwable $exception) {
@@ -371,7 +409,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
 
             throw $exception;
         } finally {
-            if (! $canceled) {
+            if (! $canceled && ! $this->hasLostReservation()) {
                 $events = $this->resolve(Dispatcher::class);
 
                 if ($events->hasListeners(JobFailed::class)) {

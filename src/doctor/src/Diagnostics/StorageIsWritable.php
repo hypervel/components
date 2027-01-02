@@ -152,13 +152,10 @@ final class StorageIsWritable extends Diagnostic implements Fixable
                     continue;
                 }
 
-                $path = $configuration['path'] ?? null;
-                if (is_string($path) && $path !== '') {
-                    $paths[] = $path;
-                }
-                $lockPath = $configuration['lock_path'] ?? null;
-                if (is_string($lockPath) && $lockPath !== '') {
-                    $paths[] = $lockPath;
+                foreach (['path', 'lock_path'] as $field) {
+                    if (is_string($configuration[$field] ?? null) && $configuration[$field] !== '') {
+                        $paths[] = $configuration[$field];
+                    }
                 }
             }
         }

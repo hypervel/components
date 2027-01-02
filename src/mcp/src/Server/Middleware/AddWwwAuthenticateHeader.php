@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Server\Middleware;
 
 use Closure;
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Auth\Middleware\Authenticate;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
@@ -173,9 +174,9 @@ class AddWwwAuthenticateHeader
         $config = config();
 
         return $guards !== [] && array_all($guards, function (?string $guard) use ($config): bool {
-            $guard = $guard ?: $config->string('auth.defaults.guard');
+            $guard = $guard === null || $guard === '' ? $config->string('auth.defaults.guard') : $guard;
 
-            return $config->nullableString("auth.guards.{$guard}.driver", null) === 'sanctum';
+            return AuthConfig::guardString($config, $guard, 'driver') === 'sanctum';
         });
     }
 

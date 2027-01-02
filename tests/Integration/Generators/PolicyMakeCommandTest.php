@@ -90,19 +90,21 @@ class PolicyMakeCommandTest extends TestCase
         }
     }
 
-    public function testItCanGeneratePolicyFileForZeroNamedGuard(): void
+    #[TestWith(['0', 'zero-users'])]
+    #[TestWith(['staff.api', 'staff.users'])]
+    public function testItUsesLiteralGuardAndProviderNames(string $guard, string $provider): void
     {
-        $this->app->make('config')->set([
-            'auth.guards.0.provider' => 'zero-users',
-            'auth.providers.zero-users.model' => 'App\Models\ZeroUser',
+        config([
+            'auth.guards' => [$guard => ['provider' => $provider]],
+            'auth.providers' => [$provider => ['model' => 'App\Models\Admin']],
         ]);
 
         $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
-        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => '0'])
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => $guard])
             ->assertExitCode(0);
 
         $this->assertFileContains([
-            'use App\Models\ZeroUser;',
+            'use App\Models\Admin;',
         ], 'app/Policies/FooPolicy.php');
     }
 

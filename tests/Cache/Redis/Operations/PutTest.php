@@ -49,13 +49,10 @@ class PutTest extends RedisCacheTestCase
         $this->assertTrue($redis->put('foo', $array, 60));
     }
 
-    public function testPutEnforcesMinimumTtlOfOne(): void
+    public function testPutWithZeroLifetimeDeletesTheKey(): void
     {
         $connection = $this->mockConnection();
-        // TTL of 0 should become 1 (Redis requires positive TTL for SETEX)
-        $connection->client()->expects('setex')
-            ->with('prefix:foo', 1, serialize('bar'))
-            ->returns(true);
+        $connection->client()->expects('del')->with('prefix:foo')->returns(1);
 
         $redis = $this->createStore($connection);
         $this->assertTrue($redis->put('foo', 'bar', 0));

@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Auth;
 
 use Hypervel\Auth\Passwords\CacheTokenRepository;
+use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\Cache\StackLayer;
+use Hypervel\Cache\StackStore;
+use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Auth\CanResetPassword;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Hashing\Hasher;
+use Hypervel\Hashing\BcryptHasher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -47,6 +52,27 @@ class CacheTokenRepositoryTest extends TestCase
 
         $this->assertIsString($token);
         $this->assertSame(64, strlen($token)); // SHA-256 hash is 64 hex chars
+    }
+
+    public function testResetChecksIgnoreStaleWorkerCopies(): void
+    {
+        $shared = new WorkerArrayStore;
+        $makeRepository = static fn () => new CacheTokenRepository(
+            new CacheRepository(new StackStore([new StackLayer(new WorkerArrayStore, 60), $shared])),
+            new BcryptHasher(['rounds' => 4]),
+            'key',
+        );
+        $first = $makeRepository();
+        $second = $makeRepository();
+        $user = Double::for(CanResetPassword::class)->strict();
+        $user->allows('getEmailForPasswordReset')->returns('user@example.test');
+
+        $token = $first->create($user);
+        $this->assertTrue($second->exists($user, $token));
+        $second->delete($user);
+
+        $this->assertFalse($first->exists($user, $token));
+        $this->assertFalse($first->recentlyCreatedToken($user));
     }
 
     public function testExistsReturnsTrueForValidToken(): void

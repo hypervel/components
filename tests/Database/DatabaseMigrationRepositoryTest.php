@@ -37,6 +37,7 @@ class DatabaseMigrationRepositoryTest extends TestCase
     public function testGetLastMigrationsGetsAllMigrationsWithTheLatestBatchNumber(): void
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('getDefaultConnection')->times(2)->returns(null);
         $repository = $this->getMockBuilder(DatabaseMigrationRepository::class)->onlyMethods(['getLastBatchNumber'])->setConstructorArgs([
             $resolver, 'migrations',
         ])->getMock();
@@ -134,6 +135,9 @@ class DatabaseMigrationRepositoryTest extends TestCase
      */
     protected function getRepository(): DatabaseMigrationRepository
     {
-        return new DatabaseMigrationRepository(Double::for(ConnectionResolverInterface::class)->strict(), 'migrations');
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('getDefaultConnection')->times(2)->returns(null);
+
+        return new DatabaseMigrationRepository($resolver, 'migrations');
     }
 }

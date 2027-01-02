@@ -7,6 +7,7 @@ namespace Hypervel\Auth\Passwords;
 use Hypervel\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
@@ -37,6 +38,9 @@ class DatabaseTokenRepository implements TokenRepositoryInterface
         protected ?string $connectionName = null,
         protected ?int $cleanupAge = null,
     ) {
+        ConnectionName::requireWritable($connection instanceof ConnectionResolverInterface
+            ? $connectionName
+            : $connection->getNameWithReadWriteType());
     }
 
     /**
@@ -158,7 +162,9 @@ class DatabaseTokenRepository implements TokenRepositoryInterface
     public function getConnection(): ConnectionInterface
     {
         if ($this->connection instanceof ConnectionResolverInterface) {
-            return $this->connection->connection($this->connectionName);
+            return $this->connection->connection(
+                $this->connectionName ?? ConnectionName::requireWritable($this->connection->getDefaultConnection())
+            );
         }
 
         return $this->connection;
@@ -169,7 +175,7 @@ class DatabaseTokenRepository implements TokenRepositoryInterface
      */
     protected function getTable(): Builder
     {
-        return $this->getConnection()->table($this->table);
+        return $this->getConnection()->table($this->table)->useWritePdo();
     }
 
     /**

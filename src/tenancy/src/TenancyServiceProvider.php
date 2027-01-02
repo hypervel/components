@@ -549,7 +549,7 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
                     );
                 }
 
-                // Drop the backing store key so CacheManager::resolve() assigns this store's own name.
+                // Drop the backing store key so the manager assigns the tenant store's own name.
                 $repositoryConfig = $config;
                 unset($repositoryConfig['store']);
 
@@ -878,9 +878,8 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
         foreach (TenantExternalStatePurger::tenantCacheStores($stores) as $name) {
             $backing = $stores[$name]['store'] ?? null;
             if (! is_string($backing) || $backing === '') {
-                throw new InvalidArgumentException("Tenant cache store [{$name}] must name its backing store.");
+                throw new InvalidArgumentException("Tenant cache store [{$name}] requires a non-empty backing store name.");
             }
-
             $usage->cacheStore($backing);
         }
 

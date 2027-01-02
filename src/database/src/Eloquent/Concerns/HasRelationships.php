@@ -40,7 +40,9 @@ use function in_array;
 use function is_iterable;
 use function is_null;
 use function is_string;
+use function serialize;
 use function sort;
+use function spl_object_id;
 use function strtolower;
 
 trait HasRelationships
@@ -399,11 +401,13 @@ trait HasRelationships
      *
      * @return MorphTo<Model, $this>
      */
-    public function morphTo(?string $name = null, ?string $type = null, ?string $id = null, ?string $ownerKey = null): MorphTo
-    {
-        // If no name is provided, we will use the backtrace to get the function name
-        // since that is most likely the name of the polymorphic interface. We can
-        // use that to get both the class and foreign key that will be utilized.
+    public function morphTo(
+        ?string $name = null,
+        ?string $type = null,
+        ?string $id = null,
+        ?string $ownerKey = null,
+        bool $inheritConnection = true,
+    ): MorphTo {
         $name = $name ?: $this->guessBelongsToRelation();
 
         [$type, $id] = $this->getMorphs(
@@ -412,12 +416,12 @@ trait HasRelationships
             $id
         );
 
-        // If the type value is null it is probably safe to assume we're eager loading
-        // the relationship. In this case we'll just pass in a dummy query where we
-        // need to remove any eager loads that may already be defined on a model.
-        return is_null($class = $this->getAttributeFromArray($type)) || $class === ''
+        $class = $this->getAttributeFromArray($type);
+        $relation = $class === null || $class === ''
             ? $this->morphEagerTo($name, $type, $id, $ownerKey)
-            : $this->morphInstanceTo($class, $name, $type, $id, $ownerKey);
+            : $this->morphInstanceTo($class, $name, $type, $id, $ownerKey, $inheritConnection);
+
+        return $inheritConnection ? $relation : $relation->withoutConnectionInheritance();
     }
 
     /**
@@ -460,11 +464,10 @@ trait HasRelationships
      *
      * @return MorphTo<Model, $this>
      */
-    protected function morphInstanceTo(string|int $target, string $name, string $type, string $id, ?string $ownerKey): MorphTo
+    protected function morphInstanceTo(string|int $target, string $name, string $type, string $id, ?string $ownerKey, bool $inheritConnection = true): MorphTo
     {
-        $instance = $this->newRelatedInstance(
-            static::getActualClassNameForMorph($target)
-        );
+        $class = static::getActualClassNameForMorph($target);
+        $instance = $inheritConnection ? $this->newRelatedInstance($class) : new $class;
 
         $relation = $this->newMorphTo(
             $instance->newQuery(),
@@ -956,6 +959,13 @@ trait HasRelationships
         return in_array($relation, $this->getTouchedRelations());
     }
 
+    private function hasOwnerTouches(): bool
+    {
+        // A custom getter may need attributes the relation prototype does not have.
+        return $this->touches !== []
+            || ! (static::$defaultOwnerTouching[static::class] ??= static::inheritsModelMethods(['touchOwners', 'getTouchedRelations']));
+    }
+
     /**
      * Touch the owning relations of the model.
      */
@@ -967,19 +977,49 @@ trait HasRelationships
             return;
         }
 
-        $this->withoutRecursion(function () use ($relations): void {
-            foreach ($relations as $relation) {
-                $this->{$relation}()->touch();
+        // Reloading the current owners can revisit a row through a different model object.
+        $state = static::getRecursionState();
+        $key = $this->hasPrimaryKey() ? $this->attributes[$this->getKeyName()] ?? null : null;
+        $row = serialize([
+            static::class,
+            $this->getConnection()->getName(),
+            $this->getTable(),
+            $key === null ? spl_object_id($this) : (string) $key,
+        ]);
+        if (isset($state->touchingRows[$row])) {
+            return;
+        }
 
-                if ($this->{$relation} instanceof self) {
-                    $this->{$relation}->fireModelEvent('saved', false);
+        $state->touchingRows[$row] = true;
+        try {
+            foreach ($relations as $name) {
+                $relation = $this->{$name}();
+                $owner = $relation->getRelated();
+                if (! $owner->hasOwnerTouches() && ($relation instanceof HasMany
+                    || $relation instanceof MorphMany
+                    || $relation instanceof HasManyThrough
+                    || $relation instanceof BelongsToMany
+                    || $owner->ignoresModelEvent('saved'))) {
+                    $relation->touch();
+                    continue;
+                }
 
-                    $this->{$relation}->touchOwners();
-                } elseif ($this->{$relation} instanceof EloquentCollection) {
-                    $this->{$relation}->each->touchOwners();
+                // touch() can remove scopes. Keep them on the read, even for an already loaded owner.
+                $relation->clone()->touch();
+                $relation->getBaseQuery()->requireWriter();
+                $related = $relation->getResults();
+                if ($related instanceof self && $related->exists) {
+                    $related->fireModelEvent('saved', false);
+                    $related->touchOwners();
+                } elseif ($related instanceof EloquentCollection) {
+                    $related->each->touchOwners();
                 }
             }
-        });
+
+            unset($state->pendingInsertTouches[spl_object_id($this)]);
+        } finally {
+            unset($state->touchingRows[$row]);
+        }
     }
 
     /**

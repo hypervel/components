@@ -17,11 +17,14 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Support\Attributes\TestsOnly;
+use InvalidArgumentException;
 use LogicException;
 use PDO;
 use Throwable;
 use UnitEnum;
 
+use function array_key_exists;
+use function is_bool;
 use function spl_object_id;
 
 /**
@@ -368,7 +371,16 @@ class DatabaseConnectionResolver extends ConnectionResolver implements CachedCon
         /** @var ConfigRepository $config */
         $config = $this->container->make('config');
 
-        return $config->boolean("database.connections.{$name->base}.pool.testing_enabled", false);
+        $pool = $config->array('database.connections', [])[$name->base]['pool'] ?? [];
+        if (! array_key_exists('testing_enabled', $pool)) {
+            return false;
+        }
+
+        if (! is_bool($pool['testing_enabled'])) {
+            throw new InvalidArgumentException("database.connections.{$name->base}.pool.testing_enabled must be a boolean.");
+        }
+
+        return $pool['testing_enabled'];
     }
 
     /**

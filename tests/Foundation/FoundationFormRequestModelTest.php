@@ -30,9 +30,7 @@ class FoundationFormRequestModelTest extends TestCase
 
     protected function resolveApplication(): ApplicationContract
     {
-        return FormRequestModelTestApplication::configure($this->getApplicationBasePath())
-            ->withMiddleware()
-            ->create();
+        return FormRequestModelTestApplication::configure($this->getApplicationBasePath())->create();
     }
 
     protected function afterRefreshingDatabase(): void

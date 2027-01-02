@@ -20,6 +20,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Tests\Cache\Fixtures\CanceledDeserialization;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -244,15 +245,22 @@ class CacheDatabaseStoreTest extends TestCase
         $this->assertTrue($store->put('foo', 'bar', 60));
     }
 
+    public function testAddRejectsZeroLifetimeBeforeQuerying(): void
+    {
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $store = new DatabaseStore($resolver, 'default', 'cache');
+
+        $this->expectException(InvalidArgumentException::class);
+        $store->add('foo', 'bar', 0);
+    }
+
     public function testAddOnlyAddsIfKeyDoesntExist(): void
     {
         [$store, $table] = $this->getStore();
 
-        // Check if exists (returns null)
-        $table->expects('whereIn')->with('key', ['prefixfoo'])->returns($table);
-        $table->expects('get')->returns(new Collection);
+        $table->expects('where')->with('key', 'prefixfoo');
+        $table->expects('value')->with('expiration')->returns(null);
 
-        // Insert (uses insertOrIgnore for atomicity)
         $table->expects('insertOrIgnore')->with(Argument::satisfies(function (mixed $arg): bool {
             return is_array($arg)
                 && $arg['key'] === 'prefixfoo'
@@ -261,6 +269,30 @@ class CacheDatabaseStoreTest extends TestCase
         }))->returns(1);
 
         $this->assertTrue($store->add('foo', 'bar', 10));
+    }
+
+    public function testCacheReadsAndConditionalWritesIgnoreStaleReplicaRows(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(100));
+        $writer = new PDO('sqlite::memory:');
+        $reader = new PDO('sqlite::memory:');
+        foreach ([$writer, $reader] as $database) {
+            $database->exec('create table cache (key text primary key, value text, expiration integer)');
+        }
+
+        $reader->exec("insert into cache values ('key', 'i:1;', 200)");
+        $connection = new SQLiteConnection($writer, ':memory:');
+        $connection->setReadPdo($reader);
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('connection')->returns($connection);
+        $store = new DatabaseStore($resolver, 'cache', 'cache');
+
+        $this->assertNull($store->get('key'));
+        $this->assertTrue($store->add('key', 2, 10));
+        $this->assertSame(['key' => 2, 'missing' => null], $store->many(['key', 'missing']));
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(110));
+        $this->assertTrue($store->add('key', 3, null));
+        $this->assertSame(3, $store->get('key'));
     }
 
     public function testFractionalSecondWritesNeverExpireBeforeRequestedDeadline(): void
@@ -275,8 +307,8 @@ class CacheDatabaseStoreTest extends TestCase
 
         $this->assertTrue($store->put('foo', 'bar', 1));
 
-        $table->expects('whereIn')->with('key', ['prefixnew'])->returns($table);
-        $table->expects('get')->returns(new Collection);
+        $table->expects('where')->with('key', 'prefixnew');
+        $table->expects('value')->with('expiration')->returns(null);
         $table->expects('insertOrIgnore')->with([
             'key' => 'prefixnew',
             'value' => serialize('value'),
@@ -295,16 +327,10 @@ class CacheDatabaseStoreTest extends TestCase
     public function testAddReturnsFalseIfKeyExists(): void
     {
         [$store, $table] = $this->getStore();
-        $table->expects('whereIn')->with('key', ['prefixfoo'])->returns($table);
-        $table->expects('get')->returns(new Collection([
-            (object) [
-                'key' => 'prefixfoo',
-                'value' => serialize('bar'),
-                'expiration' => 999999999999999,
-            ],
-        ]));
+        $table->expects('where')->with('key', 'prefixfoo');
+        $table->expects('value')->with('expiration')->returns(PHP_INT_MAX);
 
-        $this->assertFalse($store->add('foo', 'new-bar', 10));
+        $this->assertFalse($store->add('foo', fn () => 'cannot be serialized', 10));
     }
 
     public function testForeverCallsStoreItemWithReallyLongTime(): void
@@ -342,10 +368,9 @@ class CacheDatabaseStoreTest extends TestCase
         $connection = new SQLiteConnection($database, ':memory:', config: ['driver' => 'sqlite']);
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $store = new DatabaseStore($resolver, null, 'cache');
+        $store = new DatabaseStore($resolver, 'cache', 'cache');
         $store->putMany([$prefix . 'one' => 1, $unrelated => 2], 60);
-        $store->setPrefix($prefix);
-        $store->flush();
+        (new DatabaseStore($resolver, 'cache', 'cache', $prefix))->flush();
 
         $this->assertSame([$unrelated], $connection->table('cache')->pluck('key')->all());
     }
@@ -363,8 +388,7 @@ class CacheDatabaseStoreTest extends TestCase
 
     public function testItemsMayBeFlushedFromCache(): void
     {
-        [$store, $table] = $this->getStore();
-        $store->setPrefix('');
+        [$store, $table] = $this->getStore(prefix: '');
         $table->expects('delete')->returns(2);
 
         $result = $store->flush();
@@ -373,15 +397,13 @@ class CacheDatabaseStoreTest extends TestCase
 
     public function testLocksMayBeFlushedFromCache(): void
     {
-        [$store, , , $resolver] = $this->getStore();
+        [$store, , , $resolver] = $this->getStore(prefix: '', lockConnection: 'locks');
         $lockConnection = Double::for(Connection::class)->strict();
         $lockTable = Double::for(Builder::class)->strict();
         $resolver->allows('connection')->with('locks')->returns($lockConnection);
         $lockConnection->expects('table')->with('cache_locks')->returns($lockTable);
         $lockTable->expects('delete')->returns(2);
 
-        $store->setPrefix('');
-        $store->setLockConnection('locks');
         $result = $store->flushLocks();
         $this->assertTrue($result);
     }
@@ -492,7 +514,7 @@ class CacheDatabaseStoreTest extends TestCase
         $this->assertSame(1, $store->increment('foo'));
     }
 
-    public function testDecrementUnsetValue(): void
+    public function testNegativeIncrementOnMissingKey(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(100));
 
@@ -504,10 +526,10 @@ class CacheDatabaseStoreTest extends TestCase
         $table->expects('first')->returns(null);
         $table->expects('insertOrIgnore')->with(['key' => 'prefixfoo', 'value' => serialize(-1), 'expiration' => 100 + 315360000])->returns(1);
 
-        $this->assertSame(-1, $store->decrement('foo'));
+        $this->assertSame(-1, $store->increment('foo', -1));
     }
 
-    public function testDecrementWithNonNumericValue(): void
+    public function testNegativeIncrementWithNonNumericValue(): void
     {
         [$store, $table, $connection] = $this->getStore();
         $cache = new stdClass;
@@ -520,12 +542,12 @@ class CacheDatabaseStoreTest extends TestCase
         $table->expects('lockForUpdate')->returns($table);
         $table->expects('first')->returns($cache);
 
-        $this->assertFalse($store->decrement('foo'));
+        $this->assertFalse($store->increment('foo', -1));
     }
 
     #[TestWith([1, 2])]
     #[TestWith([3, 0])]
-    public function testDecrementExistingValue(int $amount, int $expected): void
+    public function testNegativeIncrementOnExistingValue(int $amount, int $expected): void
     {
         [$store, $table, $connection] = $this->getStore();
         $cache = new stdClass;
@@ -539,7 +561,7 @@ class CacheDatabaseStoreTest extends TestCase
         $table->expects('first')->returns($cache);
         $table->expects('update')->with(['value' => serialize($expected)])->returns(1);
 
-        $this->assertSame($expected, $store->decrement('bar', $amount));
+        $this->assertSame($expected, $store->increment('bar', -$amount));
     }
 
     public function testTouchExtendsTtl(): void
@@ -621,10 +643,13 @@ class CacheDatabaseStoreTest extends TestCase
     protected function getStore(
         array|bool|null $serializableClasses = null,
         ?SerializableClassPolicy $serializableClassPolicy = null,
+        string $prefix = 'prefix',
+        ?string $lockConnection = null,
     ): array {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
         $table = Double::for(Builder::class)->strict();
+        $table->allows('useWritePdo');
         $table->allows('getGrammar')->returns(new Grammar($connection));
 
         $resolver->allows('connection')->with('default')->returns($connection);
@@ -634,9 +659,10 @@ class CacheDatabaseStoreTest extends TestCase
             $resolver,
             'default',
             'table',
-            'prefix',
+            $prefix,
             serializableClasses: $serializableClasses,
             serializableClassPolicy: $serializableClassPolicy,
+            lockConnectionName: $lockConnection,
         );
 
         return [$store, $table, $connection, $resolver];
@@ -650,6 +676,7 @@ class CacheDatabaseStoreTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(PostgresConnection::class)->strict();
         $table = Double::for(Builder::class)->strict();
+        $table->allows('useWritePdo');
         $table->allows('getGrammar')->returns(new PostgresGrammar($connection));
 
         $resolver->allows('connection')->with('default')->returns($connection);
@@ -668,6 +695,7 @@ class CacheDatabaseStoreTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(SQLiteConnection::class)->strict();
         $table = Double::for(Builder::class)->strict();
+        $table->allows('useWritePdo');
         $table->allows('getGrammar')->returns(new SQLiteGrammar($connection));
 
         $resolver->allows('connection')->with('default')->returns($connection);

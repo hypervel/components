@@ -1076,6 +1076,8 @@ php artisan passport:purge --revoked
 php artisan passport:purge --expired
 ```
 
+The command selects each batch on the writer so a single run sees the rows it just deleted. For example, when it removes the last refresh token, it can also remove the empty family before returning.
+
 Used authorization codes and revoked refresh tokens remain until they expire so Passport can detect reuse and revoke the credentials issued from them. Refresh records also remain while their access token is still valid, even if the refresh token has expired; this preserves the links needed to revoke the whole family. Empty refresh-token families are removed once none of their refresh tokens remain.
 
 Passport schedules this purge daily at 02:53. The command retains expired credentials for seven days by default. In `config/passport.php`, change `pruning.hours` to adjust retention, `pruning.schedule` to choose another time, or set `pruning.enabled` to `false` to turn off the scheduled purge.

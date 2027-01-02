@@ -350,7 +350,7 @@ $debug = config()->boolean('app.debug');
 
 You may also read a value without checking its type using `Config::get('app.timezone')` or `config('app.timezone')`. Hypervel's PHPStan extension reports untyped config reads by default. See [Typed Configuration Getters](/docs/{{version}}/static-analysis#typed-configuration-getters) for exceptions and how to turn the check off.
 
-To set configuration values at runtime, you may invoke the `Config` facade's `set` method or pass an array to the `config` function:
+Read one string key at a time so each setting has its own type and default. Passing an array to `config()` writes settings. Only change settings during boot or in tests.
 
 ```php
 Config::set('app.timezone', 'America/Chicago');

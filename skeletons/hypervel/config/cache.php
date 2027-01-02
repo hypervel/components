@@ -19,7 +19,6 @@ $databaseStore = [
 $redisStore = [
     'driver' => 'redis',
     'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-    'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'), // 'any' requires Redis 8.0+ or Valkey 9.0+.
     'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
 ];
 
@@ -55,10 +54,10 @@ return [
     | Scheduled Cache Pruning
     |--------------------------------------------------------------------------
     |
-    | Expired database entries and stale Redis tag references are pruned from
-    | the default store and its stack layers. Database pruning includes
-    | the coordination store. Set stores to select explicit targets instead.
-    | Keep the scheduler running so expired rows and tag indexes don't build up.
+    | Pruning targets database layers of the default cache, the database
+    | coordination store and Redis stores with tags enabled. Set stores to
+    | override these targets for scheduled and manual runs without arguments.
+    | Stacks include matching layers. Only the scheduler checks enabled.
     |
     */
 
@@ -128,8 +127,8 @@ return [
             'lock_path' => storage_path('framework/cache/data'),
         ],
 
-        'redis' => $redisStore,
-        'redis-coordination' => [...$redisStore, 'prefix' => '_coordination:' . $prefix],
+        'redis' => [...$redisStore, 'tags' => false], // Tags require Redis 8.0+ or Valkey 9.0+.
+        'redis-coordination' => [...$redisStore, 'tags' => false, 'prefix' => '_coordination:' . $prefix],
 
         'swoole' => [
             'driver' => 'swoole',

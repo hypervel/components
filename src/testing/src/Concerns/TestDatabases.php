@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Testing\Concerns;
 
 use Hypervel\Contracts\Config\Repository as ConfigContract;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing;
@@ -17,6 +18,7 @@ use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function is_string;
 use function str_ends_with;
 
 trait TestDatabases
@@ -129,7 +131,12 @@ trait TestDatabases
     {
         $config = config();
         $connection = $config->string('database.default');
-        $target = [$connection, $config->string("database.connections.{$connection}.database")];
+        $database = ConnectionName::parse($connection)->configuration($config)['database'] ?? null;
+        if (! is_string($database)) {
+            throw new InvalidArgumentException("The database for connection [{$connection}] must be a string.");
+        }
+
+        $target = [$connection, $database];
 
         if (Testing\RefreshDatabaseState::$migratedParallelDatabase === $target) {
             return;
@@ -169,7 +176,7 @@ trait TestDatabases
         /** @var ConfigContract $config */
         $config = config();
         $default = $config->string('database.default');
-        ParallelDatabaseConfiguration::normalize($config->array("database.connections.{$default}"));
+        ParallelDatabaseConfiguration::normalize(ConnectionName::parse($default)->configuration($config));
 
         /** @var string $database */
         $database = DB::getConfig('database');
@@ -200,11 +207,10 @@ trait TestDatabases
         /** @var ConfigContract $config */
         $config = config();
         $default = $config->string('database.default');
-        $configurationPath = "database.connections.{$default}";
-        $configuration = ParallelDatabaseConfiguration::normalize($config->array($configurationPath));
+        $configuration = ParallelDatabaseConfiguration::normalize(ConnectionName::parse($default)->configuration($config));
         $configuration['database'] = $database;
 
-        $config->set($configurationPath, $configuration);
+        ParallelDatabaseConfiguration::replaceConnection($config, $default, $configuration);
     }
 
     /**

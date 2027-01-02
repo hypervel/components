@@ -57,7 +57,7 @@ class ForgetOutboxCommand extends Command
             return self::FAILURE;
         }
 
-        $found = $this->findOutboxMessage($uuid, $this->option('database'));
+        $found = $this->findOutboxMessage($uuid, $this->optionString('database'));
 
         if ($found === null) {
             $this->components->error("No outbox message matches UUID [{$uuid}].");

@@ -40,7 +40,7 @@ trait GuardsTenantWrites
      */
     public function insert(array $values): bool
     {
-        return $this->toBase()->insert($this->ownedRows($values));
+        return $this->baseQueryForWrite()->insert($this->ownedRows($values));
     }
 
     /**
@@ -50,7 +50,7 @@ trait GuardsTenantWrites
      */
     public function insertOrIgnore(array $values): int
     {
-        return $this->toBase()->insertOrIgnore($this->ownedRows($values));
+        return $this->baseQueryForWrite()->insertOrIgnore($this->ownedRows($values));
     }
 
     /**
@@ -62,7 +62,7 @@ trait GuardsTenantWrites
      */
     public function insertReturning(array $values, array $returning = ['*']): Collection
     {
-        return $this->toBase()->insertReturning($this->ownedRows($values), $returning);
+        return $this->baseQueryForWrite()->insertReturning($this->ownedRows($values), $returning);
     }
 
     /**
@@ -78,7 +78,7 @@ trait GuardsTenantWrites
         array $returning = ['*'],
         array|string|null $uniqueBy = null,
     ): Collection {
-        return $this->toBase()->insertOrIgnoreReturning(
+        return $this->baseQueryForWrite()->insertOrIgnoreReturning(
             $this->ownedRows($values),
             $returning,
             $uniqueBy,
@@ -92,7 +92,7 @@ trait GuardsTenantWrites
      */
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
-        return $this->toBase()->insertGetId(
+        return $this->baseQueryForWrite()->insertGetId(
             $this->ownedRow($values),
             $sequence,
         );
@@ -233,7 +233,7 @@ trait GuardsTenantWrites
             $this->rejectOwnershipColumnPayload($values);
         }
 
-        return $this->toBase()->updateOrInsert($attributes, $values);
+        return $this->baseQueryForWrite()->updateOrInsert($attributes, $values);
     }
 
     /**
@@ -329,7 +329,7 @@ trait GuardsTenantWrites
     {
         $this->guardBulkWrite();
 
-        return $this->toBase()->delete();
+        return $this->baseQueryForWrite()->delete();
     }
 
     /**
@@ -420,6 +420,13 @@ trait GuardsTenantWrites
             fn (array $row): array => $this->ownedRow($row),
             $values,
         );
+    }
+
+    private function baseQueryForWrite(): QueryBuilder
+    {
+        $this->ensureWritableConnection();
+
+        return $this->toBase();
     }
 
     /**

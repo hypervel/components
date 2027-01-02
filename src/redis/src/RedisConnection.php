@@ -20,6 +20,7 @@ use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Redis\Operations\FlushByPattern;
 use Hypervel\Redis\Operations\SafeScan;
+use Hypervel\Redis\Pool\RedisPool;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Macroable;
 use Psr\Log\LogLevel;
@@ -355,6 +356,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     protected bool $availableForReuse = false;
 
+    protected ?int $primaryGeneration = null;
+
     protected ?Dispatcher $eventDispatcher = null;
 
     /**
@@ -525,6 +528,11 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         $now = hrtime(true) / 1e9;
 
         if ($this->availableForReuse) {
+            // A pinned operation owns its socket until release, even during failover.
+            if ($this->primaryWasRetired()) {
+                return false;
+            }
+
             // Mirrors Database\Pool\PooledConnection recycling logic. Keep in sync.
             if ($this->isLifetimeExpired($now)) {
                 return false;
@@ -609,7 +617,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         foreach ($this->config['options'] as $name => $value) {
             // The socket already opened with the effective read timeout.
             if ($name === 'read_timeout' || ($name === 'tcp_keepalive' && $value === 0)
-                || ($name === 'failover' && $redis instanceof Redis)) {
+                || ($name === 'read_routing' && $redis instanceof Redis)) {
                 continue;
             }
 
@@ -618,7 +626,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 'serializer' => $redis->setOption(Redis::OPT_SERIALIZER, $value->nativeValue()),
                 'compression' => $redis->setOption(Redis::OPT_COMPRESSION, $value->nativeValue()),
                 'compression_level' => $redis->setOption(Redis::OPT_COMPRESSION_LEVEL, $value),
-                'failover' => $redis->setOption(RedisCluster::OPT_SLAVE_FAILOVER, $value->nativeValue()),
+                'read_routing' => $redis->setOption(RedisCluster::OPT_SLAVE_FAILOVER, $value->nativeValue()),
                 'tcp_keepalive' => $redis->setOption(Redis::OPT_TCP_KEEPALIVE, $value),
                 'scan_retry' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_RETRY : Redis::SCAN_NORETRY),
                 'scan_prefix' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_PREFIX : Redis::SCAN_NOPREFIX),
@@ -691,7 +699,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function heartbeatCheck(float $timeout): bool
     {
-        if ($this->invalid || ! isset($this->connection)) {
+        if ($this->invalid || ! isset($this->connection) || $this->primaryWasRetired()) {
             return false;
         }
 
@@ -769,6 +777,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         if ($queueing || $this->watching) {
             // An invalidated operation is undergoing failure cleanup, not silently abandoning its state.
             if (! $this->invalid) {
+                $this->markInvalid();
                 try {
                     $this->log(
                         $queueing
@@ -991,10 +1000,32 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             return true;
         }
 
-        $errorCode = explode(' ', $exception->getMessage(), 2)[0];
+        return self::isDemotionError($exception->getMessage());
+    }
 
-        // Managed primary endpoints can fail over without Sentinel; reopen to resolve the current primary.
-        return in_array($errorCode, ['READONLY', 'MASTERDOWN'], true);
+    private static function isDemotionError(string $message): bool
+    {
+        return in_array(explode(' ', $message, 2)[0], ['READONLY', 'MASTERDOWN'], true);
+    }
+
+    private function primaryWasRetired(): bool
+    {
+        return $this->primaryGeneration !== null && $this->pool instanceof RedisPool
+            && $this->primaryGeneration !== $this->pool->primaryGeneration;
+    }
+
+    protected function markInvalid(): void
+    {
+        parent::markInvalid();
+
+        // Native batches bypass command dispatch. PhpRedis retains the server
+        // error even when a failed EXEC has closed the socket.
+        if ($this->primaryGeneration !== null && $this->pool instanceof RedisPool && isset($this->connection)) {
+            $error = $this->connection->getLastError();
+            if ($error !== null && self::isDemotionError($error)) {
+                $this->pool->retirePrimary($this->primaryGeneration);
+            }
+        }
     }
 
     /**

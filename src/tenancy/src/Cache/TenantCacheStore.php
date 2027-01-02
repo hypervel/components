@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Cache;
 
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\ProvidesReplicaReads;
 use Hypervel\Cache\RedisStore;
+use Hypervel\Cache\ReplicaStore;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
-use Hypervel\Redis\RedisPattern;
+use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
+use InvalidArgumentException;
 
+use function array_map;
 use function array_values;
 
-class TenantCacheStore implements CanFlushLocks, LockProvider, Store
+class TenantCacheStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads, TaggableStore
 {
     /**
      * Create a tenant-scoped cache store.
@@ -40,6 +43,30 @@ class TenantCacheStore implements CanFlushLocks, LockProvider, Store
      */
     public function many(array $keys): array
     {
+        return $this->readMany($this->store, $keys);
+    }
+
+    /** @internal */
+    public function replicaStore(): ReplicaStore
+    {
+        if (! $this->store instanceof RedisStore) {
+            throw new InvalidArgumentException('Tenant replica reads require a Redis backing store.');
+        }
+
+        $reader = $this->store->replicaStore();
+
+        return new ReplicaStore(
+            fn (string $key): mixed => $reader->get($this->qualify($key)),
+            fn (array $keys): array => $this->readMany($reader, $keys),
+        );
+    }
+
+    /**
+     * @param list<string> $keys
+     * @return array<array-key, mixed>
+     */
+    private function readMany(ArrayStore|RedisStore|ReplicaStore $store, array $keys): array
+    {
         $prefix = $this->tenantPrefix();
         $qualified = [];
 
@@ -48,7 +75,7 @@ class TenantCacheStore implements CanFlushLocks, LockProvider, Store
             $qualified[$key] = $prefix . $key;
         }
 
-        $values = $this->store->many(array_values($qualified));
+        $values = $store->many(array_values($qualified));
         $results = [];
 
         foreach ($qualified as $key => $qualifiedKey) {
@@ -61,19 +88,17 @@ class TenantCacheStore implements CanFlushLocks, LockProvider, Store
     /**
      * Store an item in the cache for a given number of seconds.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        return $this->store->put(
-            $this->qualify($key),
-            $value,
-            $seconds,
-        );
+        $prefix = $this->tenantPrefix();
+
+        return $this->store->put($prefix . $key, $value, $seconds, $tags === null ? null : $this->qualifyTags($prefix, $tags));
     }
 
     /**
      * Store multiple items in the cache for a given number of seconds.
      */
-    public function putMany(array $values, int $seconds): bool
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
     {
         $prefix = $this->tenantPrefix();
         $qualified = [];
@@ -82,38 +107,43 @@ class TenantCacheStore implements CanFlushLocks, LockProvider, Store
             $qualified[$prefix . (string) $key] = $value;
         }
 
-        return $this->store->putMany($qualified, $seconds);
+        return $this->store->putMany($qualified, $seconds, $tags === null ? null : $this->qualifyTags($prefix, $tags));
     }
 
     /**
      * Store an item in the cache if it does not exist.
      */
-    public function add(string $key, mixed $value, int $seconds): bool
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        $key = $this->qualify($key);
+        $prefix = $this->tenantPrefix();
 
-        if ($this->store instanceof RedisStore) {
-            return $this->store->add($key, $value, $seconds);
-        }
+        return $this->store->add($prefix . $key, $value, $seconds, $tags === null ? null : $this->qualifyTags($prefix, $tags));
+    }
 
-        // The array store has no add method. Its reads and writes never yield, so this cannot interleave.
-        return $this->store->get($key) === null && $this->store->put($key, $value, $seconds);
+    public function increment(string $key, int $value = 1, ?array $tags = null): int|false
+    {
+        $prefix = $this->tenantPrefix();
+
+        return $this->store->increment($prefix . $key, $value, $tags === null ? null : $this->qualifyTags($prefix, $tags));
+    }
+
+    public function supportsTags(): bool
+    {
+        return $this->store->supportsTags();
+    }
+
+    public function invalidateTags(array $tags): bool
+    {
+        return $this->store->invalidateTags($this->qualifyTags($this->tenantPrefix(), $tags));
     }
 
     /**
-     * Increment the value of an item.
+     * @param non-empty-list<non-empty-string> $tags
+     * @return non-empty-list<non-empty-string>
      */
-    public function increment(string $key, int $value = 1): bool|int
+    private function qualifyTags(string $prefix, array $tags): array
     {
-        return $this->store->increment($this->qualify($key), $value);
-    }
-
-    /**
-     * Decrement the value of an item.
-     */
-    public function decrement(string $key, int $value = 1): bool|int
-    {
-        return $this->store->decrement($this->qualify($key), $value);
+        return array_map(static fn (string $tag): string => $prefix . $tag, $tags);
     }
 
     /**
@@ -145,13 +175,6 @@ class TenantCacheStore implements CanFlushLocks, LockProvider, Store
      */
     public function flush(): bool
     {
-        if ($this->store instanceof RedisStore) {
-            $pattern = RedisPattern::escape($this->getPrefix()) . '*';
-            $this->store->connection()->flushByPattern($pattern);
-
-            return true;
-        }
-
         return $this->store->flushForPrefix($this->tenantPrefix());
     }
 

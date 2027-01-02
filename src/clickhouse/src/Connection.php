@@ -118,6 +118,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     protected bool $writeEndpointsVary = false;
 
+    private bool $detachedReadEndpoint = false;
+
     /**
      * Create a protocol connection with validated, unopened endpoint candidates.
      */
@@ -143,6 +145,7 @@ class Connection extends BaseConnection implements LeasableConnection
     {
         $connection = new static($this->config, null, $this->compiler, $this->json, $this->values);
         $connection->physical = $physical;
+        $connection->detachedReadEndpoint = $this->hasConfiguredReadEndpoint();
         $connection->writeEndpointsVary = count(array_unique(array_map(
             static fn (Endpoint $endpoint): string => $endpoint->url(),
             // @phpstan-ignore property.nonObject (a physical connection has a selector until it is disconnected, and callers reconnect it first)
@@ -1086,6 +1089,11 @@ class Connection extends BaseConnection implements LeasableConnection
         throw $e;
     }
 
+    protected function hasConfiguredReadEndpoint(): bool
+    {
+        return $this->selector->hasSeparateReadEndpoints ?? $this->detachedReadEndpoint;
+    }
+
     /**
      * Get the connection owning the transports, borrowing it for a leased connection.
      */
@@ -1271,6 +1279,7 @@ class Connection extends BaseConnection implements LeasableConnection
      */
     protected function forgetDriverResources(): void
     {
+        $this->detachedReadEndpoint = $this->hasConfiguredReadEndpoint();
         $this->selector = null;
         $this->readTransport = null;
         $this->writeTransport = null;

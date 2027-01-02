@@ -106,7 +106,7 @@ class PasskeyVerificationRequest extends FormRequest
     public function verificationOptions(): PublicKeyCredentialRequestOptions
     {
         /** @var null|string $serialized */
-        $serialized = $this->session()->pull('passkey.verification_options_' . Passkeys::guardName());
+        $serialized = $this->session()->pull(Passkeys::verificationOptionsKey());
 
         if (! is_string($serialized) || $serialized === '') {
             throw ValidationException::withMessages([

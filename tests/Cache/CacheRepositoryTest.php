@@ -28,13 +28,12 @@ use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StoredValue;
-use Hypervel\Cache\TaggableStore;
-use Hypervel\Cache\TaggedCache;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\LockTimeoutException;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Filesystem\Filesystem;
@@ -60,7 +59,6 @@ use function array_map;
 use function array_values;
 use function Hypervel\Support\defer;
 use function in_array;
-use function method_exists;
 use function range;
 use function serialize;
 use function sys_get_temp_dir;
@@ -84,17 +82,12 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame('bar', $repo->get('foo'));
     }
 
-    public function testAuthoritativeRawReadUsesItemKeyAndPreservesSentinelEvents(): void
+    public function testAuthoritativeRawReadNormalizesEnumKeyAndPreservesSentinelEvents(): void
     {
         $store = Double::for(Store::class, AuthoritativeRawReadable::class)->strict();
-        $store->expects('getAuthoritativeRaw')->with('prefix:foo')->returns(StoredValue::NULL_SENTINEL);
+        $store->expects('getAuthoritativeRaw')->with('foo')->returns(StoredValue::NULL_SENTINEL);
 
-        $repository = new class($store) extends Repository {
-            protected function itemKey(string $key): string
-            {
-                return 'prefix:' . $key;
-            }
-        };
+        $repository = new Repository($store);
 
         $events = [];
         $dispatcher = Double::for(Dispatcher::class)->strict();
@@ -406,14 +399,9 @@ class CacheRepositoryTest extends TestCase
         });
 
         $store = Double::for(Store::class)->strict();
-        $store->expects('get')->with('prefix:foo')->returns($incomplete);
+        $store->expects('get')->with('foo')->returns($incomplete);
 
-        $repository = new class($store) extends Repository {
-            protected function itemKey(string $key): string
-            {
-                return 'prefix:' . $key;
-            }
-        };
+        $repository = new Repository($store);
 
         $this->assertSame($incomplete, $repository->getAuthoritativeRaw('foo'));
         $this->assertSame([['foo', 'stdClass']], $handled);
@@ -874,8 +862,7 @@ class CacheRepositoryTest extends TestCase
     public function testAddWithStoreFailureReturnsFalse(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->returns(null);
-        $repo->getStore()->expects('put')->returns(false);
+        $repo->getStore()->expects('add')->with('foo', 'bar', 60)->returns(false);
         $this->assertFalse($repo->add('foo', 'bar', 60));
     }
 
@@ -889,40 +876,36 @@ class CacheRepositoryTest extends TestCase
 
     public function testAddMethodCanAcceptDateIntervals(): void
     {
-        $storeWithAdd = Double::for(RedisStore::class)->strict();
-        $storeWithAdd->expects('add')->with('k', 'v', 61)->returns(true);
-        $repository = new Repository($storeWithAdd);
+        $repository = $this->getRepository();
+        $repository->getStore()->expects('add')->with('k', 'v', 61)->returns(true);
         $this->assertTrue($repository->add('k', 'v', DateInterval::createFromDateString('61 seconds')));
 
-        $storeWithoutAdd = Double::for(ArrayStore::class)->strict();
-        $this->assertFalse(method_exists(ArrayStore::class, 'add'), 'This store should not have add method on it.');
-        $storeWithoutAdd->expects('get')->with('k')->returns(null);
-        $storeWithoutAdd->expects('put')->with('k', 'v', 60)->returns(true);
-        $repository = new Repository($storeWithoutAdd);
+        $repository = new Repository(new ArrayStore);
         $this->assertTrue($repository->add('k', 'v', DateInterval::createFromDateString('60 seconds')));
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(60));
+        $this->assertTrue($repository->add('k', 'new', null));
+        $this->assertSame('new', $repository->get('k'));
     }
 
     public function testAddMethodCanAcceptDateTimeInterface(): void
     {
-        $withAddStore = Double::for(RedisStore::class)->strict();
-        $withAddStore->expects('add')->with('k', 'v', 61)->returns(true);
-        $repository = new Repository($withAddStore);
+        $repository = $this->getRepository();
+        $repository->getStore()->expects('add')->with('k', 'v', 61)->returns(true);
         $this->assertTrue($repository->add('k', 'v', CarbonImmutable::now()->addSeconds(61)));
 
-        $noAddStore = Double::for(ArrayStore::class)->strict();
-        $this->assertFalse(method_exists(ArrayStore::class, 'add'), 'This store should not have add method on it.');
-        $noAddStore->expects('get')->with('k')->returns(null);
-        $noAddStore->expects('put')->with('k', 'v', 62)->returns(true);
-        $repository = new Repository($noAddStore);
-        $this->assertTrue($repository->add('k', 'v', CarbonImmutable::now()->addSeconds(62)));
+        $repository = new Repository(new ArrayStore);
+        $deadline = CarbonImmutable::now()->addSeconds(62);
+        $this->assertTrue($repository->add('k', 'v', $deadline));
+        CarbonImmutable::setTestNow($deadline->subSecond());
+        $this->assertFalse($repository->add('k', 'new', null));
+        $this->assertSame('v', $repository->get('k'));
     }
 
     public function testAddWithNullTTLRemembersItemForever(): void
     {
-        $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->with('foo')->returns(null);
-        $repo->getStore()->expects('forever')->with('foo', 'bar')->returns(true);
-        $this->assertTrue($repo->add('foo', 'bar', ttl: null));
+        $repository = $this->getRepository();
+        $repository->getStore()->expects('add')->with('foo', 'bar', null)->returns(true);
+        $this->assertTrue($repository->add('foo', 'bar', ttl: null));
     }
 
     public function testAddTreatsACachedNullAsPresent(): void
@@ -933,13 +916,17 @@ class CacheRepositoryTest extends TestCase
         $this->assertFalse($repository->add('foo', 'bar', 60));
         $this->assertFalse($repository->add('foo', 'bar', ttl: null));
         $this->assertSame(StoredValue::NULL_SENTINEL, $repository->getRaw('foo'));
+
+        $repository->put('raw', null, ttl: null);
+        $this->assertFalse($repository->add('raw', 'bar', 60));
+        $this->assertFalse($repository->add('raw', 'bar', ttl: null));
     }
 
     public function testAddWithDatetimeInPastOrZeroSecondsReturnsImmediately(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->never();
-        $repo->getStore()->expects('put')->never();
+        $repo->getStore()->expects('add')->never();
+        $this->assertFalse($repo->add('foo', 'bar', 0));
         $result = $repo->add('foo', 'bar', CarbonImmutable::now()->subMinutes(10));
         $this->assertFalse($result);
         $result = $repo->add('foo', 'bar', CarbonImmutable::now());
@@ -948,15 +935,16 @@ class CacheRepositoryTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function testCounterFailuresAreReturnedWithoutCoercion(): void
+    #[TestWith([2])]
+    #[TestWith([-3])]
+    public function testCounterFailuresThrowWithoutASecondRead(int $amount): void
     {
         $store = Double::for(Store::class)->strict();
-        $store->expects('increment')->with('increment', 2)->returns(false);
-        $store->expects('decrement')->with('decrement', 3)->returns(false);
-        $repository = new Repository($store);
+        $store->expects('increment')->with('counter', $amount)->returns(false);
 
-        $this->assertFalse($repository->increment('increment', 2));
-        $this->assertFalse($repository->decrement('decrement', 3));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('rejected increment()');
+        (new Repository($store))->increment('counter', $amount);
     }
 
     #[DataProvider('dataProviderTestGetSeconds')]
@@ -1123,85 +1111,42 @@ class CacheRepositoryTest extends TestCase
 
     public function testAllTagsArePassedToTaggableStore(): void
     {
-        $store = Double::for(ArrayStore::class)->strict();
-        $repo = new Repository($store);
-
-        $taggedCache = Double::for(TaggedCache::class)->strict();
-        $store->expects('tags')->with(['foo', 'bar', 'baz'])->returns($taggedCache);
-        $repo->tags('foo', 'bar', 'baz');
+        $store = Double::for(TaggableStore::class)->strict();
+        $store->expects('supportsTags')->returns(true);
+        $store->expects('invalidateTags')->with(['foo!', 'bar', 'baz'])->returns(true);
+        (new Repository($store))->invalidateTags(['foo!', 'bar', 'baz', 'foo!']);
     }
 
-    public function testItThrowsExceptionWhenStoreDoesNotSupportTags(): void
+    #[TestWith([[]])]
+    #[TestWith([['a', '']])]
+    #[TestWith([['users', 1]])]
+    #[TestWith([['name' => 'users']])]
+    public function testInvalidTagsFailBeforeReadsOrLoading(array $tags): void
+    {
+        $store = Double::for(TaggableStore::class)->strict();
+        $store->allows('supportsTags')->returns(true);
+        $this->expectException(InvalidArgumentException::class);
+        (new Repository($store))->remember('key', 60, fn () => self::fail(), tags: $tags);
+    }
+
+    public function testUnsupportedTagsCannotTurnAnElapsedWriteIntoADeletion(): void
+    {
+        $store = Double::for(TaggableStore::class)->strict();
+        $store->expects('supportsTags')->returns(false);
+        $this->expectException(BadMethodCallException::class);
+        (new Repository($store))->tryPut('key', 'value', 0, tags: ['users']);
+    }
+
+    public function testNonTaggableStoreRejectsLabeledAdds(): void
     {
         $this->expectException(BadMethodCallException::class);
-
-        $store = new FileStore(new Filesystem, '/usr');
-        $this->assertFalse((new Repository($store))->supportsTags());
-        (new Repository($store))->tags('foo');
+        (new Repository(Double::for(Store::class)->strict()))->add('key', 'value', null, tags: ['users']);
     }
 
-    public function testItThrowsExceptionWhenTaggableStoreReportsUnsupportedTags(): void
+    public function testRemovedTagsCannotCreateASecondRepository(): void
     {
-        $this->expectException(NotSupportedException::class);
-        $this->expectExceptionMessageIsOrContains('Detailed tag support failure.');
-
-        $store = Double::for(TaggableStore::class)->strict();
-        $store->expects('supportsTags')->never();
-        $store->expects('tags')->with(['foo'])->throws(
-            new NotSupportedException('Detailed tag support failure.')
-        );
-
-        (new Repository($store))->tags('foo');
-    }
-
-    public function testTaggableStoreCompositionExceptionIsPreserved(): void
-    {
-        $this->expectException(NotSupportedException::class);
-        $this->expectExceptionMessageIsOrContains('must be a taggable store in any mode');
-
-        (new Repository(new StackStore([new ArrayStore])))->tags('foo');
-    }
-
-    public function testTagMethodReturnsTaggedCache(): void
-    {
-        $store = (new Repository(new ArrayStore))->tags('foo');
-
-        $this->assertInstanceOf(TaggedCache::class, $store);
-    }
-
-    public function testPossibleInputTypesToTags(): void
-    {
-        $repo = new Repository(new ArrayStore);
-
-        $store = $repo->tags('foo');
-        $this->assertEquals(['foo'], $store->getTags()->getNames());
-
-        $store = $repo->tags(['foo!', 'Kangaroo']);
-        $this->assertEquals(['foo!', 'Kangaroo'], $store->getTags()->getNames());
-
-        $store = $repo->tags('r1', 'r2', 'r3');
-        $this->assertEquals(['r1', 'r2', 'r3'], $store->getTags()->getNames());
-    }
-
-    public function testIntegerTagNamesMatchTheirStringFormsAndCanBeFlushed(): void
-    {
-        $repository = new Repository(new ArrayStore);
-
-        $repository->tags(['users', 1])->put('foo', 'bar', 60);
-
-        $this->assertSame('bar', $repository->tags(['users', '1'])->get('foo'));
-        $repository->tags(['users', 1])->flush();
-        $this->assertNull($repository->tags(['users', '1'])->get('foo'));
-    }
-
-    public function testEventDispatcherIsPassedToStoreFromRepository(): void
-    {
-        $repo = new Repository(new ArrayStore);
-        $repo->setEventDispatcher(new EventDispatcher);
-
-        $store = $repo->tags('foo');
-
-        $this->assertSame($store->getEventDispatcher(), $repo->getEventDispatcher());
+        $this->expectException(BadMethodCallException::class);
+        (new Repository(new ArrayStore))->__call('tags', ['foo', 'bar']);
     }
 
     public function testRemovedPermanentWriteCannotReachTheStore(): void
@@ -1411,11 +1356,13 @@ class CacheRepositoryTest extends TestCase
 
     public function testTaggedCacheWorksWithEnumKey(): void
     {
-        $cache = (new Repository(new ArrayStore))->tags('test-tag');
+        $cache = new Repository(new ArrayStore);
 
-        $cache->put(TestCacheKey::Foo, 5, ttl: null);
+        $cache->put(TestCacheKey::Foo, 5, ttl: null, tags: ['test-tag']);
         $this->assertSame(6, $cache->increment(TestCacheKey::Foo));
-        $this->assertSame(5, $cache->decrement(TestCacheKey::Foo));
+        $this->assertSame(5, $cache->increment(TestCacheKey::Foo, -1));
+        $cache->invalidateTags(['test-tag']);
+        $this->assertNull($cache->get(TestCacheKey::Foo));
     }
 
     public function testPutManyHandlesIntegerArrayKeys(): void
@@ -1437,9 +1384,9 @@ class CacheRepositoryTest extends TestCase
 
     public function testTaggedPutManyHandlesIntegerArrayKeys(): void
     {
-        $repo = (new Repository(new ArrayStore))->tags('test-tag');
+        $repo = new Repository(new ArrayStore);
 
-        $repo->putMany([2 => 'integer-value', 'a' => 'string-value'], ttl: null);
+        $repo->putMany([2 => 'integer-value', 'a' => 'string-value'], ttl: null, tags: ['test-tag']);
 
         $this->assertSame('integer-value', $repo->get('2'));
         $this->assertSame('string-value', $repo->get('a'));
@@ -1970,16 +1917,16 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame('bar', $result);
     }
 
-    public function testTaggedRepositoryForwardsLockNamesUnchanged(): void
+    public function testTagInvalidationPreservesLocks(): void
     {
         $repository = new Repository(new ArrayStore);
-        $tagged = $repository->tags(['users']);
-
-        $lock = $tagged->lock('job-lock', 10);
-
+        $repository->put('job-lock', 'value', 60, tags: ['users']);
+        $lock = $repository->lock('job-lock', 10);
         $this->assertTrue($lock->get());
+        $repository->invalidateTags(['users']);
+        $this->assertNull($repository->get('job-lock'));
         $this->assertTrue($repository->lock('job-lock', 10)->isLocked());
-        $this->assertTrue($tagged->restoreLock('job-lock', $lock->owner())->release());
+        $this->assertTrue($repository->restoreLock('job-lock', $lock->owner())->release());
         $this->assertFalse($repository->lock('job-lock', 10)->isLocked());
     }
 

@@ -57,7 +57,7 @@ class CacheDatabaseLockTest extends TestCase
         $connection = new SQLiteConnection($database, ':memory:', config: ['driver' => 'sqlite']);
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $lock = new DatabaseLock($resolver, null, 'key', 'cache_locks', 60, lottery: [1, 1]);
+        $lock = new DatabaseLock($resolver, 'default', 'key', 'cache_locks', 60, lottery: [1, 1]);
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessage('prune failed');
@@ -83,7 +83,7 @@ class CacheDatabaseLockTest extends TestCase
         $connection->setReadPdo($reader);
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $lock = new DatabaseLock($resolver, null, 'key', 'cache_locks', 60, 'fresh', null);
+        $lock = new DatabaseLock($resolver, 'default', 'key', 'cache_locks', 60, 'fresh', null);
 
         $this->assertTrue($lock->isOwnedByCurrentProcess());
         $this->assertSame(60.0, $lock->getRemainingLifetime());
@@ -331,7 +331,7 @@ class CacheDatabaseLockTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
         $this->expectException(InvalidArgumentException::class);
-        new DatabaseLock($resolver, null, 'key', 'cache_locks', 0, defaultTimeoutInSeconds: 0);
+        new DatabaseLock($resolver, 'default', 'key', 'cache_locks', 0, defaultTimeoutInSeconds: 0);
     }
 
     public function testLockWithDefaultTimeout(): void
@@ -507,7 +507,7 @@ class CacheDatabaseLockTest extends TestCase
 
     public function testGetConnectionNameCanReturnNull(): void
     {
-        [$lock,, $connection] = $this->getLock(connectionName: null);
+        [$lock,, $connection] = $this->getLock();
 
         $connection->expects('getName')->returns(null);
 
@@ -519,7 +519,7 @@ class CacheDatabaseLockTest extends TestCase
      *
      * @param list<Builder> $tables the builders the connection returns in turn, or one shared builder when empty
      */
-    protected function getLock(int $seconds = 10, ?array $lockLottery = [0, 1], ?string $connectionName = 'default', string $driver = 'pgsql', array $tables = []): array
+    protected function getLock(int $seconds = 10, ?array $lockLottery = [0, 1], string $connectionName = 'default', string $driver = 'pgsql', array $tables = []): array
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();

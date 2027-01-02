@@ -9,6 +9,7 @@ use Hypervel\Passport\Database\Factories\ClientFactory;
 use Hypervel\Passport\Passport;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Passport\Feature\PassportTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -119,6 +120,33 @@ class PurgeCommandTest extends PassportTestCase
             'select "oauth_device_codes"."id" from "oauth_device_codes" where ("revoked" = 1 or "expires_at" < \'2000-01-01 00:00:00\') and "id" is not null order by "id" asc limit 1000',
             'select "oauth_pushed_authorization_requests"."id" from "oauth_pushed_authorization_requests" where "expires_at" <= \'2000-01-01 02:00:00\' and "id" is not null order by "id" asc limit 1000',
         ], array_column($query, 'query'));
+    }
+
+    #[WithConfig('database.connections.credentials', ['driver' => 'sqlite', 'database' => ':memory:'])]
+    public function testOnePurgeRemovesTheFamilyEmptiedByItsOwnDeletesDespiteReplicaLag(): void
+    {
+        $this->artisan('migrate', ['--database' => 'credentials'])->assertSuccessful();
+        $family = Passport::refreshTokenFamily()->newQuery()->create();
+        $token = Passport::refreshToken()->newQuery()->create([
+            'id' => 'expired',
+            'access_token_id' => 'expired',
+            'family_id' => $family->getKey(),
+            'revoked' => true,
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $writer = DB::connection('credentials');
+        $writer->table('oauth_refresh_token_families')->insert($family->getAttributes());
+        $writer->table('oauth_refresh_tokens')->insert($token->getAttributes());
+        $writer->setReadPdo(DB::connection()->getPdo());
+        try {
+            DB::usingConnection('credentials', fn () => $this->artisan('passport:purge', ['--revoked' => true])->assertSuccessful());
+        } finally {
+            $writer->setReadPdo(null);
+        }
+
+        $this->assertSame(0, $writer->table('oauth_refresh_tokens')->count());
+        $this->assertSame(0, $writer->table('oauth_refresh_token_families')->count());
     }
 
     public function testPurgeBatchesDeletionsAndPreservesActiveRefreshesAndReuseEvidence(): void

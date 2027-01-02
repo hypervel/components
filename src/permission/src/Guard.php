@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Permission;
 
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Access\Authorizable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
@@ -110,8 +111,7 @@ class Guard
             return self::$providerModels[$provider];
         }
 
-        // Get the provider configuration
-        $providerConfig = self::config()->array("auth.providers.{$provider}", []);
+        $providerConfig = AuthConfig::provider(self::config(), $provider);
 
         // Handle LDAP provider or standard Eloquent provider
         if (isset($providerConfig['driver']) && $providerConfig['driver'] === 'ldap') {
@@ -221,8 +221,7 @@ class Guard
             return self::$modelsForGuards[$guard];
         }
 
-        // Get the provider configuration for the given guard
-        $provider = self::config()->nullableString("auth.guards.{$guard}.provider", null);
+        $provider = AuthConfig::guardString(self::config(), $guard, 'provider');
 
         if ($provider === null || $provider === '') {
             return null;

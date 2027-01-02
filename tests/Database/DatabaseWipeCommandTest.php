@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\WipeCommand;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
@@ -15,6 +14,7 @@ use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -52,6 +52,18 @@ class DatabaseWipeCommandTest extends TestCase
         ]);
 
         $this->assertSame(0, $code);
+    }
+
+    public function testBareDatabaseOptionCannotWipeTheDefaultConnection(): void
+    {
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance('db', Double::for(DatabaseManager::class)->strict());
+        $app->instance('config', new Repository(['database' => ['default' => 'primary']]));
+        $command = new WipeCommand;
+        $command->setHypervel($app);
+
+        $this->assertSame(1, $command->run(new ArgvInput(['db:wipe', '--database']), new NullOutput));
     }
 
     public function testWipeCommandRoutesToMigrationsConnection(): void
@@ -164,7 +176,7 @@ class DatabaseWipeCommandTest extends TestCase
             ],
         ]));
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'tenant-pooled');
+        $app->make(ConnectionScope::class)->setOverride('tenant-pooled');
 
         $command = new WipeCommand;
         $command->setHypervel($app);

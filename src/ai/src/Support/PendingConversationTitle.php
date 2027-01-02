@@ -10,7 +10,6 @@ use Hypervel\Ai\Gateway\ParentInvocation;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Coroutine\WaitConcurrent;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Throwable;
 
@@ -40,7 +39,7 @@ class PendingConversationTitle
                     ? new ChildCancellationException('Conversation title generation was canceled while its owner remained active.', previous: $exception)
                     : $exception;
             }
-        }, [ParentInvocation::PARENT_INVOCATION_CONTEXT_KEY, AiManager::ON_DEMAND_PROVIDERS_CONTEXT_KEY, ContextRepository::CONTEXT_KEY, ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY]);
+        }, [ParentInvocation::PARENT_INVOCATION_CONTEXT_KEY, AiManager::ON_DEMAND_PROVIDERS_CONTEXT_KEY, ContextRepository::CONTEXT_KEY]);
     }
 
     /**

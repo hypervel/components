@@ -32,7 +32,6 @@ use Hypervel\Contracts\Hashing\Hasher as HashContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Foundation\Auth\User as FoundationUser;
 use Hypervel\Http\Request;
@@ -157,6 +156,27 @@ class AuthManagerTest extends TestCase
         $this->assertSame($guard, $manager->guard('foo'));
     }
 
+    public function testDottedGuardAndProviderNamesSelectLiteralRecords(): void
+    {
+        $manager = new AuthManager($this->getContainer([
+            'guards' => [
+                'portal' => ['admin' => ['driver' => 'token', 'provider' => 'wrong']],
+                'portal.admin' => ['driver' => 'token', 'provider' => 'staff.users'],
+            ],
+            'providers' => [
+                'staff' => ['users' => ['driver' => 'wrong']],
+                'staff.users' => ['driver' => 'custom'],
+            ],
+        ]));
+        $provider = Double::for(UserProvider::class)->strict();
+        $manager->provider('custom', static fn () => $provider);
+
+        $this->assertSame('staff.users', $manager->getUserProviderName('portal.admin'));
+        $guard = $manager->guard('portal.admin');
+        $this->assertInstanceOf(TokenGuard::class, $guard);
+        $this->assertSame($provider, $guard->getProvider());
+    }
+
     public function testGuardWithExplicitFalseyNameDoesNotFallBackToDefaultDriver(): void
     {
         $manager = new AuthManager($container = $this->getContainer());
@@ -202,6 +222,7 @@ class AuthManagerTest extends TestCase
             ->set('auth.guards.foo', ['driver' => 'bar']);
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('getDefaultConnection')->returns('default');
         $resolver->expects('connection')->resolves(fn () => throw new RuntimeException('Database is unavailable.'));
         $provider = new DatabaseUserProvider($resolver, Double::for(HashContract::class)->strict(), 'users');
         $manager->extend('bar', fn () => new TokenGuard('foo', $provider, $container));
@@ -404,6 +425,7 @@ class AuthManagerTest extends TestCase
             ]);
 
         $query = Double::for(Builder::class)->strict();
+        $query->expects('useWritePdo');
         $query->expects('find')->with(1)->returns(null);
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('table')->with('users')->returns($query);
@@ -435,12 +457,14 @@ class AuthManagerTest extends TestCase
             'table' => 'users',
         ]);
         $query = Double::for(Builder::class)->strict();
+        $query->expects('useWritePdo');
         $query->expects('find')->with(1)->returns(null);
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('table')->with('users')->returns($query);
         $database = Double::for(ConnectionResolverInterface::class)->strict();
+        $database->expects('getDefaultConnection')->returns('default');
         $database->expects('connection')
-            ->with(null)
+            ->with('default')
             ->returns($connection);
         $this->app->instance('db', $database);
 
@@ -564,7 +588,6 @@ class AuthManagerTest extends TestCase
 
         $this->assertInstanceOf(EloquentUserProvider::class, $provider);
         $this->assertTrue($provider->isCacheEnabled());
-        $this->assertNull((new ReflectionProperty($provider, 'cacheStoreName'))->getValue($provider));
         $this->assertSame(
             EloquentUserProvider::DEFAULT_CACHE_TTL,
             (new ReflectionProperty($provider, 'cacheTtl'))->getValue($provider),
@@ -573,7 +596,7 @@ class AuthManagerTest extends TestCase
             EloquentUserProvider::DEFAULT_CACHE_PREFIX,
             (new ReflectionProperty($provider, 'cachePrefix'))->getValue($provider),
         );
-        $this->assertNull((new ReflectionProperty($provider, 'cacheTags'))->getValue($provider));
+        $this->assertNull((new ReflectionProperty($provider, 'resolveCacheTags'))->getValue($provider));
     }
 
     #[DataProvider('invalidCacheTtlProvider')]
@@ -1043,7 +1066,7 @@ class AuthManagerTest extends TestCase
         $container->instance(ModelCacheCoordinator::class, $coordinator);
 
         EloquentUserProvider::resolveUserCacheKeyUsing(
-            fn (mixed $identifier, string $model, ?Model $user): string => 'tenant:' . $identifier,
+            fn (mixed $identifier, string $model, ?array $scope): string => 'tenant:' . $identifier,
         );
 
         $manager->clearUserCache(42);

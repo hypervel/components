@@ -47,6 +47,8 @@ class MorphTo extends BelongsTo
      */
     protected bool $ownerKeyInferred = false;
 
+    private bool $inheritConnection = true;
+
     /** @internal */
     public private(set) bool $eagerLoadingPlaceholder = false;
 
@@ -284,12 +286,21 @@ class MorphTo extends BelongsTo
     {
         $class = Model::getActualClassNameForMorph($type);
 
+        $instance = new $class;
+        if ($this->inheritConnection && in_array($instance->getConnectionName(), [null, ''], true)) {
+            $instance->setConnection($this->getConnection()->getWritableName());
+        }
+
         // @phpstan-ignore return.type (the morph map resolves the related model at runtime)
-        return tap(new $class, function ($instance) {
-            if (in_array($instance->getConnectionName(), [null, ''], true)) {
-                $instance->setConnection($this->getConnection()->getWritableName());
-            }
-        });
+        return $instance;
+    }
+
+    /** @internal */
+    public function withoutConnectionInheritance(): static
+    {
+        $this->inheritConnection = false;
+
+        return $this;
     }
 
     #[Override]

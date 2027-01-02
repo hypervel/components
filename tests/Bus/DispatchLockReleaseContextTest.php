@@ -239,9 +239,9 @@ class ReleaseContextCacheStore extends WorkerArrayStore
     /**
      * Store a value in the current namespace.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        return parent::put($this->getPrefix() . $key, $value, $seconds);
+        return parent::put($this->getPrefix() . $key, $value, $seconds, $tags);
     }
 
     /**

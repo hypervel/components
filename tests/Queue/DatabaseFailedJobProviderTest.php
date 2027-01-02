@@ -8,8 +8,10 @@ use Exception;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Queue\Failed\DatabaseFailedJobProvider;
+use Hypervel\Queue\Failed\DatabaseUuidFailedJobProvider;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
@@ -17,6 +19,7 @@ use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use RuntimeException;
 
 use function array_map;
@@ -71,9 +74,30 @@ class DatabaseFailedJobProviderTest extends TestCase
         $this->assertSame([4, 3, 2, 1], $this->provider->ids());
     }
 
+    public function testRetryCannotSelectADeletedJobFromALaggingReader(): void
+    {
+        $writer = new PDO('sqlite::memory:');
+        $reader = new PDO('sqlite::memory:');
+        foreach ([$reader, $writer] as $database) {
+            $database->exec('create table failed_jobs (id integer primary key, uuid text, queue text)');
+        }
+        $reader->exec("insert into failed_jobs values (1, 'deleted', 'emails')");
+        $connection = new SQLiteConnection($writer, ':memory:');
+        $connection->setReadPdo($reader);
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('connection')->with('split')->returns($connection);
+
+        foreach ([DatabaseFailedJobProvider::class => 1, DatabaseUuidFailedJobProvider::class => 'deleted'] as $class => $id) {
+            $provider = new $class($resolver, 'split', 'failed_jobs');
+            $this->assertSame([], $provider->ids('emails'));
+            $this->assertNull($provider->find($id));
+        }
+    }
+
     public function testNonIntegerFailedJobIdsAreCastToStrings(): void
     {
         $builder = Double::for(Builder::class)->strict();
+        $builder->expects('useWritePdo')->returns($builder);
         $builder->allows('when')->returns($builder);
         $builder->allows('orderBy')->returns($builder);
         $builder->allows('pluck')->with('id')->returns(new Collection([new Stringable('4'), 3]));

@@ -31,15 +31,19 @@ use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Horizon\UnitTestCase;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use JMac\Testing\Double;
+use JMac\Testing\Matching\Argument;
+use JMac\Testing\Matching\Matcher;
 use PHPUnit\Framework\Attributes\TestWith;
 use RedisException;
 use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 
+use function array_pop;
 use function count;
 use function Hypervel\Coroutine\parallel;
 use function intdiv;
+use function is_string;
 use function json_decode;
 use function sha1;
 use function str_contains;
@@ -169,6 +173,12 @@ class RedisQueueTest extends UnitTestCase
         $this->assertSame(4, $queue->readyNow(IntegerQueueName::Zero));
     }
 
+    private function withReservationToken(array $expected): Matcher
+    {
+        return Argument::satisfies(static fn (array $arguments): bool => is_string(array_pop($arguments))
+            && $arguments === $expected);
+    }
+
     #[TestWith(['critical'])]
     #[TestWith(['{critical}'])]
     public function testMigrationEventsReportTheQueueNameOnCluster(string $name): void
@@ -178,7 +188,7 @@ class RedisQueueTest extends UnitTestCase
         [$connection, $client] = $this->redisConnection(cluster: true);
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')
-            ->with(sha1(LuaScripts::migrateAndPop()), [$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 1], 4)
+            ->with(sha1(LuaScripts::migrateAndPop()), $this->withReservationToken([$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 1]), 4)
             ->returns([false, false, false, [], []]);
         $client->expects('evalSha')
             ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':delayed', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
@@ -207,7 +217,7 @@ class RedisQueueTest extends UnitTestCase
             ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':reserved', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
             ->returns([]);
         $client->expects('evalSha')
-            ->with(sha1(LuaScripts::pop()), [$key, $key . ':reserved', $key . ':notify', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER], 3)
+            ->with(sha1(LuaScripts::pop()), $this->withReservationToken([$key, $key . ':reserved', $key . ':notify', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER]), 3)
             ->returns([]);
 
         $queues = [];
@@ -224,7 +234,7 @@ class RedisQueueTest extends UnitTestCase
         [$connection, $client] = $this->redisConnection();
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')
-            ->with(sha1(LuaScripts::migrateAndPop()), [$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp(), $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 0, 1], 4)
+            ->with(sha1(LuaScripts::migrateAndPop()), $this->withReservationToken([$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp(), $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 0, 1]), 4)
             ->returns([false, false, false, [], []]);
 
         $queues = [];
@@ -274,7 +284,7 @@ class RedisQueueTest extends UnitTestCase
         [$connection, $client] = $this->redisConnection();
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')
-            ->with(sha1(LuaScripts::migrateAndPop()), [$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 0], 4)
+            ->with(sha1(LuaScripts::migrateAndPop()), $this->withReservationToken([$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 0]), 4)
             ->returns([false, false, false]);
 
         $redis = Double::for(Factory::class)->strict();
@@ -318,7 +328,7 @@ class RedisQueueTest extends UnitTestCase
         $client->allows('getLastError')->returns(null);
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')
-            ->with(sha1(LuaScripts::migrateAndPop()), ['queues:critical', 'queues:critical:reserved', 'queues:critical:notify', 'queues:critical:delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 1], 4)
+            ->with(sha1(LuaScripts::migrateAndPop()), $this->withReservationToken(['queues:critical', 'queues:critical:reserved', 'queues:critical:notify', 'queues:critical:delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 1]), 4)
             ->throws($exception);
         $client->expects('evalSha')
             ->with(sha1(LuaScripts::migrateExpiredJobs()), ['queues:low:delayed', 'queues:low', 'queues:low:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
@@ -368,7 +378,7 @@ class RedisQueueTest extends UnitTestCase
         $queue->setContainer($container);
         $queue->setConnectionName('redis');
 
-        $queue->deleteAndRelease('default', $job, new DateInterval('PT30S'));
+        $this->assertTrue($queue->deleteAndRelease('default', $job, new DateInterval('PT30S')));
 
         $this->assertCount(1, $released);
         $this->assertSame(30, $released[0]->delay);

@@ -376,8 +376,9 @@ trait LogsActivity
         $shouldRefresh = $this->shouldRefreshBeforeLogging($processingEvent);
 
         $options = $this->resolvedActivityLogOptions();
+        // Counter writes have already advanced their originals before updated listeners run.
         $oldRawAttributes = $this->isUpdatedEvent($processingEvent)
-            ? $this->getRawOriginal()
+            ? $this->getPrevious() + array_diff_key($this->getRawOriginal(), $this->getChanges())
             : null;
 
         $this->activityLogAttributes = $attributes;

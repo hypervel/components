@@ -95,7 +95,11 @@ The `usleep` call gives the runtime an opportunity to switch between coroutines 
 
 Keep the new skeleton's Composer files, bootstrap, [configuration](/docs/{{version}}/configuration), and test setup. Register application providers in `bootstrap/providers.php`. Reapply environment values and driver settings, checking the required options for each named connection. Run `php artisan schedule:list` before adding [maintenance tasks](/docs/{{version}}/scheduling#running-the-scheduler) so they don't run twice.
 
+Replace config batch reads with one [typed getter](/docs/{{version}}/configuration#typed-configuration-values) per setting. Check [model listeners](/docs/{{version}}/eloquent#events) that rely on dirty attributes after an insert. For instance counters, read old values through `getPrevious()` and clear caches on `counterUpdated` as well as `saved`.
+
 For an existing database, keep its migration history. Compare the installed tables with Hypervel's migrations and write migrations for the changes. Don't run a second create migration for a table you already have. After migrating, [dump the schema](/docs/{{version}}/migrations#squashing-migrations) and verify that a fresh database builds correctly.
+
+On split databases, budget writer capacity for uncached user lookups by the built-in authentication providers, Fortify two-factor challenges and the initial reads in `firstOrCreate`, its relationship forms and `updateOrInsert`. These operations use the writer to avoid acting on stale data. Check [migration routing](/docs/{{version}}/migrations#setting-the-migration-connection) too. An explicit `::write` selects the writer on the configured migration target.
 
 Check stored data as well as table layouts. For example, review [Passport client registrations](/docs/{{version}}/passport#porting-from-laravel) and [JWT revocations](/docs/{{version}}/jwt#blacklist) before switching authentication. Verify queue payloads and cache formats before sharing them between applications.
 

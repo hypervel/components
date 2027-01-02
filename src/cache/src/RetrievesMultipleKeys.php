@@ -10,9 +10,8 @@ use function array_key_exists;
  * Fallback implementations for stores without native multi-key operations.
  *
  * Stores should provide native many() / putMany() implementations when their
- * backend supports batching. Do not use this on repository wrappers such as
- * TaggedCache, where Repository::many() preserves events, sentinels, defaults,
- * and wrapper-store raw reads.
+ * backend supports batching. Repository reads also handle events, sentinels
+ * and defaults, so this fallback belongs only on stores.
  */
 trait RetrievesMultipleKeys
 {

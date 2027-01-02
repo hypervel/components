@@ -10,6 +10,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\ArrayReader;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -609,6 +610,31 @@ abstract class Relation implements BuilderContract
     public function getBaseQuery(): QueryBuilder
     {
         return $this->query->getQuery();
+    }
+
+    /**
+     * A fresh query on an unbound model would pick up a later scoped default.
+     *
+     * @return TRelatedModel
+     */
+    protected function relatedOnQueryConnection(): Model
+    {
+        if (! in_array($this->related->getConnectionName(), [null, ''], true)) {
+            return $this->related;
+        }
+
+        return (clone $this->related)->setConnection($this->getBaseQuery()->getConnection()->getNameWithReadWriteType());
+    }
+
+    /** @param TRelatedModel $model */
+    protected function prepareRelatedSave(Model $model): void
+    {
+        $connection = $this->getBaseQuery()->getConnection();
+        ConnectionName::requireWritable($connection->getNameWithReadWriteType());
+
+        if (in_array($model->getConnectionName(), [null, ''], true)) {
+            $model->setConnection($connection->getWritableName());
+        }
     }
 
     /**

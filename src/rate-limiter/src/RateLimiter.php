@@ -23,6 +23,7 @@ use function is_float;
 use function is_int;
 use function is_string;
 use function sprintf;
+use function trim;
 
 /**
  * @mixin Limiter
@@ -238,7 +239,7 @@ class RateLimiter extends MultipleInstanceManager
         $connection = $config['connection'] ?? $this->config->string('database.default');
         $table = $config['table'];
 
-        if (! is_string($connection) || $connection === '') {
+        if (! is_string($connection) || trim($connection) === '') {
             throw new InvalidArgumentException(isset($config['connection'])
                 ? 'The rate limiter database connection must be null or a non-empty string.'
                 : 'Set database.default or specify a connection for the rate limiter database store.');

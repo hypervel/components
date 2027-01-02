@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
+use Hypervel\Foundation\Console\Concerns\ResolvesUserProviderModel;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -15,6 +16,8 @@ use function strtr;
 
 class PolicyMakeCommand extends GeneratorCommand
 {
+    use ResolvesUserProviderModel;
+
     /**
      * The name and signature of the console command.
      */

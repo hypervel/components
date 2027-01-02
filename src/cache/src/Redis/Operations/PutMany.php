@@ -8,8 +8,6 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
-use function max;
-
 /**
  * Store multiple items in the cache (non-tagged).
  *
@@ -59,7 +57,6 @@ class PutMany
     {
         return $this->context->withConnection(function (RedisConnection $connection) use ($values, $seconds) {
             $prefix = $this->context->prefix();
-            $seconds = max(1, $seconds);
             $successful = true;
 
             foreach ($values as $key => $value) {
@@ -99,7 +96,7 @@ class PutMany
             return (bool) $connection->evalWithShaCache(
                 $this->setMultipleKeysScript(),
                 $keys,
-                [max(1, $seconds), ...$this->serialization->serializeManyForLua($connection, $values)],
+                [$seconds, ...$this->serialization->serializeManyForLua($connection, $values)],
             );
         });
     }

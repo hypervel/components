@@ -60,6 +60,7 @@ class ConcurrencyLimiter
             throw new InvalidArgumentException('The slot lifetime cannot be negative.');
         }
 
+        $redis->ensurePrimaryReads('Funnels');
         $this->keyPrefix = self::slotPrefix($name);
 
         $this->slots = $maxLocks < 1

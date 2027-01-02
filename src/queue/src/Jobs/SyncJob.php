@@ -5,14 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Jobs;
 
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Support\Attributes\Unsupported;
+use LogicException;
 
 class SyncJob extends Job
 {
-    /**
-     * The class name of the job.
-     */
-    protected string $job;
-
     /**
      * Create a new job instance.
      */
@@ -20,13 +17,17 @@ class SyncJob extends Job
         protected Container $container,
         protected string $payload,
         protected string $connectionName,
-        protected string $queue
+        protected string $queue,
+        public readonly bool $runsInline = true,
     ) {
     }
 
-    /**
-     * Get the number of times the job has been attempted.
-     */
+    #[Unsupported('Use a persistent queue for jobs that need redelivery.')]
+    public function release(int $delay = 0): never
+    {
+        throw new LogicException('The sync, deferred and background queues cannot release jobs. Use a persistent queue for retries.');
+    }
+
     public function attempts(): int
     {
         return 1;
@@ -46,13 +47,5 @@ class SyncJob extends Job
     public function getRawBody(): string
     {
         return $this->payload;
-    }
-
-    /**
-     * Get the name of the queue the job belongs to.
-     */
-    public function getQueue(): string
-    {
-        return $this->queue;
     }
 }

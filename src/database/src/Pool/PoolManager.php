@@ -9,9 +9,10 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use InvalidArgumentException;
 use Throwable;
 
-use function sprintf;
+use function is_array;
 use function str_starts_with;
 
 class PoolManager
@@ -119,15 +120,13 @@ class PoolManager
             return $connectionName->base;
         }
 
-        $configService = $this->container->make('config');
-        $key = sprintf('database.connections.%s', $connectionName->base);
-
-        if (! $configService->has($key)) {
+        $config = $this->container->make('config')->array('database.connections', [])[$connectionName->base] ?? null;
+        if ($config === null) {
             return $connectionName->base;
         }
-
-        /** @var array<string, mixed> $config */
-        $config = $configService->array($key);
+        if (! is_array($config)) {
+            throw new InvalidArgumentException("Database connection [{$connectionName->base}] must be an array.");
+        }
 
         /** @var ConnectionFactory $factory */
         $factory = $this->container->make('db.factory');

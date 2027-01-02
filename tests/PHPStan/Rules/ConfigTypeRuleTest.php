@@ -29,7 +29,7 @@ class ConfigTypeRuleTest extends RuleTestCase
             ["Config key 'test.missing' is not defined, so nullableInteger() throws. Check the key and its configuration.", 58],
             ["Config key 'test.foo' is not an integer or null, so nullableInteger() throws. Correct the config value or use the getter that matches its type.", 59],
             ["Config key 'test.missing' is not defined, so enum() throws. Check the key and its configuration.", 60],
-            ["Config key 'test.foo' is not Hypervel\\Cache\\TagMode or null, so nullableEnum() throws. Correct the config value or use the getter that matches its type.", 61],
+            ["Config key 'test.foo' is not Hypervel\\Redis\\RedisSerializer or null, so nullableEnum() throws. Correct the config value or use the getter that matches its type.", 61],
         ]);
     }
 

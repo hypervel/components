@@ -6,11 +6,11 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
 use Hypervel\Console\OutputStyle;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Migrations\DatabaseMigrationRepository;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\TestCase;
@@ -31,6 +31,14 @@ class MigratorCoroutineIsolationTest extends TestCase
 
     protected bool $runTestsInCoroutine = false;
 
+    private ConnectionScope $scope;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->scope = new ConnectionScope;
+    }
+
     public function testConcurrentRunsKeepConnectionsOutputAndRestorationIsolated(): void
     {
         [$migrator, $repository] = $this->migrator();
@@ -44,7 +52,7 @@ class MigratorCoroutineIsolationTest extends TestCase
                     $output = new BufferedOutput;
                     $migrator->setOutput(new OutputStyle(new ArrayInput([]), $output));
                     $migrator->setConnection('before-' . $name);
-                    CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'ambient-' . $name);
+                    $this->scope->setOverride('ambient-' . $name);
                     $failure = new RuntimeException('Migration failed.');
 
                     try {
@@ -54,7 +62,7 @@ class MigratorCoroutineIsolationTest extends TestCase
                             $this->assertSame($name, $migrator->getConnection());
                             $this->assertSame($name, $migrator->resolveConnection(null)->getName());
                             $this->assertSame($name, $repository->getConnection()->getName());
-                            $this->assertSame($name, CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+                            $this->assertSame($name, $this->scope->override());
                             $this->assertSame(['/shared/migrations'], $migrator->paths());
                             $migrator->runPending([]);
 
@@ -72,7 +80,7 @@ class MigratorCoroutineIsolationTest extends TestCase
 
                     $this->assertSame('before-' . $name, $migrator->getConnection());
                     $this->assertSame('before-' . $name, $repository->getConnection()->getName());
-                    $this->assertSame('ambient-' . $name, CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+                    $this->assertSame('ambient-' . $name, $this->scope->override());
 
                     return $output->fetch();
                 };
@@ -99,6 +107,7 @@ class MigratorCoroutineIsolationTest extends TestCase
             [$childOutput] = parallel([
                 function () use ($migrator, $repository): string {
                     $this->assertSame('parent', $migrator->getConnection());
+                    $this->assertSame('parent', $this->scope->override());
                     $this->assertSame('parent', $repository->getConnection()->getName());
                     $migrator->runPending([]);
 
@@ -115,7 +124,7 @@ class MigratorCoroutineIsolationTest extends TestCase
 
             $this->assertSame('parent', $migrator->getConnection());
             $this->assertSame('parent', $repository->getConnection()->getName());
-            $this->assertSame('parent', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+            $this->assertSame('parent', $this->scope->override());
             $migrator->runPending([]);
             $this->assertSame(2, substr_count($parentOutput->fetch(), 'Nothing to migrate'));
             $this->assertSame(1, substr_count($childOutput, 'Nothing to migrate'));
@@ -170,12 +179,12 @@ class MigratorCoroutineIsolationTest extends TestCase
             $repository = new DatabaseMigrationRepository($resolver, 'migrations');
             $files = new Filesystem;
             $output = new BufferedOutput;
-            $migrator = new Migrator($repository, $resolver, $files, new Repository);
+            $migrator = new Migrator($repository, $resolver, $files, new MigrationTarget(new Repository, $this->scope), $this->scope, static fn () => null);
             $migrator->setConnection('previous');
             $migrator->setOutput(new OutputStyle(new ArrayInput([]), $output));
             unset($migrator);
 
-            $replacement = new Migrator($repository, $resolver, $files, new Repository);
+            $replacement = new Migrator($repository, $resolver, $files, new MigrationTarget(new Repository, $this->scope), $this->scope, static fn () => null);
 
             $this->assertNull($replacement->getConnection());
             $replacement->runPending([]);
@@ -190,7 +199,8 @@ class MigratorCoroutineIsolationTest extends TestCase
         run(function (): void {
             $connection = Double::for(Connection::class)->strict();
             $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-            $resolver->expects('connection')->with(null)->returns($connection);
+            $resolver->expects('getDefaultConnection')->returns('default');
+            $resolver->expects('connection')->with('default')->returns($connection);
             $repository = new DatabaseMigrationRepository($resolver, 'migrations');
             $repository->setSource('previous');
             unset($repository);
@@ -209,6 +219,7 @@ class MigratorCoroutineIsolationTest extends TestCase
     private function migrator(): array
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('getDefaultConnection')->returns('default');
         $resolver->allows('connection')->resolves(static function (?string $name): Connection {
             $connection = Double::for(Connection::class)->strict();
             $connection->allows('getName')->returns($name ?? 'default');
@@ -218,6 +229,6 @@ class MigratorCoroutineIsolationTest extends TestCase
 
         $repository = new DatabaseMigrationRepository($resolver, 'migrations');
 
-        return [new Migrator($repository, $resolver, new Filesystem, new Repository), $repository];
+        return [new Migrator($repository, $resolver, new Filesystem, new MigrationTarget(new Repository, $this->scope), $this->scope, static fn () => null), $repository];
     }
 }

@@ -4,206 +4,72 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\TagMode;
-use Hypervel\Support\Facades\Cache;
+use Hypervel\Testbench\Attributes\WithConfig;
 
 use function sleep;
 use function usleep;
 
-class HashLifecycleIntegrationTest extends RedisCacheIntegrationTestCase
+final class HashLifecycleIntegrationTest extends IndexedRedisCacheTestCase
 {
-    protected function setUpInCoroutine(): void
+    #[WithConfig('cache.stores.redis.prefix', '{posts}:')]
+    public function testMixedDeadlinesExpireOnlyTheirOwnFieldsAndDropEmptyHashes(): void
     {
-        $this->setTagMode(TagMode::Any);
-    }
+        $cache = $this->cache();
+        $cache->putMany(['short' => 'a', 'second' => 'b'], 1, tags: ['timed', 'all', 'short-only']);
+        $cache->put('long', 'c', 2, tags: ['timed', 'all']);
+        $cache->put('permanent', 'd', null, tags: ['all', 'permanent']);
+        $cache->put('other', 'e', null, tags: ['permanent']);
+        $bucket = $this->indexBucket('short');
+        $redis = $this->redis();
+        $this->assertSame(3, $redis->hlen($bucket . 'f:timed'));
+        $this->assertSame(4, $redis->hlen($bucket . 'f:all'));
+        $this->assertSame(2, $redis->hlen($bucket . 'f:short-only'));
+        $this->assertSame(2, $redis->hlen($bucket . 'f:permanent'));
 
-    // =========================================================================
-    // AUTOMATIC HASH DELETION WHEN ALL FIELDS EXPIRE
-    // =========================================================================
+        usleep(1500000);
 
-    public function testAutoDeletesHashWhenAllFieldsExpireNaturally(): void
-    {
-        // Create items with short TTL
-        Cache::tags(['lifecycle-test'])->put('lifecycle:item1', 'value1', 1);
-        Cache::tags(['lifecycle-test'])->put('lifecycle:item2', 'value2', 1);
+        foreach (['short', 'second'] as $key) {
+            $this->assertNull($cache->get($key));
+            foreach (['timed', 'all', 'short-only'] as $tag) {
+                $this->assertFalse($this->hasForwardField($tag, $key));
+                $this->assertFalse((bool) $redis->hexists($bucket . 'r:' . $key, $tag));
+            }
+            $this->assertRedisKeyNotExists($bucket . 'r:' . $key);
+        }
+        $this->assertRedisKeyNotExists($bucket . 'f:short-only');
+        $this->assertSame('c', $cache->get('long'));
+        $this->assertTrue($this->hasForwardField('timed', 'long'));
+        $this->assertSame(1, $redis->hlen($bucket . 'f:timed'));
 
-        $tagHash = $this->anyModeTagKey('lifecycle-test');
-
-        // Verify hash exists with fields
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(2, $this->redis()->hlen($tagHash));
-
-        // Hash structure itself has no TTL (only fields have TTL)
-        $this->assertEquals(-1, $this->redis()->ttl($tagHash));
-
-        // Wait for fields to expire
-        usleep(1500000); // 1.5 seconds
-
-        // Redis should have automatically deleted the entire hash
-        $this->assertRedisKeyNotExists($tagHash);
-    }
-
-    public function testAutoDeletesHashWhenLastRemainingFieldExpires(): void
-    {
-        // Create items with different TTLs
-        Cache::tags(['staggered-test'])->put('lifecycle:short', 'value1', 1);  // 1 second
-        Cache::tags(['staggered-test'])->put('lifecycle:long', 'value2', 2);   // 2 seconds
-
-        $tagHash = $this->anyModeTagKey('staggered-test');
-
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(2, $this->redis()->hlen($tagHash));
-
-        // After 1.5 seconds, short field should expire but long field remains
-        usleep(1500000); // 1.5 seconds
-
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(1, $this->redis()->hlen($tagHash));
-
-        // After 1 more second, last field expires
         sleep(1);
 
-        // Redis should automatically delete the empty hash
-        $this->assertRedisKeyNotExists($tagHash);
+        $this->assertFalse($this->hasForwardField('timed', 'long'));
+        $this->assertFalse($this->hasForwardField('all', 'long'));
+        $this->assertRedisKeyNotExists($bucket . 'f:timed');
+        $this->assertSame(1, $redis->hlen($bucket . 'f:all'));
+        $this->assertSame(2, $redis->hlen($bucket . 'f:permanent'));
+        $this->assertTrue($this->hasForwardField('all', 'permanent'));
+        $this->assertSame('d', $cache->get('permanent'));
     }
 
-    public function testKeepsHashAliveWhileAnyFieldRemainsUnexpired(): void
+    public function testOrphansRespectTheirOriginalLifetimeUntilPruned(): void
     {
-        // Create one item with TTL and one forever
-        Cache::tags(['mixed-ttl-test'])->put('lifecycle:short', 'value1', 1);
-        Cache::tags(['mixed-ttl-test'])->put('lifecycle:forever', 'value2', ttl: null);
+        $cache = $this->cache();
+        $cache->put('short', 'value', 1, tags: ['timed']);
+        $cache->put('permanent', 'value', null, tags: ['forever']);
+        foreach (['short' => 'timed', 'permanent' => 'forever'] as $key => $tag) {
+            $bucket = $this->indexBucket($key);
+            $this->redis()->del($bucket . 'd:' . $key);
+            $this->assertNull($cache->get($key));
+            $this->assertTrue($this->hasForwardField($tag, $key));
+        }
 
-        $tagHash = $this->anyModeTagKey('mixed-ttl-test');
+        usleep(1500000);
 
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(2, $this->redis()->hlen($tagHash));
-
-        // After 1.5 seconds, short field expires
-        usleep(1500000); // 1.5 seconds
-
-        // Hash still exists because forever field remains
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(1, $this->redis()->hlen($tagHash));
-
-        // Forever field should still be there
-        $this->assertTrue($this->anyModeTagHasEntry('mixed-ttl-test', 'lifecycle:forever'));
-    }
-
-    // =========================================================================
-    // ORPHANED FIELDS BEHAVIOR (LAZY CLEANUP MODE)
-    // =========================================================================
-
-    public function testCreatesOrphanedFieldsWhenCacheKeyDeletedOutsideCacheForget(): void
-    {
-        // Create forever item (no field expiration)
-        Cache::tags(['orphan-test'])->put('lifecycle:orphan', 'value', ttl: null);
-
-        $tagHash = $this->anyModeTagKey('orphan-test');
-
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(1, $this->redis()->hlen($tagHash));
-
-        // Delete the cache key outside the metadata-aware forget path.
-        $prefix = $this->getCachePrefix();
-        $this->redis()->del($prefix . 'lifecycle:orphan');
-
-        // Hash field still exists even though cache key is gone
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(1, $this->redis()->hlen($tagHash));
-
-        // The field is now "orphaned" - points to non-existent cache key
-        $this->assertFalse($this->redis()->exists($prefix . 'lifecycle:orphan') > 0);
-
-        // This is what prune command is designed to clean up
-    }
-
-    public function testOrphanedFieldsFromLazyModeFlushExpireNaturallyIfTheyHaveTtl(): void
-    {
-        // Create item with TTL
-        Cache::tags(['natural-cleanup'])->put('lifecycle:temp', 'value', 1);
-
-        $tagHash = $this->anyModeTagKey('natural-cleanup');
-
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(1, $this->redis()->hlen($tagHash));
-
-        // Delete the cache key outside the metadata-aware forget path.
-        $this->redis()->del($this->getCachePrefix() . 'lifecycle:temp');
-
-        // Orphaned field still exists
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(1, $this->redis()->hlen($tagHash));
-
-        // Wait for original TTL to expire
-        usleep(1500000); // 1.5 seconds
-
-        // Reading the expired field applies passive expiration deterministically.
-        $this->assertFalse($this->redis()->hget($tagHash, 'lifecycle:temp'));
-
-        // Hash should be auto-deleted when orphaned field expired naturally
-        $this->assertRedisKeyNotExists($tagHash);
-    }
-
-    // =========================================================================
-    // HASH STRUCTURE CHARACTERISTICS
-    // =========================================================================
-
-    public function testHashHasNoTtlOnlyFieldsHaveTtl(): void
-    {
-        Cache::tags(['no-hash-ttl'])->put('item1', 'value1', 60);
-        Cache::tags(['no-hash-ttl'])->put('item2', 'value2', 30);
-
-        $tagHash = $this->anyModeTagKey('no-hash-ttl');
-
-        // Hash structure itself should have no TTL (indefinite)
-        $hashTtl = $this->redis()->ttl($tagHash);
-        $this->assertEquals(-1, $hashTtl);
-
-        // But individual fields should have TTL
-        $ttlResult1 = $this->redis()->httl($tagHash, ['item1']);
-        $ttl1 = $ttlResult1[0] ?? $ttlResult1;
-        $this->assertGreaterThan(0, $ttl1);
-
-        $ttlResult2 = $this->redis()->httl($tagHash, ['item2']);
-        $ttl2 = $ttlResult2[0] ?? $ttlResult2;
-        $this->assertGreaterThan(0, $ttl2);
-    }
-
-    public function testMultipleTagsAllFieldsExpire(): void
-    {
-        // Create item with multiple tags, all with short TTL
-        Cache::tags(['multi-expire-1', 'multi-expire-2'])->put('multi-item', 'value', 1);
-
-        $tagHash1 = $this->anyModeTagKey('multi-expire-1');
-        $tagHash2 = $this->anyModeTagKey('multi-expire-2');
-
-        $this->assertRedisKeyExists($tagHash1);
-        $this->assertRedisKeyExists($tagHash2);
-
-        // Wait for fields to expire
-        usleep(1500000); // 1.5 seconds
-
-        // Both hashes should be auto-deleted
-        $this->assertRedisKeyNotExists($tagHash1);
-        $this->assertRedisKeyNotExists($tagHash2);
-    }
-
-    public function testForeverFieldsPreventHashDeletion(): void
-    {
-        // Create only forever items
-        Cache::tags(['forever-only'])->put('item1', 'value1', ttl: null);
-        Cache::tags(['forever-only'])->put('item2', 'value2', ttl: null);
-
-        $tagHash = $this->anyModeTagKey('forever-only');
-
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(2, $this->redis()->hlen($tagHash));
-
-        // Wait some time
-        sleep(1);
-
-        // Hash should still exist with both fields
-        $this->assertRedisKeyExists($tagHash);
-        $this->assertEquals(2, $this->redis()->hlen($tagHash));
+        $this->assertFalse($this->hasForwardField('timed', 'short'));
+        $this->assertRedisKeyNotExists($this->indexBucket('short') . 'f:timed');
+        $this->assertTrue($this->hasForwardField('forever', 'permanent'));
+        $this->store()->flushStaleTags();
+        $this->assertFalse($this->hasForwardField('forever', 'permanent'));
     }
 }

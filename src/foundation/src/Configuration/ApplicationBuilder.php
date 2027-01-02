@@ -221,17 +221,16 @@ class ApplicationBuilder
     /**
      * Register the global middleware, middleware groups, and middleware aliases for the application.
      *
-     * The middleware configuration applies to the shared kernels for the worker
-     * lifetime.
+     * The callback runs during application construction, before configuration loads.
+     * Its settings apply to the shared HTTP kernel for the worker lifetime.
      *
+     * @param callable(Middleware): mixed $callback
      * @return $this
      */
     #[BootOnly]
-    public function withMiddleware(?callable $callback = null): static
+    public function withMiddleware(callable $callback): static
     {
-        if ($callback !== null) {
-            $callback($this->app->make(Middleware::class));
-        }
+        $callback($this->app->make(Middleware::class));
 
         return $this;
     }
@@ -295,23 +294,19 @@ class ApplicationBuilder
     }
 
     /**
-     * Register and configure the application's exception handler.
+     * Configure the application's exception handler when it resolves.
      *
-     * The exception handler binding and resolution callback persist in the
-     * application container and affect subsequent requests.
+     * The callback persists on the application for the worker lifetime.
      *
-     * @param null|(callable(Exceptions): mixed) $using
+     * @param callable(Exceptions): mixed $using
      * @return $this
      */
     #[BootOnly]
-    public function withExceptions(?callable $using = null): static
+    public function withExceptions(callable $using): static
     {
-        if ($using !== null) {
-            $this->app->afterResolving(
-                Handler::class,
-                fn ($handler) => $using(new Exceptions($handler)),
-            );
-        }
+        $this->app->afterResolving(Handler::class, static function (Handler $handler) use ($using): void {
+            $using(new Exceptions($handler));
+        });
 
         return $this;
     }

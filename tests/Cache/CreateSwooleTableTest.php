@@ -94,7 +94,6 @@ class CreateSwooleTableTest extends TestCase
         $container = new Container;
         $tables = new SwooleTableManager($container);
         $container->instance('config', $config);
-
         (new CreateSwooleTable(new CacheManager($container), $config, $tables))->handle(new BeforeServerStart('http'));
 
         $this->expectException(LogicException::class);

@@ -14,10 +14,10 @@ final class RedisUsage implements Transient
     /** @var list<string> */
     public private(set) array $queues = [];
 
-    /** @var array<string, bool> */
+    /** @var array<string, array{required: bool, primary: bool}> */
     public private(set) array $settings = [];
 
-    /** @var list<array{string, string}> */
+    /** @var list<array{string, string, bool}> */
     public private(set) array $connections = [];
 
     /**
@@ -50,13 +50,16 @@ final class RedisUsage implements Transient
     /**
      * Optional settings select the default connection when absent or null.
      */
-    public function connectionSetting(string $key, bool $required = true): void
+    public function connectionSetting(string $key, bool $required = true, bool $primary = false): void
     {
-        $this->settings[$key] = $required;
+        $this->settings[$key] = [
+            'required' => $required || ($this->settings[$key]['required'] ?? false),
+            'primary' => $primary || ($this->settings[$key]['primary'] ?? false),
+        ];
     }
 
-    public function connection(string $name, string $label): void
+    public function connection(string $name, string $label, bool $primary = false): void
     {
-        $this->connections[] = [$name, $label];
+        $this->connections[] = [$name, $label, $primary];
     }
 }

@@ -474,6 +474,8 @@ protected function defineEnvironment(Application $app): void
 
 Configuration set with `#[WithConfig]` is always applied before service providers register. This keeps process-global configuration fixed during startup for Hypervel's long-lived Swoole workers. When a package provider uses shallow configuration merging, a nested key such as `courier.session.driver` replaces the package's default `session` options instead of merging with them. If a test needs a post-boot value, or a nested value alongside the package defaults, set it explicitly in the test body using `config()->set()`.
 
+In parallel tests, Testbench gives each process its own subdirectory under `view.compiled`. If you set a custom directory in `defineEnvironment()`, wait until the hook returns before resolving Blade. Use `#[WithConfig]` if a provider or the hook needs Blade earlier. For cleanup, read `config()->string('view.compiled')` after setup and remove only that process's directory.
+
 <a name="using-attributes"></a>
 ### Using Attributes
 

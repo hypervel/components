@@ -8,8 +8,8 @@ use Carbon\CarbonInterface;
 use Hypervel\Jwt\Contracts\BlacklistContract;
 use Hypervel\Jwt\Contracts\StorageContract;
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
+use InvalidArgumentException;
 
 use function ceil;
 use function is_int;
@@ -21,12 +21,16 @@ class Blacklist implements BlacklistContract
      * Create a new blacklist instance.
      */
     public function __construct(
-        protected StorageContract $storage,
-        protected ?int $refreshTTL,
-        protected int $gracePeriod = 0,
-        protected int $leeway = 0,
-        protected string $key = 'jti'
+        protected readonly StorageContract $storage,
+        protected readonly ?int $refreshTTL,
+        protected readonly int $gracePeriod = 0,
+        protected readonly int $leeway = 0,
+        protected readonly string $key = 'jti',
     ) {
+        JwtLifetime::validateRefreshWindow($refreshTTL, $leeway);
+        if ($gracePeriod < 0) {
+            throw new InvalidArgumentException('jwt.blacklist_grace_period must be nonnegative seconds.');
+        }
     }
 
     /**
@@ -64,16 +68,11 @@ class Blacklist implements BlacklistContract
             return true;
         }
 
-        $key = $this->getKey($payload);
-
-        if (! empty($this->storage->get($key))) {
-            return true;
-        }
-
         return $this->storage->add(
-            $key,
+            $this->getKey($payload),
             ['valid_until' => $this->getGraceTimestamp()],
-            (int) ceil($now->diffInMinutes($expiresAt)),
+            // @phpstan-ignore argument.type (The expiration check above guarantees at least one minute after rounding up.)
+            (int) ceil($now->diffInMinutes($expiresAt)) * 60,
         );
     }
 
@@ -92,19 +91,7 @@ class Blacklist implements BlacklistContract
      */
     protected function addForeverWithGracePeriod(array $payload): bool
     {
-        $key = $this->getKey($payload);
-
-        // Avoid restarting grace on repeated revocations. Rare overlapping first writes
-        // may shift a non-zero deadline by cache or scheduling latency, normally less
-        // than the timestamp's one-second precision. They cannot remove the entry or
-        // keep extending it after the overlapping writes settle; zero grace remains
-        // immediate. Preventing that bounded shift would require atomic insertion
-        // across every supported store.
-        if (! empty($this->storage->get($key))) {
-            return true;
-        }
-
-        return $this->storage->forever($key, ['valid_until' => $this->getGraceTimestamp()]);
+        return $this->storage->add($this->getKey($payload), ['valid_until' => $this->getGraceTimestamp()], null);
     }
 
     /**
@@ -114,7 +101,6 @@ class Blacklist implements BlacklistContract
     {
         $value = $this->storage->get($this->getKey($payload));
 
-        // exit early if the token was blacklisted forever,
         if ($value === 'forever') {
             return true;
         }
@@ -122,7 +108,6 @@ class Blacklist implements BlacklistContract
             return false;
         }
 
-        // check whether the expiry + grace has past
         return ! $this->timestamp($value['valid_until'])->isFuture();
     }
 
@@ -151,25 +136,6 @@ class Blacklist implements BlacklistContract
         return Date::now()->addSeconds($this->gracePeriod)->getTimestamp();
     }
 
-    /**
-     * Set the grace period.
-     *
-     * On the shared blacklist, runtime mutation affects every subsequent
-     * request and races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setGracePeriod(int $gracePeriod): static
-    {
-        $this->gracePeriod = $gracePeriod;
-
-        return $this;
-    }
-
-    /**
-     * Get the grace period.
-     */
     public function getGracePeriod(): int
     {
         return $this->gracePeriod;
@@ -195,41 +161,6 @@ class Blacklist implements BlacklistContract
         throw new TokenInvalidException("Claim `{$this->key}` is missing or invalid in payload for blacklist");
     }
 
-    /**
-     * Set the unique key held within the blacklist.
-     *
-     * On the shared blacklist, runtime mutation affects every subsequent
-     * request and races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setKey(string $key): static
-    {
-        $this->key = $key;
-
-        return $this;
-    }
-
-    /**
-     * Set the refresh time limit.
-     *
-     * On the shared blacklist, runtime mutation affects every subsequent
-     * request and races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setRefreshTTL(?int $ttl): static
-    {
-        $this->refreshTTL = $ttl;
-
-        return $this;
-    }
-
-    /**
-     * Get the refresh time limit.
-     */
     public function getRefreshTTL(): ?int
     {
         return $this->refreshTTL;

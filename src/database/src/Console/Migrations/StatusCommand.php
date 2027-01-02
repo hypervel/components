@@ -52,6 +52,7 @@ class StatusCommand extends BaseCommand
      */
     public function handle(): int
     {
+        $database = $this->optionString('database');
         $paths = $this->getMigrationPaths();
 
         // A bare --pending only filters the list. A value is the exit code to return while migrations are pending.
@@ -61,7 +62,7 @@ class StatusCommand extends BaseCommand
             ? null
             : $this->optionInteger('pending', minimum: 1, maximum: 255);
 
-        return $this->migrator->usingConnection($this->option('database'), function () use ($paths, $pendingOnly, $pendingExitCode) {
+        return $this->migrator->usingConnection($database, function () use ($paths, $pendingOnly, $pendingExitCode) {
             if (! $this->migrator->repositoryExists()) {
                 $this->components->error('Migration table not found.');
 

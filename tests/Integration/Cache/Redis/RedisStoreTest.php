@@ -5,27 +5,19 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
 use DateInterval;
-use DateTime;
 use DateTimeInterface;
 use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\Events\KeyForgetFailed;
 use Hypervel\Cache\Events\KeyForgotten;
-use Hypervel\Cache\Redis\Operations\AllTag\Flush;
-use Hypervel\Cache\Redis\Operations\AllTag\GetEntries;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
-use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
@@ -36,17 +28,12 @@ use function microtime;
 use function sleep;
 use function time;
 
-class RedisStoreTest extends TestCase
+final class RedisStoreTest extends RedisCacheIntegrationTestCase
 {
-    use InteractsWithRedis;
-    use VerifiesDoubles;
-
     public function testCacheTtl(): void
     {
         $store = Cache::store('redis');
         $store->flush();
-
-        while ((microtime(true) - time()) > 0.5 && (microtime(true) - time()) < 0.6);
 
         $store->put('hello', 'world', 1);
         $putAt = microtime(true);
@@ -55,11 +42,7 @@ class RedisStoreTest extends TestCase
         $this->assertTrue((microtime(true) - $putAt) < 1);
         $this->assertSame('world', $store->get('hello'));
 
-        // Although this key expires after exactly 1 second, Redis has a
-        // 0-1 millisecond error rate on expiring keys (as of Redis 2.6) so
-        // for a non-flakey test we need to account for the millisecond.
-        // see: https://redis.io/commands/expire/
-        while ((microtime(true) - $putAt) < 1.001);
+        Sleep::for(450)->milliseconds();
 
         $this->assertNull($store->get('hello'));
     }
@@ -100,176 +83,127 @@ class RedisStoreTest extends TestCase
         $this->assertNull($value);
     }
 
-    #[TestWith(['hypervel_cache_'])]
-    #[TestWith(['hypervel-cache-'])]
-    public function testTagsCanBeAccessed(string $cachePrefix): void
+    #[TestWith(['hypervel_cache_', 5])]
+    #[TestWith(['hypervel-cache-', 5])]
+    #[TestWith(['hypervel-cache-', null])]
+    public function testTagsCanBeAccessed(string $cachePrefix, ?int $ttl): void
     {
-        config(['cache.prefix' => $cachePrefix]);
+        config(['cache.prefix' => $cachePrefix, 'cache.stores.redis.tags' => true]);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put('name', 'Sally', $ttl, tags: ['people', 'author']);
+        $cache->put('age', 30, $ttl, tags: ['people', 'author']);
 
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['people', 'author'])->put('name', 'Sally', 5);
-        Cache::store('redis')->tags(['people', 'author'])->put('age', 30, 5);
-
-        $this->assertSame('Sally', Cache::store('redis')->tags(['people', 'author'])->get('name'));
-        $this->assertEquals(30, Cache::store('redis')->tags(['people', 'author'])->get('age'));
-
-        Cache::store('redis')->tags(['people', 'author'])->flush();
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
+        $this->assertSame('Sally', $cache->get('name'));
+        $this->assertSame(30, $cache->integer('age'));
+        $cache->invalidateTags(['people', 'author']);
+        $this->assertCount(0, $this->redis()->keys('*'));
     }
 
-    public function testTagEntriesCanBeStoredForever(): void
-    {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['people', 'author'])->put('name', 'Sally', ttl: null);
-        Cache::store('redis')->tags(['people', 'author'])->put('age', 30, ttl: null);
-
-        $this->assertSame('Sally', Cache::store('redis')->tags(['people', 'author'])->get('name'));
-        $this->assertEquals(30, Cache::store('redis')->tags(['people', 'author'])->get('age'));
-
-        Cache::store('redis')->tags(['people', 'author'])->flush();
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
-    }
-
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testTagEntriesCanBeIncremented(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['votes'])->put('person-1', 0, 5);
-        Cache::store('redis')->tags(['votes'])->increment('person-1');
-        Cache::store('redis')->tags(['votes'])->increment('person-1');
-
-        $this->assertEquals(2, Cache::store('redis')->tags(['votes'])->get('person-1'));
-
-        Cache::store('redis')->tags(['votes'])->decrement('person-1');
-        Cache::store('redis')->tags(['votes'])->decrement('person-1');
-
-        $this->assertEquals(0, Cache::store('redis')->tags(['votes'])->get('person-1'));
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put('person-1', 0, 5, tags: ['votes']);
+        $cache->increment('person-1', tags: ['votes']);
+        $cache->increment('person-1', tags: ['votes']);
+        $this->assertSame(2, $cache->integer('person-1'));
+        $cache->increment('person-1', -1, tags: ['votes']);
+        $cache->increment('person-1', -1, tags: ['votes']);
+        $this->assertSame(0, $cache->integer('person-1'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testTagEntriesCanBeDecrementedUsingEnumKeys(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['votes'])->put(RedisTaggedCacheTestKey::Person1, 2, 5);
-        Cache::store('redis')->tags(['votes'])->decrement(RedisTaggedCacheTestKey::Person1);
-
-        $this->assertEquals(1, Cache::store('redis')->tags(['votes'])->get(RedisTaggedCacheTestKey::Person1));
-
-        Cache::store('redis')->tags(['votes'])->flush();
-
-        $this->assertNull(Cache::store('redis')->tags(['votes'])->get(RedisTaggedCacheTestKey::Person1));
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put(RedisTaggedCacheTestKey::Person1, 2, 5, tags: ['votes']);
+        $cache->increment(RedisTaggedCacheTestKey::Person1, -1, tags: ['votes']);
+        $this->assertSame(1, $cache->integer(RedisTaggedCacheTestKey::Person1));
+        $cache->invalidateTags(['votes']);
+        $this->assertNull($cache->get(RedisTaggedCacheTestKey::Person1));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testIncrementedTagEntriesProperlyTurnStale(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['votes'])->add('person-1', 0, $seconds = 1);
-        Cache::store('redis')->tags(['votes'])->increment('person-1');
-        Cache::store('redis')->tags(['votes'])->increment('person-1');
-
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $this->assertTrue($cache->add('person-1', 0, 1, tags: ['votes']));
+        $cache->increment('person-1', tags: ['votes']);
+        $this->assertSame(2, $cache->increment('person-1', tags: ['votes']));
         sleep(2);
-
-        Cache::store('redis')->tags(['votes'])->flushStale();
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
+        $this->store()->flushStaleTags();
+        $this->assertCount(0, $this->redis()->keys('*'));
+        $this->assertTrue($cache->add('person-1', 5, 60, tags: ['new']));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testPastTtlTagEntriesAreNotAdded(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['votes'])->add('person-1', 0, new DateTime('yesterday'));
-
-        $value = Cache::store('redis')->tags(['votes'])->get('person-1');
-        $this->assertNull($value);
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $this->assertFalse($this->cache()->add('person-1', 0, CarbonImmutable::yesterday(), tags: ['votes']));
+        $this->assertNull($this->cache()->get('person-1'));
+        $this->assertCount(0, $this->redis()->keys('*'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testPutPastTtlTagEntriesProperlyTurnStale(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['votes'])->put('person-1', 0, new DateTime('yesterday'));
-        Cache::store('redis')->tags(['votes'])->flushStale();
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $this->cache()->put('person-1', 0, CarbonImmutable::yesterday(), tags: ['votes']);
+        $this->store()->flushStaleTags();
+        $this->assertCount(0, $this->redis()->keys('*'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testTagsCanBeFlushedBySingleKey(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['people', 'author'])->put('person-1', 'Sally', 5);
-        Cache::store('redis')->tags(['people', 'artist'])->put('person-2', 'John', 5);
-
-        Cache::store('redis')->tags(['artist'])->flush();
-
-        $this->assertSame('Sally', Cache::store('redis')->tags(['people', 'author'])->get('person-1'));
-        $this->assertNull(Cache::store('redis')->tags(['people', 'artist'])->get('person-2'));
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(3, $keyCount); // Sets for people, authors, and actual entry for Sally
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put('person-1', 'Sally', 5, tags: ['people', 'author']);
+        $cache->put('person-2', 'John', 5, tags: ['people', 'artist']);
+        $cache->invalidateTags(['artist']);
+        $this->assertSame('Sally', $cache->get('person-1'));
+        $this->assertNull($cache->get('person-2'));
+        $this->assertSame(1, $this->store()->flushStaleTags()['orphans_removed']);
+        $this->assertCount(5, $this->redis()->keys('*'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testStaleEntriesCanBeFlushed(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['people', 'author'])->put('person-1', 'Sally', 1);
-        Cache::store('redis')->tags(['people', 'artist'])->put('person-2', 'John', 1);
-
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put('person-1', 'Sally', 1, tags: ['people', 'author']);
+        $cache->put('person-2', 'John', 1, tags: ['people', 'artist']);
         sleep(2);
-
-        // Add a non-stale entry to people...
-        Cache::store('redis')->tags(['people', 'author'])->put('person-3', 'Jennifer', 5);
-
-        Cache::store('redis')->tags(['people'])->flushStale();
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(4, $keyCount); // Sets for people, authors, and artists + individual entry for Jennifer
+        $cache->put('person-3', 'Jennifer', 5, tags: ['people', 'author']);
+        $this->store()->flushStaleTags();
+        $this->assertSame('Jennifer', $cache->get('person-3'));
+        $this->assertCount(5, $this->redis()->keys('*'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testTouchedTagEntriesAreNotConsideredStale(): void
     {
-        Cache::store('redis')->flush();
-
-        Cache::store('redis')->tags(['people'])->put('person-1', 'Sally', 1);
-        $tagged = Cache::store('redis')->tags(['people']);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put('person-1', 'Sally', 1, tags: ['people']);
         $before = time();
-        $this->assertTrue($tagged->touch('person-1', 30));
+        $this->assertTrue($cache->touch('person-1', 30));
         $after = time();
-
-        $store = Cache::store('redis')->getStore();
-        $score = (int) $store->connection()->zScore(
-            $store->getPrefix() . $tagged->getTags()->tagIds()[0],
-            $tagged->taggedItemKey('person-1'),
-        );
-        $this->assertGreaterThanOrEqual($before + 30, $score);
-        $this->assertLessThanOrEqual($after + 31, $score);
-
+        [$deadline] = $this->redis()->hpexpiretime($this->indexBucket('person-1') . 'f:people', ['person-1']);
+        $this->assertGreaterThanOrEqual(($before + 30) * 1000, $deadline);
+        $this->assertLessThanOrEqual(($after + 31) * 1000, $deadline);
         sleep(2);
-
-        Cache::store('redis')->tags(['people'])->flushStale();
-
-        $this->assertSame('Sally', Cache::store('redis')->tags(['people'])->get('person-1'));
-
-        Cache::store('redis')->tags(['people'])->flush();
-
-        $this->assertNull(Cache::store('redis')->tags(['people'])->get('person-1'));
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
+        $this->store()->flushStaleTags();
+        $this->assertSame('Sally', $cache->get('person-1'));
+        $cache->invalidateTags(['people']);
+        $this->assertNull($cache->get('person-1'));
+        $this->assertCount(0, $this->redis()->keys('*'));
     }
 
     public function testMultipleItemsCanBeSetAndRetrieved(): void
@@ -309,28 +243,23 @@ class RedisStoreTest extends TestCase
         $this->assertSame(2, $store->get('foo'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testTagsCanBeFlushedWithLargeNumberOfKeys(): void
     {
-        Cache::store('redis')->flush();
-
-        $tags = ['large-test-' . time()];
-
-        for ($i = 1; $i <= 5000; ++$i) {
-            Cache::store('redis')->tags($tags)->put("key:{$i}", "value:{$i}", 300);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        for ($index = 1; $index <= 5000; ++$index) {
+            $cache->put("key:{$index}", "value:{$index}", 300, tags: ['large']);
         }
 
-        $this->assertSame('value:1', Cache::store('redis')->tags($tags)->get('key:1'));
-        $this->assertSame('value:2500', Cache::store('redis')->tags($tags)->get('key:2500'));
-        $this->assertSame('value:5000', Cache::store('redis')->tags($tags)->get('key:5000'));
-
-        Cache::store('redis')->tags($tags)->flush();
-
-        $this->assertNull(Cache::store('redis')->tags($tags)->get('key:1'));
-        $this->assertNull(Cache::store('redis')->tags($tags)->get('key:2500'));
-        $this->assertNull(Cache::store('redis')->tags($tags)->get('key:5000'));
-
-        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
-        $this->assertCount(0, $keyCount);
+        $this->assertSame('value:1', $cache->get('key:1'));
+        $this->assertSame('value:2500', $cache->get('key:2500'));
+        $this->assertSame('value:5000', $cache->get('key:5000'));
+        $cache->invalidateTags(['large']);
+        $this->assertNull($cache->get('key:1'));
+        $this->assertNull($cache->get('key:2500'));
+        $this->assertNull($cache->get('key:5000'));
+        $this->assertCount(0, $this->redis()->keys('*'));
     }
 
     public function testItStoresAndRetrievesValues(): void
@@ -375,7 +304,7 @@ class RedisStoreTest extends TestCase
 
         $this->assertSame(6, $store->increment('count', 5));
         $this->assertEquals(6, $store->get('count'));
-        $this->assertSame(4, $store->decrement('count', 2));
+        $this->assertSame(4, $store->increment('count', -2));
         $this->assertEquals(4, $store->get('count'));
     }
 
@@ -396,58 +325,24 @@ class RedisStoreTest extends TestCase
         $this->assertSame('value', $store->get('touched'));
     }
 
-    public function testFlushStaleTagsRemovesExpiredEntriesAndStopsScanning(): void
-    {
-        $store = Cache::store('redis');
-
-        $store->flush();
-
-        // Backdate membership scores while leaving Redis values alive, so pruning
-        // must remove expired scores rather than relying on orphan cleanup.
-        CarbonImmutable::setTestNow(CarbonImmutable::now()->subMinutes(5));
-
-        try {
-            $store->tags(['foo'])->put('expired', 'value', 60);
-        } finally {
-            CarbonImmutable::setTestNow();
-        }
-
-        $store->tags(['foo'])->put('fresh', 'value', 3600);
-
-        $tagSet = $store->getStore()->getPrefix() . '_all:tag:foo:entries';
-
-        $this->assertSame(2, $store->getStore()->connection()->zcard($tagSet));
-
-        // The scan has to recognize it is back at its starting cursor, or this never returns...
-        $store->getStore()->flushStaleTags();
-
-        $this->assertSame(1, $store->getStore()->connection()->zcard($tagSet));
-        $this->assertSame('value', $store->tags(['foo'])->get('fresh'));
-    }
-
+    #[WithConfig('cache.stores.redis.tags', true)]
+    #[WithConfig('cache.stores.redis.prefix', '{expiry}:')]
     #[WithConfig('database.redis.options.prefix', 'app_')]
     #[WithConfig('database.redis.options.scan_prefix', true)]
-    public function testFlushStaleTagsDoesNotDoublePrefixTheMatchPatternWithScanPrefix(): void
+    public function testFlushStaleTagsRemovesExpiredEntriesAndStopsScanning(): void
     {
-        $store = Cache::store('redis');
-        $store->flush();
-
-        CarbonImmutable::setTestNow(CarbonImmutable::now()->subMinutes(5));
-
-        try {
-            $store->tags(['foo'])->put('expired', 'value', 60);
-        } finally {
-            CarbonImmutable::setTestNow();
-        }
-
-        $tagSet = $store->getStore()->getPrefix() . '_all:tag:foo:entries';
-        $connection = $store->getStore()->connection();
-
-        $this->assertSame(1, $connection->zcard($tagSet));
-
-        $store->getStore()->flushStaleTags();
-
-        $this->assertSame(0, $connection->zcard($tagSet));
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->put('expired', 'value', 1, tags: ['foo', 'expired']);
+        $cache->put('fresh', 'value', 3600, tags: ['foo']);
+        $bucket = $this->indexBucket('fresh');
+        $this->assertSame(2, $this->redis()->hLen($bucket . 'f:foo'));
+        sleep(2);
+        $this->assertNull($cache->get('expired'));
+        $this->assertSame(1, $this->store()->flushStaleTags()['orphaned_tags_removed']);
+        $this->assertSame(1, $this->redis()->hLen($bucket . 'f:foo'));
+        $this->assertRedisKeyNotExists($bucket . 'f:expired');
+        $this->assertSame('value', $cache->get('fresh'));
     }
 
     public function testItForgetsAndFlushesValues(): void
@@ -497,31 +392,28 @@ class RedisStoreTest extends TestCase
         $store->forgetMany(['norf']);
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testTaggedValuesStoredManyForeverCanBeFlushed(): void
     {
-        $store = Cache::store('redis');
-        $store->flush();
-
-        $store->tags(['people'])->putMany(['person-1' => 'Sally', 'person-2' => 'John'], ttl: null);
-        $this->assertSame(['person-1' => 'Sally', 'person-2' => 'John'], $store->tags(['people'])->many(['person-1', 'person-2']));
-
-        $store->tags(['people'])->flush();
-
-        $this->assertSame(['person-1' => null, 'person-2' => null], $store->tags(['people'])->many(['person-1', 'person-2']));
+        $this->skipIfHashFieldExpirationUnsupported();
+        $store = $this->cache();
+        $values = ['person-1' => 'Sally', 'person-2' => 'John'];
+        $store->putMany($values, null, tags: ['people']);
+        $this->assertSame($values, $store->many(['person-1', 'person-2']));
+        $store->invalidateTags(['people']);
+        $this->assertSame(['person-1' => null, 'person-2' => null], $store->many(['person-1', 'person-2']));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testDeletingManyMemoizedTaggedValuesDeletesThem(): void
     {
-        Cache::store('redis')->flush();
-
-        $memoized = Cache::memo('redis')->tags(['people']);
-        $memoized->putMany(['person-1' => 'Sally', 'person-2' => 'John'], 60);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $memoized = Cache::memo('redis');
+        $memoized->putMany(['person-1' => 'Sally', 'person-2' => 'John'], 60, tags: ['people']);
         $this->assertSame('Sally', $memoized->get('person-1'));
-
         $memoized->forgetMany(['person-1', 'person-2']);
-
         $this->assertNull($memoized->get('person-1'));
-        $this->assertNull(Cache::store('redis')->tags(['people'])->get('person-1'));
+        $this->assertNull($this->cache()->get('person-1'));
     }
 
     public function testRepositoriesThatOverrideTryPutOrForgetStillSeeEachKey(): void
@@ -529,11 +421,11 @@ class RedisStoreTest extends TestCase
         $repository = new class(Cache::store('redis')->getStore()) extends Repository {
             public array $calls = [];
 
-            public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
+            public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool
             {
                 $this->calls[] = "forever {$key}";
 
-                return parent::tryPut($key, $value, $ttl);
+                return parent::tryPut($key, $value, $ttl, $tags);
             }
 
             public function forget(UnitEnum|string $key): void
@@ -667,75 +559,25 @@ class RedisStoreTest extends TestCase
         $this->assertEquals(10, $redis->get('count'));
     }
 
-    public function testFlushingManyTagsOnlyPassesEachEntrysOwnTagToTheScript(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    public function testInvalidatingManyTagsLeavesUnrelatedMembershipsIntact(): void
     {
-        // Hypervel runs flush scripts on the raw connection, which dispatches no command events,
-        // so the per-script arguments are asserted in Cache\Redis\Operations\AllTag\FlushTest.
-        $store = Cache::store('redis');
-        $connection = $store->getStore()->connection();
+        $this->skipIfHashFieldExpirationUnsupported();
+        $store = $this->cache();
+        $store->put('person-1', 'Sally', 300, tags: ['people']);
+        $store->put('person-2', 'John', 300, tags: ['people', 'artist']);
+        $store->put('person-3', 'Taylor', null, tags: ['artist']);
+        $store->put('person-4', 'Abigail', 300, tags: ['other']);
 
-        $store->flush();
-
-        $prefix = $store->getStore()->getPrefix();
-
-        $store->tags(['people'])->put('person-1', 'Sally', 300);
-        $store->tags(['people', 'artist'])->put('person-2', 'John', 300);
-        $store->tags(['artist'])->put('person-3', 'Taylor', ttl: null);
-        $store->tags(['other'])->put('person-4', 'Abigail', 300);
-
-        $store->tags(['people', 'artist', 'empty-1', 'empty-2'])->flush();
-
-        $this->assertNull($store->tags(['people'])->get('person-1'));
-        $this->assertNull($store->tags(['people', 'artist'])->get('person-2'));
-        $this->assertNull($store->tags(['artist'])->get('person-3'));
-        $this->assertSame('Abigail', $store->tags(['other'])->get('person-4'));
-        $this->assertSame(0, $connection->zcard($prefix . '_all:tag:people:entries'));
-        $this->assertSame(0, $connection->zcard($prefix . '_all:tag:artist:entries'));
-        $this->assertSame(1, $connection->zcard($prefix . '_all:tag:other:entries'));
-    }
-
-    public function testFlushingTagsWhileASharedKeyIsRewrittenLeavesNoLiveValueUnindexed(): void
-    {
-        $store = Cache::store('redis');
-        $connection = $store->getStore()->connection();
-
-        $store->flush();
-
-        $prefix = $store->getStore()->getPrefix();
-
-        $store->tags(['people', 'artist'])->put('person', 'Sally', ttl: null);
-
-        // Hypervel's flush scripts dispatch no command events, so the rewrite happens when the
-        // second tag's entries are requested, after the first tag's script has run.
-        $context = $store->getStore()->getContext();
-        $scanner = new GetEntries($context);
-        $requests = 0;
-        $entries = Double::for(GetEntries::class)->strict();
-        $entries->expects('execute')
-            ->times(2)
-            ->resolves(function (array $tagIds) use ($scanner, $store, &$requests): LazyCollection {
-                if (++$requests === 2) {
-                    $store->tags(['people', 'artist'])->put('person', 'John', ttl: null);
-                }
-
-                return $scanner->execute($tagIds);
-            });
-
-        (new Flush($context, $entries))->execute($store->tags(['people', 'artist'])->getTags()->tagIds());
-
-        $itemKey = $store->tags(['people', 'artist'])->taggedItemKey('person');
-
-        if ($store->tags(['people', 'artist'])->get('person') !== null) {
-            $this->assertContains($itemKey, $connection->zrange($prefix . '_all:tag:people:entries', 0, -1));
-            $this->assertContains($itemKey, $connection->zrange($prefix . '_all:tag:artist:entries', 0, -1));
-        }
-
-        $store->tags(['people'])->flush();
-        $store->tags(['artist'])->flush();
-
-        $this->assertNull($store->tags(['people', 'artist'])->get('person'));
-        $this->assertSame(0, $connection->zcard($prefix . '_all:tag:people:entries'));
-        $this->assertSame(0, $connection->zcard($prefix . '_all:tag:artist:entries'));
+        $store->invalidateTags(['people', 'artist', 'empty-1', 'empty-2']);
+        $this->assertNull($store->get('person-1'));
+        $this->assertNull($store->get('person-2'));
+        $this->assertNull($store->get('person-3'));
+        $this->assertSame('Abigail', $store->get('person-4'));
+        $this->assertRedisKeyNotExists($this->indexBucket('person-1') . 'f:people');
+        $this->assertRedisKeyNotExists($this->indexBucket('person-3') . 'f:artist');
+        $this->assertTrue($this->hasForwardField('other', 'person-4'));
+        $this->assertSame(1, $this->store()->flushStaleTags()['hashes_scanned']);
     }
 
     public function testLocksCanBeFlushed(): void
@@ -805,9 +647,14 @@ class RedisStoreTest extends TestCase
     }
 
     #[WithConfig('database.redis.options.prefix', 'app_*:')]
-    public function testSharedConnectionKeepsValuesAndOtherStoresLocksIsolated(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSharedConnectionKeepsValuesAndOtherStoresLocksIsolated(bool $indexed): void
     {
-        $cache = Cache::build(['driver' => 'redis', 'prefix' => 'cache?:']);
+        if ($indexed) {
+            $this->skipIfHashFieldExpirationUnsupported();
+        }
+        $cache = Cache::build(['driver' => 'redis', 'prefix' => 'cache?:', 'tags' => $indexed]);
         $other = Cache::build(['driver' => 'redis', 'prefix' => 'cache1:']);
 
         $this->assertTrue($cache->lock('reports')->get());
@@ -821,11 +668,13 @@ class RedisStoreTest extends TestCase
         $lease = $funnel->acquire();
 
         $other->put('reports', 'monthly', ttl: null);
-        $cache->tags(['reports'])->put('latest', 'today', ttl: null);
+        $cache->put('latest', 'today', null, tags: $indexed ? ['reports'] : null);
         $cache->flush();
         $this->assertNull($cache->get('reports'));
-        $this->assertNull($cache->tags(['reports'])->get('latest'));
-        $this->assertSame(0, $cache->getStore()->connection()->exists('cache?:_all:tag:reports:entries'));
+        $this->assertNull($cache->get('latest'));
+        if ($indexed) {
+            $this->assertSame(0, $cache->getStore()->flushStaleTags()['hashes_scanned']);
+        }
         $this->assertSame('monthly', $other->get('reports'));
         $this->assertFalse($cache->lock('reports')->get());
         $this->assertTrue($lease->release());

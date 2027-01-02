@@ -835,6 +835,18 @@ class SessionStoreTest extends TestCase
         $this->assertTrue($session->has('auth.password_confirmed_at_web'));
     }
 
+    public function testPasswordConfirmationsKeepOverlappingGuardNamesSeparate(): void
+    {
+        $session = $this->getSession();
+        foreach (['admin', 'admin.api', 'admin%2Eapi'] as $guard) {
+            $session->passwordConfirmed($guard);
+        }
+
+        foreach (['admin', 'admin.api', 'admin%2Eapi'] as $guard) {
+            $this->assertIsInt($session->remove(PasswordConfirmation::sessionKey($guard)));
+        }
+    }
+
     public function testPasswordConfirmedResolvesCurrentGuardWhenNoneGiven(): void
     {
         $previousContainer = Container::getInstance();

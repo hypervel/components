@@ -32,7 +32,7 @@ class ClientSessionRepository
     public function record(array $browser, string $guard, Client $client, array $identity): ClientSession
     {
         $attributes = ['sid' => $identity['sid'], 'client_id' => (string) $client->getKey()];
-        $query = Oidc::clientSession()->newQuery()->useWritePdo();
+        $query = Oidc::clientSession()->newQuery()->requireWriter();
         $session = (clone $query)->where($attributes)->first();
 
         // Insert before locking a missing key; recovery must see commits newer than this transaction's snapshot.
@@ -66,6 +66,7 @@ class ClientSessionRepository
     public function ensureActive(Token $token): void
     {
         $session = Oidc::clientSession()->newQuery()
+            ->requireWriter()
             ->whereKey($token->getAttribute('oidc')['client_session_id'])
             ->where('client_id', $token->client_id)
             ->lockForUpdate()->first();
@@ -112,12 +113,13 @@ class ClientSessionRepository
      */
     protected function end(Builder $query): int
     {
+        $connection = $query->requireWriter()->getConnection();
         $count = 0;
 
         do {
-            $removed = $query->getConnection()->transaction(function () use ($query): int {
+            $removed = $connection->transaction(function () use ($query): int {
                 $sessions = (clone $query)
-                    ->with(['client' => static fn (Relation $relation): Builder => $relation->getQuery()->useWritePdo()])
+                    ->with(['client' => static fn (Relation $relation): Builder => $relation->getQuery()->requireWriter()])
                     ->limit(static::BATCH_SIZE)->lockForUpdate()->get();
 
                 foreach ($sessions as $session) {

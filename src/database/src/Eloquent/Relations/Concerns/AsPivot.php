@@ -164,6 +164,8 @@ trait AsPivot
             return (int) parent::delete();
         }
 
+        $this->getConnectionForWrite();
+
         if ($this->fireModelEvent('deleting') === false) {
             return 0;
         }

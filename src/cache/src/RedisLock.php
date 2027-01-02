@@ -28,7 +28,7 @@ class RedisLock extends Lock implements RefreshableLock
     {
         parent::__construct($name, $seconds, $owner);
 
-        $this->redis = $redis;
+        $this->redis = $redis->ensurePrimaryReads('Cache locking');
     }
 
     /**

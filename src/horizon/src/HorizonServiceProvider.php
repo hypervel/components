@@ -174,7 +174,7 @@ class HorizonServiceProvider extends ServiceProvider implements ReportsRedisUsag
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        $usage->connection('horizon', 'Horizon');
+        $usage->connection('horizon', 'Horizon', primary: true);
     }
 
     /**

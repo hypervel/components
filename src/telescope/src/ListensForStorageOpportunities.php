@@ -14,20 +14,16 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestReceived;
-use Hypervel\Queue\Events\JobExceptionOccurred;
-use Hypervel\Queue\Events\JobFailed;
-use Hypervel\Queue\Events\JobProcessed;
+use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobProcessing;
+use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 
-use function array_pop;
 use function is_null;
 
 trait ListensForStorageOpportunities
 {
-    public const string PROCESSING_JOBS_CONTEXT_KEY = '__telescope.processing_jobs';
-
     public const string COMMAND_DEPTH_CONTEXT_KEY = '__telescope.command_depth';
 
     /**
@@ -156,91 +152,36 @@ trait ListensForStorageOpportunities
         });
     }
 
-    /**
-     * Get the current processing jobs.
-     *
-     * @return list<true>
-     */
-    protected static function getProcessingJobs(): array
-    {
-        return CoroutineContext::get(static::PROCESSING_JOBS_CONTEXT_KEY, []);
-    }
-
-    /**
-     * Add a processing job to the stack.
-     *
-     * @return list<true>
-     */
-    protected static function addProcessingJob(): array
-    {
-        return CoroutineContext::override(static::PROCESSING_JOBS_CONTEXT_KEY, function ($jobs) {
-            $jobs = $jobs ?? [];
-            $jobs[] = true;
-
-            return $jobs;
-        });
-    }
-
-    /**
-     * Pop the last processing job from the stack.
-     *
-     * @return list<true>
-     */
-    protected static function popProcessingJob(): array
-    {
-        return CoroutineContext::override(static::PROCESSING_JOBS_CONTEXT_KEY, function ($jobs) {
-            $jobs = $jobs ?? [];
-            array_pop($jobs);
-
-            return $jobs;
-        });
-    }
-
-    /**
-     * Store entries after the queue worker loops.
-     */
     protected static function storeEntriesAfterWorkerLoop(Container $app): void
     {
-        $event = $app->make(Dispatcher::class);
-        $event->listen(JobProcessing::class, function ($event) use ($app) {
-            if (static::shouldListen() && $event->connectionName !== 'sync') {
-                static::startRecording($app->make(CacheManager::class));
-                static::addProcessingJob();
-            }
-        });
-
-        $event->listen(JobProcessed::class, function ($event) use ($app) {
-            if (! static::shouldListen()) {
+        $events = $app->make(Dispatcher::class);
+        $events->listen(JobProcessing::class, static function (JobProcessing $event) use ($app): void {
+            if (($event->job instanceof SyncJob && $event->job->runsInline)
+                || RecordingState::existing()?->job !== null
+                || ! static::shouldListen()
+            ) {
                 return;
             }
-            static::storeIfDoneProcessingJob($event, $app);
+
+            static::startRecording($app->make(CacheManager::class));
+            RecordingState::current()->job = $event->job;
         });
 
-        $event->listen(JobFailed::class, function ($event) use ($app) {
-            if (! static::shouldListen()) {
+        $events->listen(JobAttempted::class, static function (JobAttempted $event) use ($app): void {
+            $state = RecordingState::existing();
+            if ($state?->job !== $event->job) {
                 return;
             }
-            static::storeIfDoneProcessingJob($event, $app);
-        });
 
-        $event->listen(JobExceptionOccurred::class, function () {
-            if (! static::shouldListen()) {
-                return;
+            try {
+                // During cancellation leave pending entries to the coroutine's exit callback.
+                if (! $event->canceled) {
+                    static::store($app->make(EntriesRepository::class));
+                }
+            } finally {
+                $state->job = null;
+                static::stopRecording();
             }
-            static::popProcessingJob();
         });
-    }
-
-    /**
-     * Store the recorded entries if totally done processing the current job.
-     */
-    protected static function storeIfDoneProcessingJob(JobFailed|JobProcessed $event, Container $app): void
-    {
-        static::popProcessingJob();
-
-        if (empty(static::getProcessingJobs()) && $event->connectionName !== 'sync') {
-            static::store($app->make(EntriesRepository::class));
-            static::stopRecording();
-        }
     }
 }

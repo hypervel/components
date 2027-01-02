@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
+use BadMethodCallException;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Redis\Factory;
 use Hypervel\Tests\TestCase;
@@ -16,30 +17,24 @@ class CacheRedisStoreTest extends TestCase
 
     public function testSupportsFlushingLocksOnSharedAndSeparateConnections(): void
     {
-        $store = $this->getRedis();
-
-        $this->assertTrue($store->supportsFlushingLocks());
-
-        $store->setLockConnection('locks');
-
-        $this->assertTrue($store->supportsFlushingLocks());
+        $factory = Double::for(Factory::class)->strict();
+        $this->assertTrue((new RedisStore($factory))->supportsFlushingLocks());
+        $this->assertTrue((new RedisStore($factory, lockConnection: 'locks'))->supportsFlushingLocks());
     }
 
-    public function testGetAndSetPrefix(): void
+    public function testUnsupportedTagsCannotDeleteAnEntryOnAnElapsedBatchWrite(): void
     {
-        $store = $this->getRedis();
-        $this->assertSame('prefix:', $store->getPrefix());
-        $store->setPrefix('foo');
-        $this->assertSame('foo', $store->getPrefix());
-        $store->setPrefix(null);
-        $this->assertEmpty($store->getPrefix());
+        $store = new RedisStore(Double::for(Factory::class)->strict());
+
+        $this->expectException(BadMethodCallException::class);
+        $store->putMany(['item' => 'new'], 0, ['items']);
     }
 
-    /**
-     * Create a Redis store without opening a connection.
-     */
-    protected function getRedis(): RedisStore
+    public function testPrefixIsFixedAtConstruction(): void
     {
-        return new RedisStore(Double::for(Factory::class)->strict(), 'prefix:');
+        $factory = Double::for(Factory::class)->strict();
+        $this->assertSame('prefix:', (new RedisStore($factory, 'prefix:'))->getPrefix());
+        $this->assertSame('foo', (new RedisStore($factory, 'foo'))->getPrefix());
+        $this->assertSame('', (new RedisStore($factory))->getPrefix());
     }
 }

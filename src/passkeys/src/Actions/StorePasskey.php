@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passkeys\Actions;
 
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Passkeys\Concerns\DispatchesEvents;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
@@ -135,6 +136,10 @@ class StorePasskey
             ]);
         } catch (UniqueConstraintViolationException) {
             throw InvalidPasskeyException::make(__('Unable to register this passkey.'));
+        }
+
+        if (! $passkey->exists) {
+            throw new ModelWriteCanceledException($passkey, 'registration');
         }
 
         return $passkey;

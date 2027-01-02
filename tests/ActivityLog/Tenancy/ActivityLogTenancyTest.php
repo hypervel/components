@@ -60,6 +60,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Tenancy\Fixtures\BootsIsolatedApplications;
 use Hypervel\Tests\Tenancy\Fixtures\RunsTenantDataOperations;
+use InvalidArgumentException;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -619,18 +620,25 @@ class ActivityLogTenancyTest extends TestCase
         $this->assertSame(1, $insertQueries[0]['transaction_level']);
         $this->assertSame(1, DB::connection('tenancy_write_role::write')->table('activity_log')->count());
 
-        // A co-located ::read alias with no configured read pool runs the owner lock on its own connection
-        // and promotes SQLite WAL to a writer lock before any activity write executes.
+        $integration = $this->app->make(TenancyIntegration::class);
+        $reader = DB::connection('tenancy_read_fallback::read');
+        $lockQueries = [];
+        $this->assertThrows(
+            static fn () => $integration->withinOwnerTransaction($reader, Activity::class, [$tenant->id], static fn () => null),
+            InvalidArgumentException::class,
+            'tenancy_read_fallback::read',
+        );
+        $this->assertSame([], $lockQueries);
+        $this->assertSame(0, $reader->transactionLevel());
+
         $databasePath = config()->string('database.connections.tenancy_write_role.database');
-        $readFallbackConnection = DB::connection('tenancy_read_fallback::read');
+        $base = DB::connection('tenancy_read_fallback');
         $externalPdo = new PDO('sqlite:' . $databasePath);
         $externalPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $externalPdo->exec('PRAGMA busy_timeout = 50');
 
-        $lockQueries = [];
-
-        $this->app->make(TenancyIntegration::class)->withinOwnerTransaction(
-            $readFallbackConnection,
+        $integration->withinOwnerTransaction(
+            $base,
             Activity::class,
             [$tenant->id],
             function () use ($externalPdo, $tenant): void {
@@ -644,8 +652,7 @@ class ActivityLogTenancyTest extends TestCase
         );
 
         $this->assertCount(1, $lockQueries);
-        $this->assertSame($readFallbackConnection, $lockQueries[0]['connection']);
-        $this->assertSame('tenancy_read_fallback::read', $lockQueries[0]['connection']->getNameWithReadWriteType());
+        $this->assertSame($base, $lockQueries[0]['connection']);
         $this->assertSame(1, $lockQueries[0]['transaction_level']);
 
         $externalPdo->prepare('UPDATE tenants SET name = ? WHERE id = ?')->execute(['After Commit', $tenant->id]);

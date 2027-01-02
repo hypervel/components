@@ -41,7 +41,7 @@ class TableCommand extends Command
      */
     public function handle(ConnectionResolverInterface $connections): int
     {
-        $connection = $connections->connection($this->input->getOption('database'));
+        $connection = $connections->connection($this->optionString('database'));
         $tables = (new Collection($connection->getSchemaBuilder()->getTables()))
             ->keyBy('schema_qualified_name')->all();
 

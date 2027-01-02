@@ -4,20 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\TagMode;
 use Hypervel\Redis\RedisConnection;
+use Hypervel\Testbench\Attributes\WithConfig;
 use PHPUnit\Framework\Attributes\TestWith;
 
-use function array_diff;
 use function array_keys;
-use function array_values;
 use function defined;
 use function Hypervel\Coroutine\parallel;
-use function iterator_to_array;
 use function serialize;
 use function str_repeat;
 
-class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
+final class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
 {
     #[TestWith(['php'])]
     #[TestWith(['json'])]
@@ -25,32 +22,22 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     {
         config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
             'serializer' => $serializer,
+            'pack_ignore_numbers' => true,
         ])]);
 
         $cache = $this->cache();
-        $literal = ['__hypervel_cache_native_value' => null];
+        $values = ['batch' => false, 'literal' => ['__hypervel_cache_native_value' => 1], 'whole' => 1.0, 'fraction' => 1.2345678901234567];
         $cache->put('single', false, 60);
-        $cache->putMany(['batch' => false, 'literal' => $literal], 60);
+        $cache->putMany($values, 60);
 
         $this->assertFalse($cache->get('single', 'missing'));
-        $this->assertSame(['batch' => false, 'literal' => $literal, 'missing' => null], $cache->many(['batch', 'literal', 'missing']));
+        $this->assertSame($values + ['missing' => null], $cache->many([...array_keys($values), 'missing']));
     }
 
-    public function testAnyTagItemsIncludeFalseWithNativeSerialization(): void
-    {
-        config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
-            'serializer' => 'php',
-        ])]);
-        $this->setTagMode(TagMode::Any);
-        $tagged = $this->cache()->tags(['flags']);
-        $tagged->put('enabled', false, 60);
-
-        $this->assertSame(['enabled' => false], iterator_to_array($tagged->items()));
-    }
-
+    #[WithConfig('cache.stores.redis.tags', true)]
     #[TestWith(['native'])]
     #[TestWith(['compression'])]
-    public function testAnyModeBatchAndSingleWritesShareTagMemberships(string $mode): void
+    public function testBatchAndSingleWritesShareTagMemberships(string $mode): void
     {
         if ($mode === 'compression') {
             $this->configureCompression();
@@ -60,59 +47,51 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
             ])]);
         }
 
-        $this->setTagMode(TagMode::Any);
-        $old = $this->store()->tags([123]);
-        $new = $this->cache()->tags(['current']);
-        $this->assertTrue($old->tryPutMany(['12' => false, '012' => 'other'], 60));
-        $this->assertFalse($this->cache()->get('12', 'missing'));
-        $this->assertSame('other', $this->cache()->get('012'));
-        $items = iterator_to_array($this->cache()->tags(['123'])->items());
-        $this->assertFalse($items['12']);
-        $this->assertSame('other', $items['012']);
-        $this->store()->flushStaleTags();
-        $this->assertTrue($this->anyModeTagHasEntry('123', '12'));
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $values = ['12' => false, '012' => 'other'];
+        $this->assertTrue($cache->tryPutMany($values, 60, tags: ['123']));
+        $this->assertFalse($cache->get('12', 'missing'));
+        $this->assertSame('other', $cache->get('012'));
+        $this->assertSame($values, $cache->getMany(['12', '012']));
 
-        $new->put('12', 'replacement', 60);
-        $this->cache()->forget('012');
-        $this->assertFalse($this->anyModeTagHasEntry('123', '12'));
-        $this->assertFalse($this->anyModeTagHasEntry('123', '012'));
-        $old->flush();
-        $this->assertSame('replacement', $this->cache()->get('12'));
+        $this->assertSame(0, $this->store()->flushStaleTags()['orphans_removed']);
+        $this->assertTrue($this->hasForwardField('123', '12'));
+        $cache->put('12', 'replacement', 60, tags: ['current']);
+        $cache->forget('012');
+        $this->assertSame(2, $this->store()->flushStaleTags()['orphans_removed']);
+        $this->assertFalse($this->hasForwardField('123', '12'));
+        $this->assertFalse($this->hasForwardField('123', '012'));
+        $cache->invalidateTags(['123']);
+        $this->assertSame('replacement', $cache->get('12'));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     #[TestWith(['app:'])]
     #[TestWith(['{app}:'])]
-    public function testAnyModeRespectsExistingHashTagsWithNativeSerialization(string $prefix): void
+    public function testRespectsExistingHashTagsWithNativeSerialization(string $prefix): void
     {
         $connection = $this->createRedisConnectionWithOptions('cache_serialized', [
             'serializer' => 'php',
             'prefix' => $prefix,
         ], maxConnections: 1);
         config(['cache.stores.redis.connection' => $connection]);
-        $this->setTagMode(TagMode::Any);
-
+        $this->skipIfHashFieldExpirationUnsupported();
         $store = $this->store();
-        $store->tags(['old', 'prune', '0'])->put('{one}:reused', 'old', 60);
-        $store->tags(['old'])->flush();
-        $store->tags(['new'])->put('{one}:reused', 'new', 60);
+        $store->put('{one}:reused', 'old', 60, tags: ['old', 'prune', '0']);
+        $store->invalidateTags(['old']);
+        $store->put('{one}:reused', 'new', 60, tags: ['new']);
 
         $values = ['{one}:a' => false, 'plain' => 'plain', '{two}:b' => 2, '{one}:c' => [3], '{}{one}:d' => 4];
-        $tagged = $store->tags(['0']);
-        $tagged->putMany($values, 60);
-        $fields = $this->redis()->hkeys($this->anyModeTagKey('0'));
-        $keys = array_values(array_diff($fields, ['{one}:reused']));
-        $this->assertSame($keys, iterator_to_array($tagged->getTags()->entries(), false));
-        $items = iterator_to_array($tagged->items());
-        $this->assertSame($keys, array_keys($items));
-        $this->assertEqualsCanonicalizing(array_keys($values), $keys);
+        $store->putMany($values, 60, tags: ['0']);
+        $this->assertSame($values, $store->many(array_keys($values)));
         foreach ($values as $key => $value) {
-            $this->assertSame($value, $items[$key]);
+            $this->assertTrue($this->hasForwardField('0', $key));
         }
 
-        $tagged->flush();
-        $this->assertSame(2, $this->redis()->zcard($this->anyModeRegistryKey()));
+        $store->invalidateTags(['0']);
         $this->assertSame(1, $store->flushStaleTags()['orphans_removed']);
-        $this->assertSame(['new'], $this->redis()->zrange($this->anyModeRegistryKey(), 0, -1));
+        $this->assertSame(['new'], $this->redis()->sMembers($this->indexBucket('{one}:reused') . 'registry'));
         $this->assertSame('new', $store->get('{one}:reused'));
         $this->assertNull($store->get('{one}:a'));
         $this->assertNull($store->get('plain'));
@@ -127,21 +106,22 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->configureCompression();
 
         if ($operation !== 'putMany') {
-            $this->setTagMode(TagMode::Any);
+            config(['cache.stores.redis.tags' => true]);
+            $this->skipIfHashFieldExpirationUnsupported();
         }
 
-        $cache = $operation === 'putMany' ? $this->cache() : $this->cache()->tags(['compressed']);
+        $cache = $this->cache();
         $value = str_repeat('cache-value', 100);
 
         $this->assertTrue(match ($operation) {
             'putMany' => $cache->tryPutMany(['compressed' => $value], 60),
-            'put' => $cache->tryPut('compressed', $value, 60),
-            'add' => $cache->add('compressed', $value, 60),
-            'forever' => $cache->tryPut('compressed', $value, ttl: null),
+            'put' => $cache->tryPut('compressed', $value, 60, tags: ['compressed']),
+            'add' => $cache->add('compressed', $value, 60, tags: ['compressed']),
+            'forever' => $cache->tryPut('compressed', $value, ttl: null, tags: ['compressed']),
         });
 
         $redis = $this->redis();
-        $key = $this->getCachePrefix() . 'compressed';
+        $key = $operation === 'putMany' ? $this->getCachePrefix() . 'compressed' : $this->indexBucket('compressed') . 'd:compressed';
         $expected = $redis->withConnection(
             static fn (RedisConnection $connection): string => $connection->pack([serialize($value)])[0],
         );
@@ -153,24 +133,28 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
 
     #[TestWith(['native'])]
     #[TestWith(['compression'])]
-    public function testAllModeAddPreservesConfiguredSerialization(string $mode): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    public function testIndexedAddPreservesConfiguredSerialization(string $mode): void
     {
         if ($mode === 'compression') {
-            $this->configureCompression();
+            $this->configureCompression(ignoreNumbers: true);
         } else {
             config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
                 'serializer' => 'php',
+                'pack_ignore_numbers' => true,
             ])]);
         }
 
-        $this->setTagMode(TagMode::All);
-        $cache = $this->cache()->tags(['serialized']);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
         $value = ['content' => str_repeat('cache-value', 100)];
 
-        $this->assertTrue($cache->add('key', $value, 60));
+        $this->assertTrue($cache->add('key', $value, 60, tags: ['serialized']));
+        $this->assertTrue($cache->add('fraction', 1.2345678901234567, 60));
+        $this->assertSame(1.2345678901234567, $cache->get('fraction'));
 
         $redis = $this->redis();
-        $key = $this->getCachePrefix() . $cache->taggedItemKey('key');
+        $key = $this->indexBucket('key') . 'd:key';
         $expected = $redis->withConnection(
             static fn (RedisConnection $connection): string => $connection->pack([$mode === 'native' ? $value : serialize($value)])[0],
         );
@@ -178,21 +162,22 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame($expected, $redis->withoutSerializationOrCompression(static fn (): mixed => $redis->get($key)));
         $this->assertSame($value, $cache->get('key'));
 
-        $tag = $this->allModeTagKey('serialized');
-        $cache->put('key', $value, 60);
+        $tag = $this->indexBucket('key') . 'f:serialized';
+        $cache->put('key', $value, 60, tags: ['serialized']);
         $cache->touch('key', 120);
-        $this->assertSame(1, $redis->zCard($tag));
+        $this->assertSame(1, $redis->hLen($tag));
 
         $cache->forget('key');
         $this->store()->flushStaleTags();
-        $this->assertSame(0, $redis->zCard($tag));
+        $this->assertSame(0, $redis->hLen($tag));
 
-        $cache->put('key', $value, ttl: null);
-        $cache->flush();
+        $cache->put('key', $value, ttl: null, tags: ['serialized']);
+        $cache->invalidateTags(['serialized']);
         $this->assertNull($cache->get('key'));
-        $this->assertSame(0, $redis->zCard($tag));
+        $this->assertSame(0, $redis->hLen($tag));
     }
 
+    #[WithConfig('cache.stores.redis.tags', true)]
     public function testConcurrentTagFlushesRemoveSharedCountersWithOneJsonConnection(): void
     {
         $connection = $this->createRedisConnectionWithOptions('counters', [
@@ -200,23 +185,22 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
             'pack_ignore_numbers' => true,
         ], maxConnections: 1);
         config(['cache.stores.redis.connection' => $connection]);
-        $this->setTagMode(TagMode::Any);
+        $this->skipIfHashFieldExpirationUnsupported();
         $cache = $this->cache();
-        $cache->tags(['other'])->put('unrelated', ['keep' => true], 60);
-        $counter = $cache->tags(['left', 'right']);
-        $this->assertTrue($counter->add('visits', 1, 60));
-        $this->assertSame(2, $counter->increment('visits'));
+        $cache->put('unrelated', ['keep' => true], 60, tags: ['other']);
+        $this->assertTrue($cache->add('visits', 1, 60, tags: ['left', 'right']));
+        $this->assertSame(2, $cache->increment('visits'));
         $this->assertSame(2, $cache->get('visits'));
 
         parallel([
-            fn () => $cache->tags(['left'])->flush(),
-            fn () => $cache->tags(['right'])->flush(),
+            fn () => $cache->invalidateTags(['left']),
+            fn () => $cache->invalidateTags(['right']),
         ]);
 
         $this->assertNull($cache->get('visits'));
-        $this->assertRedisKeyNotExists($this->anyModeTagKey('left'));
-        $this->assertRedisKeyNotExists($this->anyModeTagKey('right'));
-        $this->assertSame(['other'], array_keys($this->getAnyModeRegistry()));
+        $this->assertRedisKeyNotExists($this->indexBucket('visits') . 'f:left');
+        $this->assertRedisKeyNotExists($this->indexBucket('visits') . 'f:right');
+        $this->assertSame(1, $this->store()->flushStaleTags()['hashes_scanned']);
         $this->assertSame(['keep' => true], $cache->get('unrelated'));
     }
 

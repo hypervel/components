@@ -7,8 +7,6 @@ namespace Hypervel\Queue\Events;
 use Hypervel\Contracts\Queue\Job;
 use Throwable;
 
-use function is_null;
-
 class JobAttempted
 {
     /**
@@ -30,10 +28,10 @@ class JobAttempted
     }
 
     /**
-     * Determine if the job completed with failing or an unhandled exception occurring.
+     * Determine whether the attempt finished successfully.
      */
     public function successful(): bool
     {
-        return ! $this->job->hasFailed() && is_null($this->exception) && ! $this->canceled;
+        return ! $this->canceled && $this->exception === null && ! $this->job->hasFailed() && ! $this->job->hasLostReservation();
     }
 }

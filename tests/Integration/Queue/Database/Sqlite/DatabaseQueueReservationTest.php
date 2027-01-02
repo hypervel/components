@@ -458,6 +458,7 @@ class DatabaseQueueReservationTest extends TestCase
         $container->instance(DispatcherContract::class, $events);
         $database->setEventDispatcher($events);
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('getDefaultConnection')->returns(null);
         $resolver->allows('connection')->with(null)->returns($database);
         $queue = new DatabaseQueue($resolver, null, 'jobs');
         $queue->setContainer($container);

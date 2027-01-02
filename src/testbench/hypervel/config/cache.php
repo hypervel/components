@@ -12,7 +12,7 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'lock_connection' => 'default',
-            'tag_mode' => 'all',
+            'tags' => false,
         ],
     ],
 

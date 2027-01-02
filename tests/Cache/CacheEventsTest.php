@@ -24,18 +24,18 @@ use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
-use Hypervel\Cache\NamespacedTaggedCache;
 use Hypervel\Cache\Repository;
-use Hypervel\Cache\VersionedTagSet;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -48,7 +48,9 @@ class CacheEventsTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testRepositorySkipsEventDispatchSeamWithoutListenersAndEntersItWithListeners(): void
+    #[TestWith([null])]
+    #[TestWith([['tag']])]
+    public function testRepositorySkipsEventDispatchSeamWithoutListenersAndEntersItWithListeners(?array $tags): void
     {
         $repository = new class(new ArrayStore, ['store' => 'array']) extends Repository {
             public int $eventCalls = 0;
@@ -69,54 +71,20 @@ class CacheEventsTest extends TestCase
         $repository->setEventDispatcher($dispatcher);
 
         $this->assertNull($repository->get('missing'));
-        $this->assertTrue($repository->tryPut('key', 'value', 60));
-        $this->assertTrue($repository->tryPutMany(['one' => 1, 'two' => 2], 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60, tags: $tags));
+        $this->assertTrue($repository->tryPutMany(['one' => 1, 'two' => 2], 60, tags: $tags));
+        if ($tags !== null) {
+            $repository->invalidateTags($tags);
+        }
         $repository->flush();
         $this->assertSame(0, $repository->eventCalls);
 
         $repository->setEventDispatcher($this->getDispatcher());
 
-        $this->assertTrue($repository->tryPut('key', 'value', 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60, tags: $tags));
         $this->assertSame(2, $repository->eventCalls);
-        $this->assertEventDispatched(WritingKey::class, ['key' => 'key']);
-        $this->assertEventDispatched(KeyWritten::class, ['key' => 'key']);
-
-        $this->assertSame([], $this->dispatchedEvents);
-    }
-
-    public function testNamespacedTaggedCacheSkipsEventDispatchSeamWithoutListenersAndEntersItWithListeners(): void
-    {
-        $store = new ArrayStore;
-        $repository = new class($store, new VersionedTagSet($store, ['tag'])) extends NamespacedTaggedCache {
-            public int $eventCalls = 0;
-
-            /**
-             * Count event dispatches through the tagged repository.
-             */
-            protected function event(object $event): void
-            {
-                ++$this->eventCalls;
-
-                parent::event($event);
-            }
-        };
-        $dispatcher = Double::for(DispatcherContract::class)->strict();
-        $dispatcher->allows('hasListeners')->returns(false);
-        $dispatcher->expects('dispatch')->never();
-        $repository->setEventDispatcher($dispatcher);
-
-        $this->assertNull($repository->get('missing'));
-        $this->assertTrue($repository->tryPut('key', 'value', 60));
-        $this->assertTrue($repository->tryPutMany(['one' => 1, 'two' => 2], 60));
-        $repository->flush();
-        $this->assertSame(0, $repository->eventCalls);
-
-        $repository->setEventDispatcher($this->getDispatcher());
-
-        $this->assertTrue($repository->tryPut('key', 'value', 60));
-        $this->assertSame(2, $repository->eventCalls);
-        $this->assertEventDispatched(WritingKey::class, ['key' => 'key', 'tags' => ['tag']]);
-        $this->assertEventDispatched(KeyWritten::class, ['key' => 'key', 'tags' => ['tag']]);
+        $this->assertEventDispatched(WritingKey::class, ['key' => 'key', 'tags' => $tags ?? []]);
+        $this->assertEventDispatched(KeyWritten::class, ['key' => 'key', 'tags' => $tags ?? []]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
@@ -133,14 +101,6 @@ class CacheEventsTest extends TestCase
         $this->assertTrue($repository->has('baz'));
         $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'baz']);
         $this->assertEventDispatched(CacheHit::class, ['storeName' => 'array', 'key' => 'baz', 'value' => 'qux']);
-
-        $this->assertFalse($repository->tags('taylor')->has('foo'));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-
-        $this->assertTrue($repository->tags('taylor')->has('baz'));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheHit::class, ['storeName' => 'array', 'key' => 'baz', 'value' => 'qux', 'tags' => ['taylor']]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
@@ -163,14 +123,6 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'baz']);
         $this->assertEventDispatched(CacheHit::class, ['storeName' => 'array', 'key' => 'baz', 'value' => 'qux']);
 
-        $this->assertNull($repository->tags('taylor')->get('foo'));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-
-        $this->assertSame('qux', $repository->tags('taylor')->get('baz'));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheHit::class, ['storeName' => 'array', 'key' => 'baz', 'value' => 'qux', 'tags' => ['taylor']]);
-
         $this->assertSame([], $this->dispatchedEvents);
     }
 
@@ -182,10 +134,10 @@ class CacheEventsTest extends TestCase
         $this->assertSame([
             'baz' => 'qux',
             'foo' => null,
-        ], $repository->tags('taylor')->many(['baz', 'foo']));
-        $this->assertEventDispatched(RetrievingManyKeys::class, ['keys' => ['baz', 'foo'], 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheHit::class, ['key' => 'baz', 'value' => 'qux', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheMissed::class, ['key' => 'foo', 'tags' => ['taylor']]);
+        ], $repository->many(['baz', 'foo']));
+        $this->assertEventDispatched(RetrievingManyKeys::class, ['keys' => ['baz', 'foo'], 'tags' => []]);
+        $this->assertEventDispatched(CacheHit::class, ['key' => 'baz', 'value' => 'qux', 'tags' => []]);
+        $this->assertEventDispatched(CacheMissed::class, ['key' => 'foo', 'tags' => []]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
@@ -395,7 +347,8 @@ class CacheEventsTest extends TestCase
         if ($cleanupThrows) {
             $cancellation = new RuntimeException('Cleanup failed.', previous: $cancellation);
         }
-        $store = Double::for(Store::class, CanFlushLocks::class, AuthoritativeRawReadable::class)->strict();
+        $store = Double::for(TaggableStore::class, CanFlushLocks::class, AuthoritativeRawReadable::class)->strict();
+        $store->allows('supportsTags')->returns(true);
         $store->allows('supportsFlushingLocks')->returns(true);
         $store->expects($storeMethod)
             ->with(...$storeArguments)
@@ -428,6 +381,9 @@ class CacheEventsTest extends TestCase
             'forever' => ['forever', ['foo', 'bar'], 'put', ['foo', 'bar', null], WritingKey::class],
             'forget' => ['forget', ['foo'], 'forget', ['foo'], ForgettingKey::class],
             'flush' => ['flush', [], 'flush', [], CacheFlushing::class],
+            'tag invalidation' => ['invalidateTags', [['users']], 'invalidateTags', [['users']], CacheFlushing::class],
+            'tagged write' => ['put', ['foo', 'bar', 60, ['users']], 'put', ['foo', 'bar', 60, ['users']], WritingKey::class],
+            'permanent tagged batch' => ['putMany', [['foo' => 'bar'], null, ['users']], 'putMany', [['foo' => 'bar'], null, ['users']], WritingManyKeys::class],
             'flush locks' => ['flushLocks', [], 'flushLocks', [], CacheLocksFlushing::class],
         ];
 
@@ -451,20 +407,6 @@ class CacheEventsTest extends TestCase
         $this->assertSame([], $this->dispatchedEvents);
     }
 
-    public function testPullTriggersEventsUsingTags(): void
-    {
-        $dispatcher = $this->getDispatcher();
-        $repository = $this->getRepository($dispatcher);
-
-        $this->assertSame('qux', $repository->tags('taylor')->pull('baz'));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheHit::class, ['storeName' => 'array', 'key' => 'baz', 'value' => 'qux', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(ForgettingKey::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(KeyForgotten::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
-
-        $this->assertSame([], $this->dispatchedEvents);
-    }
-
     public function testPutTriggersEvents(): void
     {
         $dispatcher = $this->getDispatcher();
@@ -479,30 +421,21 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'baz', 'value' => 'qux', 'seconds' => 99]);
 
-        $repository->tags('taylor')->put('foo', 'bar', 99);
+        $repository->put('foo', 'bar', 99, tags: ['taylor']);
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
 
-    public function testAddTriggersEvents(): void
+    public function testConditionalAddsDoNotEmitReadOrWriteEvents(): void
     {
-        $dispatcher = $this->getDispatcher();
-        $repository = $this->getRepository($dispatcher);
+        $repository = $this->getRepository($this->getDispatcher());
 
         $this->assertTrue($repository->add('foo', 'bar', 99));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo']);
-        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo']);
-        $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99]);
-        $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99]);
-
-        $this->assertTrue($repository->tags('taylor')->add('foo', 'bar', 99));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
-        $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
-
+        $this->assertFalse($repository->add('foo', 'duplicate', null));
+        $this->assertTrue($repository->add('tagged', 'bar', null, tags: ['taylor']));
+        $this->assertFalse($repository->add('tagged', 'duplicate', 99, tags: ['other']));
         $this->assertSame([], $this->dispatchedEvents);
     }
 
@@ -515,7 +448,7 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
 
-        $repository->tags('taylor')->put('foo', 'bar', ttl: null);
+        $repository->put('foo', 'bar', ttl: null, tags: ['taylor']);
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
 
@@ -535,13 +468,13 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99]);
 
-        $this->assertSame('bar', $repository->tags('taylor')->remember('foo', 99, function (): string {
+        $this->assertSame('bar', $repository->remember('tagged', 99, function (): string {
             return 'bar';
-        }));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
-        $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
+        }, tags: ['taylor']));
+        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'tagged', 'tags' => []]);
+        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'tagged', 'tags' => []]);
+        $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'tagged', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
+        $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'tagged', 'value' => 'bar', 'seconds' => 99, 'tags' => ['taylor']]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
@@ -559,13 +492,13 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
 
-        $this->assertSame('bar', $repository->tags('taylor')->remember('foo', null, function (): string {
+        $this->assertSame('bar', $repository->remember('tagged', null, function (): string {
             return 'bar';
-        }));
-        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
-        $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
+        }, tags: ['taylor']));
+        $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'tagged', 'tags' => []]);
+        $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'tagged', 'tags' => []]);
+        $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'tagged', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
+        $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'tagged', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
@@ -578,10 +511,6 @@ class CacheEventsTest extends TestCase
         $repository->forget('baz');
         $this->assertEventDispatched(ForgettingKey::class, ['storeName' => 'array', 'key' => 'baz']);
         $this->assertEventDispatched(KeyForgotten::class, ['storeName' => 'array', 'key' => 'baz']);
-
-        $repository->tags('taylor')->forget('baz');
-        $this->assertEventDispatched(ForgettingKey::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
-        $this->assertEventDispatched(KeyForgotten::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
@@ -624,14 +553,39 @@ class CacheEventsTest extends TestCase
         $repository = new Repository(new ArrayStore, ['store' => 'array']);
         $repository->setEventDispatcher($this->getCapturingDispatcher($events));
 
-        $repository->tags('missing')->flush();
-        $repository->tags('missing')->flush();
+        $repository->invalidateTags(['missing']);
+        $repository->invalidateTags(['missing']);
         $this->assertSame([
             CacheFlushing::class,
             CacheFlushed::class,
             CacheFlushing::class,
             CacheFlushed::class,
         ], array_map(get_class(...), $events));
+    }
+
+    public function testFailedTagInvalidationReportsTheNormalizedLabelsAndFailure(): void
+    {
+        $exception = new RuntimeException('Tag invalidation failed.');
+        $store = Double::for(TaggableStore::class)->strict();
+        $store->expects('supportsTags')->returns(true);
+        $store->expects('invalidateTags')->with(['users', '0'])->throws($exception);
+        $events = [];
+        $repository = new Repository($store, ['store' => 'indexed']);
+        $repository->setEventDispatcher($this->getCapturingDispatcher($events));
+
+        try {
+            $repository->invalidateTags(['users', '0', 'users']);
+            $this->fail('Expected tag invalidation to fail.');
+        } catch (RuntimeException $caught) {
+            $this->assertSame($exception, $caught);
+        }
+
+        $this->assertSame([CacheFlushing::class, CacheFlushFailed::class], array_map(get_class(...), $events));
+        foreach ($events as $event) {
+            $this->assertSame(['users', '0'], $event->tags);
+            $this->assertSame('indexed', $event->storeName);
+        }
+        $this->assertSame($exception, $events[1]->exception);
     }
 
     public function testFlushDispatchesFailureEventWithExactException(): void
@@ -780,13 +734,12 @@ class CacheEventsTest extends TestCase
     }
 
     /**
-     * Create a repository with ordinary and tagged cache entries.
+     * Create a repository containing a tagged entry.
      */
     protected function getRepository(Dispatcher $dispatcher): Repository
     {
         $repository = new Repository(new ArrayStore, ['store' => 'array']);
-        $repository->put('baz', 'qux', 99);
-        $repository->tags('taylor')->put('baz', 'qux', 99);
+        $repository->put('baz', 'qux', 99, tags: ['taylor']);
         $repository->setEventDispatcher($dispatcher);
 
         return $repository;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Passkeys;
 
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
@@ -34,6 +35,7 @@ trait PasskeyAuthenticatable
             if ($connection === null || $connection === '') {
                 $connection = $passkeyModel::getConnectionResolver()?->getDefaultConnection();
             }
+            ConnectionName::requireWritable($connection);
 
             // Resolve the credential store and owner before a surrounding connection scope can end.
             $type = $model->getMorphClass();

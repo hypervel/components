@@ -96,6 +96,7 @@ use Hypervel\Foundation\WorkerCachedMaintenanceMode;
 use Hypervel\Http\Request;
 use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Composer;
@@ -331,7 +332,7 @@ class FoundationServiceProvider extends ServiceProvider
         // JobAttempted events can drain it without recursively running the same job.
         // A canceled attempt skips deferred work, as every other canceled boundary does.
         $events->listen(function (JobAttempted $event) {
-            if ($event->connectionName === 'sync'
+            if (($event->job instanceof SyncJob && $event->job->runsInline)
                 || $event->canceled
                 || ! BaseContainer::getInstance()->resolvedScoped(DeferredCallbackCollection::class)
             ) {

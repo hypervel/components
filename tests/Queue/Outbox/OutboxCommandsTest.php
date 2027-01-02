@@ -162,6 +162,17 @@ class OutboxCommandsTest extends TestCase
         $this->assertSame(0, Artisan::call('queue:outbox-retry', ['uuid' => [$retry], '--database' => DB::connection()->getName()]));
     }
 
+    #[TestWith(['queue:outbox-retry all --database'])]
+    #[TestWith(['queue:outbox-forget message --force --database'])]
+    public function testBareDatabaseCannotSearchEveryOutboxSource(string $command): void
+    {
+        $repository = Double::for(DatabaseOutboxRepository::class)->strict();
+        $repository->expects('getDatabases')->never();
+        $this->app->instance(DatabaseOutboxRepository::class, $repository);
+        $this->assertSame(1, Artisan::call($command));
+        $this->assertStringContainsString('The --database option requires a value.', Artisan::output());
+    }
+
     public function testRetryRefusesCrossSourceUuidAmbiguityBeforeMutation(): void
     {
         $repository = Double::for(DatabaseOutboxRepository::class)->strict();

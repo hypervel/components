@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Auth\Notifications;
 
 use Closure;
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Auth\Passwords\PasswordBroker;
 use Hypervel\Auth\Passwords\PasswordBrokerManager;
 use Hypervel\Container\Container;
@@ -13,6 +14,7 @@ use Hypervel\Contracts\Config\Repository as ConfigContract;
 use Hypervel\Contracts\Mail\Mailable;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Notifications\Notification;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Lang;
 use Hypervel\Support\Facades\Password;
@@ -100,8 +102,9 @@ class ResetPassword extends Notification
         $broker = CoroutineContext::get(PasswordBroker::SENDING_BROKER_CONTEXT_KEY)
             ?? Password::getDefaultDriver();
 
-        return Container::getInstance()->make(ConfigContract::class)
-            ->integer("auth.passwords.{$broker}.expire", PasswordBrokerManager::DEFAULT_EXPIRE_MINUTES);
+        $settings = AuthConfig::broker(Container::getInstance()->make(ConfigContract::class), $broker);
+
+        return Arr::integer($settings ?? [], 'expire', PasswordBrokerManager::DEFAULT_EXPIRE_MINUTES);
     }
 
     /**

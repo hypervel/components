@@ -32,6 +32,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
@@ -54,22 +55,9 @@ class EloquentUserProviderCacheTest extends TestCase
 
     protected const string DEFAULT_KEY_PREFIX = EloquentUserProvider::DEFAULT_CACHE_PREFIX;
 
-    protected CacheManager $realCacheManager;
-
     protected CacheManager&DoubleInterface $cacheManager;
 
     protected ModelCacheCoordinator&DoubleInterface $cacheCoordinator;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->realCacheManager = $this->app->make(CacheManager::class);
-        $this->cacheManager = Double::for(CacheManager::class)->strict();
-        $this->cacheCoordinator = Double::for(ModelCacheCoordinator::class)->strict();
-        $this->app->instance('cache', $this->cacheManager);
-        $this->app->instance(ModelCacheCoordinator::class, $this->cacheCoordinator);
-    }
 
     protected function tearDown(): void
     {
@@ -103,6 +91,16 @@ class EloquentUserProviderCacheTest extends TestCase
                 'driver' => 'file',
                 'path' => $app->storagePath('framework/cache/data/auth'),
             ],
+            'database.connections.auth_secondary' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+            ],
+        ]);
+    }
+
+    protected function enableConfiguredProviders(ApplicationContract $app): void
+    {
+        $app->make('config')->set([
             'auth.providers.users' => [
                 'driver' => 'eloquent',
                 'model' => User::class,
@@ -111,6 +109,11 @@ class EloquentUserProviderCacheTest extends TestCase
                     'store' => 'auth-file',
                 ],
             ],
+            'auth.providers.admins' => [
+                'driver' => 'eloquent',
+                'model' => User::class,
+                'cache' => ['enabled' => true, 'store' => 'auth-file', 'prefix' => 'admins'],
+            ],
             'auth.providers.relationship_users' => [
                 'driver' => 'eloquent',
                 'model' => AuthCacheUser::class,
@@ -118,10 +121,6 @@ class EloquentUserProviderCacheTest extends TestCase
                     'enabled' => true,
                     'store' => 'auth-file',
                 ],
-            ],
-            'database.connections.auth_secondary' => [
-                'driver' => 'sqlite',
-                'database' => ':memory:',
             ],
         ]);
     }
@@ -151,6 +150,87 @@ class EloquentUserProviderCacheTest extends TestCase
     // ------------------------------------------------------------------
     // Cache invalidation — model events
     // ------------------------------------------------------------------
+
+    #[DefineEnvironment('enableConfiguredProviders')]
+    public function testCounterWriteInvalidatesCachedUserBeforeUpdatedListenersRun(): void
+    {
+        DB::statement('ALTER TABLE users ADD COLUMN points INTEGER NOT NULL DEFAULT 0');
+        $user = User::query()->firstOrFail();
+        $provider = $this->app->make('auth')->createUserProvider('users');
+        $this->assertSame(0, $provider->retrieveById($user->id)->points);
+        $observedName = null;
+        User::updated(static function (User $updated) use ($provider, &$observedName): void {
+            $observedName = $provider->retrieveById($updated->id)->name;
+        });
+
+        $user->increment('points', 1, ['name' => 'Updated']);
+
+        $this->assertSame('Updated', $observedName);
+    }
+
+    #[DefineEnvironment('enableConfiguredProviders')]
+    public function testConfiguredProvidersInvalidateBeforeTheFirstGuardLookup(): void
+    {
+        $cache = $this->app->make(CacheManager::class)->store('auth-file');
+        $user = User::query()->firstOrFail();
+        $key = $this->buildKey($user->getKey());
+        $adminKey = 'admins:' . User::class . ':' . $user->getKey();
+        $cache->put($key, $user, 300);
+        $cache->put($adminKey, $user, 300);
+
+        DB::beginTransaction();
+        $user->name = 'Rolled back';
+        $user->save();
+        DB::rollBack();
+        $this->assertTrue($cache->has($key));
+        $this->assertTrue($cache->has($adminKey));
+
+        DB::transaction(function () use ($cache, $user, $key): void {
+            $user->name = 'Committed';
+            $user->save();
+            $this->assertTrue($cache->has($key));
+        });
+        $this->assertFalse($cache->has($key));
+        $this->assertFalse($cache->has($adminKey));
+
+        $cache->put($key, $user, 300);
+        $user->delete();
+        $this->assertFalse($cache->has($key));
+
+        $this->app->make(ModelCacheCoordinator::class)->fill($cache, fn () => new User, $key, 300, fn () => null);
+        $this->assertTrue($cache->has($key));
+        User::forceCreate($user->getAttributes());
+        $this->assertFalse($cache->has($key));
+    }
+
+    #[DefineEnvironment('enableConfiguredProviders')]
+    #[TestWith(['id', false])]
+    #[TestWith(['email', false])]
+    #[TestWith(['email', true])]
+    public function testCachedUserIdentityMustBeLoadedAndStable(string $field, bool $missing): void
+    {
+        EloquentUserProvider::resolveUserCacheKeyUsing(
+            static fn (mixed $id): string => (string) $id,
+            scopeFields: [User::class => ['email']],
+        );
+        $stale = User::query()->firstOrFail();
+        $user = $missing ? User::query()->select('id')->firstOrFail() : User::query()->firstOrFail();
+        if (! $missing) {
+            $user->setAttribute($field, $field === 'id' ? 42 : 'changed@example.test');
+        }
+        $user->name = 'Changed';
+
+        foreach (['save', 'delete'] as $operation) {
+            try {
+                $user->{$operation}();
+                $this->fail('Expected an invalid cache identity to stop the write.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString("[{$field}]", $exception->getMessage());
+            }
+        }
+
+        $this->assertSame($stale->getAttributes(), $stale->fresh()->getAttributes());
+    }
 
     public function testCacheIsClearedOnUserSave(): void
     {
@@ -338,7 +418,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $this->assertSame(1, $resolverCalls);
     }
 
-    public function testModelEventInvalidationProvidesProviderModelAndUser(): void
+    public function testModelEventInvalidationProvidesOnlyDeclaredScopeFields(): void
     {
         $user = User::query()->firstOrFail();
         $received = [];
@@ -346,12 +426,12 @@ class EloquentUserProviderCacheTest extends TestCase
         EloquentUserProvider::resolveUserCacheKeyUsing(function (
             mixed $identifier,
             string $model,
-            ?Model $resolvedUser,
+            ?array $scope,
         ) use (&$received): string {
-            $received[] = [$identifier, $model, $resolvedUser];
+            $received[] = [$identifier, $model, $scope];
 
-            return 'owner:' . $resolvedUser?->getKey();
-        });
+            return 'owner:' . $scope['id'];
+        }, scopeFields: [User::class => ['id']]);
 
         $repo = $this->stubCache();
         $this->cacheCoordinator->expects('invalidate')
@@ -366,10 +446,10 @@ class EloquentUserProviderCacheTest extends TestCase
 
         $this->assertCount(2, $received);
 
-        foreach ($received as [$identifier, $model, $resolvedUser]) {
+        foreach ($received as [$identifier, $model, $scope]) {
             $this->assertSame($user->getAuthIdentifier(), $identifier);
             $this->assertSame(User::class, $model);
-            $this->assertSame($user, $resolvedUser);
+            $this->assertSame(['id' => $user->getKey()], $scope);
         }
     }
 
@@ -486,7 +566,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $exceptions->assertReported(fn (RuntimeException $reported) => $reported === $firstFailure);
     }
 
-    public function testChangingProviderModelKeepsBothModelKeyspacesInvalidatable(): void
+    public function testProvidersSharingAStoreInvalidateBothModelKeyspaces(): void
     {
         $user = User::query()->firstOrFail();
         $alternateUser = AuthCacheAlternateUser::query()->firstOrFail();
@@ -496,14 +576,13 @@ class EloquentUserProviderCacheTest extends TestCase
         $this->cacheCoordinator->expects('invalidate')
             ->with(Argument::same($repo), self::DEFAULT_KEY_PREFIX . ':' . AuthCacheAlternateUser::class . ':' . $alternateUser->getAuthIdentifier());
 
-        $provider = new EloquentUserProvider($this->app->make('hash'), User::class);
-        $provider->enableCache(null);
-        $provider->setModel(AuthCacheAlternateUser::class);
+        $this->makeCachedProvider();
+        (new EloquentUserProvider($this->app->make('hash'), AuthCacheAlternateUser::class))->enableCache(null);
 
         $user->name = 'Updated through the original model';
         $user->save();
 
-        $alternateUser->name = 'Updated through the replacement model';
+        $alternateUser->name = 'Updated through the alternate model';
         $alternateUser->save();
     }
 
@@ -567,24 +646,21 @@ class EloquentUserProviderCacheTest extends TestCase
     // Dispatcher ordering
     // ------------------------------------------------------------------
 
-    public function testEnableCacheSkipsListenerRegistrationWhenDispatcherAbsent(): void
+    public function testEnableCacheRequiresModelEventsBeforeEnablingCaching(): void
     {
         $this->stubCache();
-
-        // Drop the dispatcher, then enable caching. The provider should
-        // populate its descriptor but skip listener registration, leaving
-        // $cacheEventsRegistered untouched for this model.
         Model::unsetEventDispatcher();
-
         $provider = new EloquentUserProvider($this->app->make('hash'), User::class);
-        $provider->enableCache(null);
 
-        $reflection = new ReflectionClass(EloquentUserProvider::class);
-        $descriptors = $reflection->getStaticPropertyValue('cachedProviders');
-        $registered = $reflection->getStaticPropertyValue('cacheEventsRegistered');
+        try {
+            $provider->enableCache(null);
+            $this->fail('Caching without invalidation must fail.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('database provider', $exception->getMessage());
+        }
 
-        $this->assertArrayHasKey(User::class, $descriptors);
-        $this->assertArrayNotHasKey(User::class, $registered);
+        $this->assertFalse($provider->isCacheEnabled());
+        $this->assertSame([], (new ReflectionClass(EloquentUserProvider::class))->getStaticPropertyValue('cachedProviders'));
     }
 
     // ------------------------------------------------------------------
@@ -610,7 +686,7 @@ class EloquentUserProviderCacheTest extends TestCase
                 300,
                 Argument::type(Closure::class),
                 true,
-                Argument::type(Closure::class),
+                null,
             )
             ->resolves(function (CacheRepository $cache, Closure $source, string $key, int $ttl, Closure $read) use (&$fills, $user): Authenticatable {
                 return ++$fills === 1 ? $read() : $user;
@@ -631,6 +707,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $this->assertSame(1, $withQueryInvocations, 'withQuery callback should run only on the cache-miss fetch');
     }
 
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testAutomaticProviderClassCachesRootUserWithoutASecondQuery(): void
     {
         $provider = $this->makeRealCachedProvider();
@@ -653,6 +730,7 @@ class EloquentUserProviderCacheTest extends TestCase
     }
 
     #[DataProvider('cacheWarmth')]
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testUserCacheFollowsTransactionWritesAndRollback(bool $warm): void
     {
         $provider = $this->makeRealCachedProvider();
@@ -695,10 +773,10 @@ class EloquentUserProviderCacheTest extends TestCase
     }
 
     #[DefineEnvironment('allowConfiguredSerializableClass')]
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testConfiguredClassesUnionWithAutomaticProviderClasses(): void
     {
-        $this->app->instance('cache', $this->realCacheManager);
-        $store = $this->realCacheManager->build([
+        $store = $this->app->make(CacheManager::class)->build([
             'driver' => 'array',
             'serialize' => true,
         ]);
@@ -713,6 +791,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $this->assertInstanceOf(AuthConfiguredSerializableClass::class, $objects[1]);
     }
 
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testUndeclaredToOneRelationIsIncompleteAndOmittedFromArrayOutput(): void
     {
         $this->createRelationTables();
@@ -744,6 +823,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $this->assertArrayNotHasKey('profile', $second->toArray());
     }
 
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testUndeclaredToManyModelsRemainIncompleteInsideAutomaticCollection(): void
     {
         $this->createRelationTables();
@@ -775,6 +855,7 @@ class EloquentUserProviderCacheTest extends TestCase
     }
 
     #[DefineEnvironment('allowApplicationRelationClasses')]
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testDeclaredApplicationRelationsRoundTripCompletely(): void
     {
         $this->createRelationTables();
@@ -825,9 +906,6 @@ class EloquentUserProviderCacheTest extends TestCase
      */
     protected function makeRealCachedProvider(string $model = User::class): EloquentUserProvider
     {
-        $this->app->instance('cache', $this->realCacheManager);
-        $this->app->instance(ModelCacheCoordinator::class, new ModelCacheCoordinator($this->app));
-
         $provider = new EloquentUserProvider($this->app->make('hash'), $model);
         $provider->enableCache('auth-file');
 
@@ -868,6 +946,13 @@ class EloquentUserProviderCacheTest extends TestCase
 
     protected function stubCache(?string $name = null): CacheRepository&DoubleInterface
     {
+        if (! isset($this->cacheManager)) {
+            $this->cacheManager = Double::for(CacheManager::class)->strict();
+            $this->cacheCoordinator = Double::for(ModelCacheCoordinator::class)->strict();
+            $this->app->instance('cache', $this->cacheManager);
+            $this->app->instance(ModelCacheCoordinator::class, $this->cacheCoordinator);
+        }
+
         $repo = Double::for(CacheRepository::class)->strict();
         $repo->allows('getStore')->returns(Double::for(FileStore::class)->strict());
         $this->cacheManager->allows('store')->with($name)->returns($repo);

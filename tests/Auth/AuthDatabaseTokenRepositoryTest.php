@@ -16,6 +16,7 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Hashing\BcryptHasher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -66,6 +67,32 @@ class AuthDatabaseTokenRepositoryTest extends TestCase
         $this->insertToken($repo, 'email', 'token', CarbonImmutable::now()->subMinutes(10));
 
         $this->assertTrue($repo->exists($user, 'token'));
+    }
+
+    public function testResetValidationAndThrottlingIgnoreReplicaLag(): void
+    {
+        $repository = $this->getRepo();
+        $connection = $repository->getConnection();
+        $reader = $this->getRepo()->getConnection();
+        $connection->setReadPdo($reader->getPdo());
+        $user = $this->getUser('user@example.test');
+        $token = $repository->create($user);
+
+        $this->assertTrue($repository->recentlyCreatedToken($user));
+        $this->assertTrue($repository->exists($user, $token));
+        $reader->table('table')->insert((array) $connection->table('table')->useWritePdo()->first());
+        $repository->delete($user);
+
+        $this->assertFalse($repository->exists($user, $token));
+        $this->assertFalse($repository->recentlyCreatedToken($user));
+    }
+
+    public function testDirectReadConnectionCannotHoldPasswordResetTokens(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'app', 'read_write_type' => 'read']);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('app::read');
+        new DatabaseTokenRepository($connection, new BcryptHasher, 'table', 'key');
     }
 
     public function testExistReturnsFalseIfInvalidToken(): void
@@ -136,12 +163,14 @@ class AuthDatabaseTokenRepositoryTest extends TestCase
         $firstConnection = Double::for(Connection::class)->strict();
         $firstQuery = Double::for(Builder::class)->strict();
         $firstConnection->expects('table')->with('table')->returns($firstQuery);
+        $firstQuery->expects('useWritePdo');
         $firstQuery->expects('where')->with('created_at', '<', Argument::any());
         $firstQuery->expects('delete');
 
         $secondConnection = Double::for(Connection::class)->strict();
         $secondQuery = Double::for(Builder::class)->strict();
         $secondConnection->expects('table')->with('table')->returns($secondQuery);
+        $secondQuery->expects('useWritePdo');
         $secondQuery->expects('where')->with('created_at', '<', Argument::any());
         $secondQuery->expects('delete');
 
@@ -164,7 +193,8 @@ class AuthDatabaseTokenRepositoryTest extends TestCase
     {
         $connection = Double::for(Connection::class)->strict();
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('getDefaultConnection')->returns('users');
+        $resolver->expects('connection')->with('users')->returns($connection);
 
         $repository = new DatabaseTokenRepository($resolver, Double::for(Hasher::class)->strict(), 'table', 'key');
 

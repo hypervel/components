@@ -18,6 +18,7 @@ use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -42,6 +43,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Database\Fixtures\Enums\Bar;
 use Hypervel\Tests\Database\Fixtures\Models\Integration\Post as IgnoringTouchPost;
 use Hypervel\Tests\Database\Fixtures\Models\Integration\User as IgnoringTouchUser;
+use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Stringable;
 use UnitEnum;
@@ -1006,14 +1008,88 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame(7, $counter->fresh()->foo);
     }
 
-    public function testIncrementEachOnANonExistingModelUpdatesEveryRow(): void
+    public function testUnsavedModelCannotIncrementEveryRow(): void
     {
         Counter::create(['foo' => 1]);
         Counter::create(['foo' => 2]);
 
-        $this->assertSame(2, (new Counter)->incrementEach(['foo' => 1]));
+        try {
+            (new Counter)->incrementEach(['foo' => 1]);
+            $this->fail('An unsaved model updated counters.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('query()->incrementEach(', $exception->getMessage());
+        }
 
-        $this->assertSame([2, 3], Counter::orderBy('id')->pluck('foo')->all());
+        $this->assertSame([1, 2], Counter::orderBy('id')->pluck('foo')->all());
+    }
+
+    public function testCanceledCreationDoesNotIncrementUnrelatedRows(): void
+    {
+        Counter::create(['foo' => 7]);
+        Eloquent::setEventDispatcher(new Dispatcher);
+        Counter::creating(static fn () => false);
+
+        $counter = Counter::incrementOrCreate(['name' => 'missing'], 'foo');
+
+        $this->assertFalse($counter->exists);
+        $this->assertSame([7], Counter::pluck('foo')->all());
+    }
+
+    public function testRelatedWritesUseTheConnectionThatSelectedTheRows(): void
+    {
+        User::create(['id' => 1, 'email' => 'user@example.com']);
+        User::on('second_connection')->create(['id' => 1, 'email' => 'other@example.com']);
+        $user = new User(['id' => 1]);
+        $friends = $user->friends();
+        $posts = $user->posts();
+
+        $this->db->getDatabaseManager()->usingConnection('second_connection', static function () use ($friends, $posts): void {
+            $friends->firstOrCreate(['email' => 'other@example.com']);
+            $posts->firstOrCreate(['name' => 'first']);
+            $posts->forceCreate(['name' => 'second']);
+            $posts->save(new Post(['name' => 'third']));
+            $posts->make(['name' => 'fourth'])->save();
+        });
+
+        $this->assertSame(['other@example.com'], $friends->pluck('email')->all());
+        $this->assertSame(['first', 'second', 'third', 'fourth'], $posts->orderBy('id')->pluck('name')->all());
+        $this->assertSame(0, Post::on('second_connection')->count());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCreatedListenerSeesTheInsertConnection(bool $ignore): void
+    {
+        Eloquent::setEventDispatcher(new Dispatcher);
+        $connection = null;
+        User::created(static function (User $user) use (&$connection): void {
+            $connection = $user->getConnectionName();
+        });
+        $user = new User(['email' => 'user@example.com']);
+
+        $this->db->getDatabaseManager()->usingConnection(
+            'second_connection',
+            static fn () => $ignore ? $user->saveOrIgnore() : $user->save(),
+        );
+
+        $this->assertSame('second_connection', $connection);
+    }
+
+    public function testCanceledSavesCannotAttachAnExistingRowWithTheSameKey(): void
+    {
+        $user = User::create(['email' => 'user@example.com']);
+        $other = User::create(['email' => 'other@example.com']);
+        $friends = $user->friends();
+        Eloquent::setEventDispatcher(new Dispatcher);
+        User::creating(static fn (User $friend) => $friend->email !== 'blocked@example.com');
+        $blocked = ['id' => $other->id, 'email' => 'blocked@example.com'];
+
+        $this->assertFalse($friends->save(new User($blocked)));
+        $this->assertFalse($friends->forceCreate($blocked)->exists);
+        [$rejected, $created] = $friends->createMany([$blocked, ['email' => 'friend@example.com']]);
+
+        $this->assertFalse($rejected->exists);
+        $this->assertSame([$created->id], $friends->allRelatedIds()->all());
     }
 
     public function testIncrementAndDecrementFireModelEvents(): void
@@ -1027,10 +1103,10 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $counter->decrementEach(['foo' => 1]);
 
         $this->assertSame([
-            'eloquent.updating', 'eloquent.updated',
-            'eloquent.updating', 'eloquent.updated',
-            'eloquent.updating', 'eloquent.updated',
-            'eloquent.updating', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
         ], $events->getArrayCopy());
     }
 
@@ -1798,10 +1874,12 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
     public function testCreatingModelWithEmptyAttributes(): void
     {
-        $model = NonIncrementing::create([]);
+        Eloquent::setEventDispatcher(new Dispatcher);
+        NonIncrementing::saved(fn () => $this->fail('An empty insert fired the saved event.'));
 
-        $this->assertFalse($model->exists);
-        $this->assertFalse($model->wasRecentlyCreated);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('non-incrementing model without attributes');
+        NonIncrementing::create([]);
     }
 
     public function testChunk(): void
@@ -3598,6 +3676,29 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame('2020-09-11 00:00:00.000000', $date->format('Y-m-d H:i:s.u'), 'the date should respect the whole format');
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testResavingAnInsertedChildTouchesItsOwnerOnce(bool $touch): void
+    {
+        $owner = TouchingUser::create(['id' => 1, 'email' => 'owner@example.com']);
+        Eloquent::setEventDispatcher(new Dispatcher);
+        TouchingUser::saved(static function (): void {});
+        TouchingPost::created(static function (TouchingPost $post) use ($touch): void {
+            $post->name = 'Updated';
+            $post->save(['touch' => $touch]);
+            $post->name = 'Pending';
+        });
+
+        $connection = $owner->getConnection();
+        $connection->enableQueryLog();
+        $post = TouchingPost::create(['name' => 'Initial', 'user_id' => 1]);
+
+        // Insert and update the post, then touch and load the owner for its listener.
+        $this->assertCount(4, $connection->getQueryLog());
+        $this->assertSame('Updated', $post->fresh()->name);
+        $this->assertTrue($post->isDirty('name'));
+    }
+
     public function testUpdatingChildModelTouchesParent(): void
     {
         $before = CarbonImmutable::now();
@@ -3632,6 +3733,55 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $this->assertTrue($future->isSameDay($post->fresh()->updated_at), 'It is not touching models related timestamps.');
         $this->assertTrue($future->isSameDay($user->fresh()->updated_at), 'It is not touching models related timestamps.');
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testTouchFollowsTheCurrentOwnerWithoutLoadingTheLeaf(bool $preload): void
+    {
+        $previous = TouchingUser::create(['email' => 'first@example.com']);
+        $current = TouchingUser::create(['email' => 'second@example.com']);
+        $post = TouchingPost::create(['name' => 'Post', 'user_id' => $previous->id]);
+        $comment = TouchingComment::create(['content' => 'Comment', 'post_id' => $post->id])->fresh();
+        if ($preload) {
+            $comment->load('post.user');
+        }
+
+        TouchingPost::whereKey($post->id)->update(['user_id' => $current->id]);
+        CarbonImmutable::setTestNow($future = CarbonImmutable::now()->addDay());
+        $connection = $comment->getConnection();
+        $connection->enableQueryLog();
+        $comment->touch();
+
+        $queries = $connection->getQueryLog();
+        $this->assertTrue($future->isSameDay($current->fresh()->updated_at));
+        $this->assertFalse($future->isSameDay($previous->fresh()->updated_at));
+        $this->assertCount(4, $queries);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testOnlyStoredOwnersCanPropagateConditionalTouches(bool $hasPost): void
+    {
+        $user = TouchingUser::create(['email' => 'owner@example.com']);
+        if ($hasPost) {
+            TouchingPost::create(['id' => 1, 'name' => 'Post', 'user_id' => $user->id]);
+        } else {
+            Eloquent::setEventDispatcher(new Dispatcher);
+            ConditionalTouchingPost::saved(fn () => $this->fail('The default post was never saved.'));
+        }
+
+        $comment = new class extends TouchingComment {
+            public function post(): BelongsTo
+            {
+                return $this->belongsTo(ConditionalTouchingPost::class, 'post_id')->withDefault();
+            }
+        };
+        $comment->post_id = 1;
+        CarbonImmutable::setTestNow($future = CarbonImmutable::now()->addDay());
+        $comment->touchOwners();
+
+        $this->assertSame($hasPost, $future->isSameDay($user->fresh()->updated_at));
     }
 
     public function testTouchingIsSkippedWhenTheOwnerDoesNotExist(): void
@@ -4595,6 +4745,16 @@ class TouchingPost extends Eloquent
     public function user()
     {
         return $this->belongsTo(TouchingUser::class, 'user_id');
+    }
+}
+
+class ConditionalTouchingPost extends TouchingPost
+{
+    protected array $touches = [];
+
+    public function getTouchedRelations(): array
+    {
+        return $this->user_id ? ['user'] : [];
     }
 }
 

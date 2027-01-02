@@ -16,6 +16,7 @@ use Hypervel\Telescope\IncomingExceptionEntry;
 use Hypervel\Telescope\Storage\DatabaseEntriesRepository;
 use Hypervel\Telescope\Storage\EntryQueryOptions;
 use Hypervel\Tests\Telescope\FeatureTestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JsonException;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -30,6 +31,14 @@ use function str_starts_with;
 
 class DatabaseEntriesRepositoryTest extends FeatureTestCase
 {
+    #[TestWith([' '])]
+    #[TestWith(['testing::read'])]
+    public function testStorageRequiresAWritableConnection(string $name): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new DatabaseEntriesRepository($name);
+    }
+
     public function testFindEntryByUuid(): void
     {
         $entry = EntryModelFactory::new()->create();
@@ -440,6 +449,32 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
                 DB::table('telescope_entries')->where('uuid', $entry->uuid)->value('content'),
             );
         }
+    }
+
+    public function testExceptionCountsAndUpdatesSeeEntriesMissingFromTheReplica(): void
+    {
+        config([
+            'database.connections.telemetry' => ['driver' => 'sqlite', 'database' => ':memory:'],
+            'telescope.storage.database.connection' => 'telemetry',
+        ]);
+        (require __DIR__ . '/../../../src/telescope/database/migrations/2025_02_08_000000_create_telescope_entries_table.php')->up();
+        $connection = DB::connection('telemetry');
+        $repository = new DatabaseEntriesRepository('telemetry');
+        $repository->store(collect([$this->exceptionEntry((string) Str::uuid(), 1)]));
+        $connection->setReadPdo(DB::connection()->getPdo());
+
+        try {
+            $second = $this->exceptionEntry((string) Str::uuid(), 1);
+            $repository->store(collect([$second]));
+            $failed = $repository->update(collect([new EntryUpdate($second->uuid, EntryType::EXCEPTION, ['handled' => true])]));
+            $this->assertEmpty($failed);
+        } finally {
+            $connection->setReadPdo(null);
+        }
+
+        $content = Json::decode($connection->table('telescope_entries')->where('uuid', $second->uuid)->value('content'));
+        $this->assertSame(2, $content['occurrences']);
+        $this->assertTrue($content['handled']);
     }
 
     public function testStoreExceptionsAggregatesFamiliesWithinEachChunk(): void

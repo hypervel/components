@@ -42,6 +42,7 @@ $_SERVER['APP_RUNNING_IN_CONSOLE'] = 'false';
 $app = TestbenchApplication::create();
 
 $config = $app->make('config');
+$config->set('auth.guards', ['admin.api' => $config->array('auth.guards.web')] + $config->array('auth.guards'));
 $config->set('server.mode', SWOOLE_BASE);
 $config->set('server.servers', [[
     'name' => 'http-integration',
@@ -184,6 +185,13 @@ $router->get('/cookies', function (): Response {
     $response->headers->setCookie(
         Cookie::create('raw', 'a%2Fb')->withRaw()->withPartitioned()
     );
+
+    return $response;
+});
+$router->get('/remember-cookie', function (Request $request) use ($app): Response {
+    $name = $app->make('auth')->guard('admin.api')->getRecallerName();
+    $response = new Response($request->cookies->get($name));
+    $response->headers->setCookie(Cookie::create($name, 'remembered'));
 
     return $response;
 });

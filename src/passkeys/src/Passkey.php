@@ -73,7 +73,7 @@ class Passkey extends Model
      */
     public function user(): MorphTo
     {
-        return $this->morphTo('user');
+        return $this->morphTo('user', inheritConnection: false);
     }
 
     /**

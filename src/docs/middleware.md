@@ -129,7 +129,9 @@ use Hypervel\Foundation\Configuration\Middleware;
 })
 ```
 
-The `$middleware` object provided to the `withMiddleware` closure is an instance of `Hypervel\Foundation\Configuration\Middleware` and is responsible for managing the middleware assigned to your application's routes. The `append` method adds the middleware to the end of the list of global middleware. If you would like to add a middleware to the beginning of the list, you should use the `prepend` method.
+`withMiddleware()` runs its callback while building the application, before Hypervel loads `.env` and configuration. If you need configuration values, read them in a callback that runs later, such as the one accepted by `trustHosts()`, or configure the middleware in a service provider's `boot()` method.
+
+Use `append()` to add middleware at the end of the global stack or `prepend()` to add it at the beginning.
 
 If a middleware needs to run at a specific point in Hypervel's default global middleware stack, you may use the `insertBefore` and `insertAfter` methods. Both methods accept the middleware already in the stack that you want to position against, followed by the middleware you want to insert:
 
@@ -410,7 +412,9 @@ use Hypervel\Foundation\Configuration\Middleware;
 })
 ```
 
-Once the middleware alias has been defined in your application's `bootstrap/app.php` file, you may use the alias when assigning the middleware to routes:
+Each `alias()` call adds to the existing aliases. If you register the same name twice, the last registration wins.
+
+Use the alias to assign middleware to a route.
 
 ```php
 Route::get('/profile', function () {

@@ -18,7 +18,6 @@ use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\SwooleStore;
-use Hypervel\Cache\TaggedCache;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
@@ -27,6 +26,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -55,6 +55,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Model::setEventDispatcher(new Dispatcher);
 
         $container = Container::setInstance(new Container);
         $this->cacheManager = Double::for(CacheManager::class)->strict();
@@ -75,7 +76,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $this->cacheManager->expects('store')->never();
 
         $user = Double::for(Authenticatable::class)->strict();
-        $provider = $this->providerExpectingDbFetch($user, 42, useWritePdo: false);
+        $provider = $this->providerExpectingDbFetch($user, 42);
 
         $this->assertSame($user, $provider->retrieveById(42));
     }
@@ -90,7 +91,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $user = Double::for(Authenticatable::class)->strict();
         $key = $this->buildDefaultKey(42);
 
-        $this->expectCoordinatorFill($repo, $key, $user, readSource: true, expectedWriter: $repo);
+        $this->expectCoordinatorFill($repo, $key, $user, readSource: true);
 
         $provider = $this->providerExpectingDbFetch($user, 42);
         $provider->enableCache(null);
@@ -116,7 +117,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $repo = $this->stubCache(RedisStore::class);
         $key = $this->buildDefaultKey(999);
 
-        $this->expectCoordinatorFill($repo, $key, null, readSource: true, expectedWriter: $repo);
+        $this->expectCoordinatorFill($repo, $key, null, readSource: true);
 
         $provider = $this->providerExpectingDbFetch(null, 999);
         $provider->enableCache(null);
@@ -143,12 +144,9 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $expectedUser = Double::for(Authenticatable::class)->strict();
         $model = Double::for(User::class)->strict();
-        $builder = Double::for(Builder::class)->strict();
-        $queryBuilder = Double::for(QueryBuilder::class)->strict();
-        $queryBuilder->expects('getConnection')->returns(Double::for(Connection::class)->strict());
+        $builder = $this->writerBuilder(credentials: true);
         $model->expects('newQuery')->returns($builder);
         $builder->expects('where')->with('username', 'u');
-        $builder->expects('getQuery')->returns($queryBuilder);
         $builder->expects('first')->returns($expectedUser);
 
         $provider = $this->providerMock();
@@ -166,7 +164,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $user = Double::for(Authenticatable::class)->strict();
         $user->expects('getRememberToken')->returns('tok');
         $model = Double::for(User::class)->strict();
-        $builder = Double::for(Builder::class)->strict();
+        $builder = $this->writerBuilder();
         $model->expects('newQuery')->returns($builder);
         $model->expects('getAuthIdentifierName')->returns('id');
         $builder->expects('where')->with('id', 1)->returns($builder);
@@ -242,9 +240,9 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         EloquentUserProvider::resolveUserCacheKeyUsing(function (
             mixed $identifier,
             string $model,
-            ?Model $user,
+            ?array $scope,
         ) use (&$received): string {
-            $received = [$identifier, $model, $user];
+            $received = [$identifier, $model, $scope];
 
             return (string) $identifier;
         });
@@ -278,7 +276,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $this->assertSame($user, $provider->retrieveById(42));
     }
 
-    public function testChangingTheModelUsesTheNewModelCacheKeyspace(): void
+    public function testProviderUsesItsOwnModelCacheKeyspace(): void
     {
         $repo = $this->stubCache(RedisStore::class);
         $this->expectCoordinatorFill(
@@ -287,22 +285,21 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             Double::for(Authenticatable::class)->strict(),
         );
 
-        $provider = $this->providerWithoutDbFetch();
+        $provider = $this->providerMock(EloquentCacheProviderAlternateUserStub::class);
+        $provider->expects($this->never())->method('createModel');
         $provider->enableCache(null);
-        $provider->setModel(EloquentCacheProviderAlternateUserStub::class);
 
         $provider->retrieveById(42);
     }
 
-    public function testChangingTheModelRegistersDeduplicatedDescriptorsForBothKeyspaces(): void
+    public function testProvidersDeduplicateDescriptorsWithinEachModelKeyspace(): void
     {
         $this->stubCache(RedisStore::class);
-        $provider = $this->providerWithoutDbFetch();
-        $provider->enableCache(null);
-
-        $provider->setModel(EloquentCacheProviderAlternateUserStub::class);
-        $provider->setModel(EloquentCacheProviderAlternateUserStub::class);
-        $provider->setModel(self::MODEL);
+        $hasher = Double::for(Hasher::class)->strict();
+        foreach ([self::MODEL, EloquentCacheProviderAlternateUserStub::class] as $model) {
+            (new EloquentUserProvider($hasher, $model))->enableCache(null);
+            (new EloquentUserProvider($hasher, $model))->enableCache(null);
+        }
 
         $descriptors = (new ReflectionClass(EloquentUserProvider::class))
             ->getStaticPropertyValue('cachedProviders');
@@ -420,7 +417,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             ->throws(new InvalidArgumentException('does not support cache store'));
 
         $user = Double::for(Authenticatable::class)->strict();
-        $provider = $this->providerExpectingDbFetch($user, 42, useWritePdo: false);
+        $provider = $this->providerExpectingDbFetch($user, 42);
 
         try {
             $provider->enableCache(null);
@@ -433,9 +430,8 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $reflection = new ReflectionClass(EloquentUserProvider::class);
         $descriptors = $reflection->getStaticPropertyValue('cachedProviders');
-        $registered = $reflection->getStaticPropertyValue('cacheEventsRegistered');
         $this->assertArrayNotHasKey(self::MODEL, $descriptors);
-        $this->assertArrayNotHasKey(self::MODEL, $registered);
+        $this->assertFalse(Model::getEventDispatcher()->hasListeners('eloquent.saved: ' . self::MODEL));
 
         // Provider still falls through to the DB path on retrieveById.
         $this->assertSame($user, $provider->retrieveById(42));
@@ -453,7 +449,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             ->resolves(function () use (&$sequence): void {
                 $sequence[] = 'model';
             });
-        $this->storeValidator->expects('validateAnyModeTags')
+        $this->storeValidator->expects('validateTags')
             ->with(Argument::same($repo), 'Auth user cache for model [' . self::MODEL . ']')
             ->resolves(function () use (&$sequence): void {
                 $sequence[] = 'tags';
@@ -486,9 +482,9 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         EloquentUserProvider::resolveUserCacheKeyUsing(function (
             mixed $identifier,
             string $model,
-            ?Model $user,
+            ?array $scope,
         ) use (&$received): string {
-            $received = [$identifier, $model, $user];
+            $received = [$identifier, $model, $scope];
 
             return "tenant:{$identifier}";
         });
@@ -523,7 +519,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
     public function testFlushStateClearsAllStaticState(): void
     {
-        EloquentUserProvider::resolveUserCacheKeyUsing(fn (mixed $id): string => (string) $id);
+        EloquentUserProvider::resolveUserCacheKeyUsing(fn (mixed $id): string => (string) $id, [self::MODEL => ['id']]);
 
         $this->stubCache(RedisStore::class);
         $provider = $this->providerWithoutDbFetch();
@@ -536,7 +532,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $this->assertNull($reflection->getStaticPropertyValue('cacheKeyResolver'));
         $this->assertSame([], $reflection->getStaticPropertyValue('cachedProviders'));
-        $this->assertSame([], $reflection->getStaticPropertyValue('cacheEventsRegistered'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('cacheScopeFields'));
     }
 
     // ------------------------------------------------------------------
@@ -551,13 +547,15 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $provider = $this->providerWithoutDbFetch();
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The auth user cache tags must contain only strings.');
+        $this->expectExceptionMessageIs('The auth user cache tags must be a list of non-empty strings.');
 
         $provider->enableCache(null, tags: $tags);
     }
 
     public static function invalidCacheTagsProvider(): iterable
     {
+        yield 'empty name' => [['']];
+        yield 'not a list' => [['key' => 'users']];
         yield 'integer' => [[123]];
         yield 'null' => [[null]];
         yield 'mixed' => [['auth_users', true]];
@@ -566,7 +564,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     public function testEnableCacheAcceptsTagsWhenValidationPasses(): void
     {
         $repo = $this->stubCache(RedisStore::class);
-        $this->storeValidator->expects('validateAnyModeTags')
+        $this->storeValidator->expects('validateTags')
             ->with(Argument::same($repo), 'Auth user cache for model [' . self::MODEL . ']');
 
         $provider = $this->providerWithoutDbFetch();
@@ -575,17 +573,17 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $this->assertTrue($provider->isCacheEnabled());
     }
 
-    public function testEnableCacheRejectsTagsWithAllModeStore(): void
+    public function testEnableCacheRejectsTagsOnPlainRedis(): void
     {
         $repo = $this->stubCache(RedisStore::class);
-        $this->storeValidator->expects('validateAnyModeTags')
+        $this->storeValidator->expects('validateTags')
             ->with(Argument::same($repo), 'Auth user cache for model [' . self::MODEL . ']')
-            ->throws(new InvalidArgumentException('TagMode::Any is required.'));
+            ->throws(new InvalidArgumentException('Enable tags on the Redis cache store.'));
 
         $provider = $this->providerWithoutDbFetch();
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/TagMode::Any/');
+        $this->expectExceptionMessageMatches('/Enable tags/');
 
         $provider->enableCache(null, tags: ['auth_users']);
     }
@@ -594,7 +592,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     public function testEnableCacheRejectsTagsWithNonTaggableStore(string $storeClass): void
     {
         $repo = $this->stubCache($storeClass);
-        $this->storeValidator->expects('validateAnyModeTags')
+        $this->storeValidator->expects('validateTags')
             ->with(Argument::same($repo), 'Auth user cache for model [' . self::MODEL . ']')
             ->throws(new InvalidArgumentException('The cache store does not support tags.'));
 
@@ -613,15 +611,13 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         yield 'Swoole' => [SwooleStore::class];
     }
 
-    public function testRetrieveByIdMissUsesTaggedRepoForPutWhenTagsConfigured(): void
+    public function testMissPublishesStaticTagsWithoutAResolver(): void
     {
         $plainRepo = $this->stubCache(RedisStore::class);
-        $taggedRepo = Double::for(TaggedCache::class)->strict();
         $user = Double::for(Authenticatable::class)->strict();
         $key = $this->buildDefaultKey(42);
 
-        $plainRepo->expects('tags')->with(['auth_users'])->returns($taggedRepo);
-        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true, expectedWriter: $taggedRepo);
+        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true, expectedTags: ['auth_users']);
 
         $provider = $this->providerExpectingDbFetch($user, 42);
         $provider->enableCache(null, tags: ['auth_users']);
@@ -629,13 +625,13 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $this->assertSame($user, $provider->retrieveById(42));
     }
 
-    public function testRetrieveByIdUsesTaggedRepoWhenTagsConfigured(): void
+    public function testHitDoesNotResolveTags(): void
     {
         $plainRepo = $this->stubCache(RedisStore::class);
         $user = Double::for(Authenticatable::class)->strict();
 
-        $plainRepo->expects('tags')->never();
-        $this->expectCoordinatorFill($plainRepo, $this->buildDefaultKey(42), $user);
+        EloquentUserProvider::resolveUserCacheTagsUsing(fn () => self::fail('A cache hit must not resolve tags.'));
+        $this->expectCoordinatorFill($plainRepo, $this->buildDefaultKey(42), $user, expectResolver: true);
 
         $provider = $this->providerWithoutDbFetch();
         $provider->enableCache(null, tags: ['auth_users']);
@@ -649,7 +645,6 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $this->cacheCoordinator->expects('invalidate')
             ->with(Argument::same($plainRepo), $this->buildDefaultKey(42));
-        $plainRepo->expects('tags')->never();
 
         $provider = $this->providerForCacheClear();
         $provider->enableCache(null, tags: ['auth_users']);
@@ -662,28 +657,10 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         EloquentUserProvider::resolveUserCacheTagsUsing(fn (): array => ['scope:a']);
 
         $plainRepo = $this->stubCache(RedisStore::class);
-        $taggedRepo = Double::for(TaggedCache::class)->strict();
         $user = Double::for(Authenticatable::class)->strict();
         $key = $this->buildDefaultKey(42);
 
-        $plainRepo->expects('tags')->with(['auth_users', 'scope:a'])->returns($taggedRepo);
-        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true, expectedWriter: $taggedRepo);
-
-        $provider = $this->providerExpectingDbFetch($user, 42);
-        $provider->enableCache(null, tags: ['auth_users']);
-
-        $provider->retrieveById(42);
-    }
-
-    public function testEffectiveTagsAreJustStaticWhenNoResolver(): void
-    {
-        $plainRepo = $this->stubCache(RedisStore::class);
-        $taggedRepo = Double::for(TaggedCache::class)->strict();
-        $user = Double::for(Authenticatable::class)->strict();
-        $key = $this->buildDefaultKey(42);
-
-        $plainRepo->expects('tags')->with(['auth_users'])->returns($taggedRepo);
-        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true, expectedWriter: $taggedRepo);
+        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true, expectedTags: ['auth_users', 'scope:a']);
 
         $provider = $this->providerExpectingDbFetch($user, 42);
         $provider->enableCache(null, tags: ['auth_users']);
@@ -701,34 +678,26 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         });
 
         $plainRepo = $this->stubCache(RedisStore::class);
-        $taggedRepo1 = Double::for(TaggedCache::class)->strict();
-        $taggedRepo2 = Double::for(TaggedCache::class)->strict();
         $user1 = Double::for(Authenticatable::class)->strict();
         $user2 = Double::for(Authenticatable::class)->strict();
         $key1 = $this->buildDefaultKey(42);
         $key2 = $this->buildDefaultKey(43);
 
-        $plainRepo->expects('tags')->with(['auth_users', 'scope:1'])->returns($taggedRepo1);
-        $plainRepo->expects('tags')->with(['auth_users', 'scope:2'])->returns($taggedRepo2);
-        $this->expectCoordinatorFill($plainRepo, $key1, $user1, readSource: true, expectedWriter: $taggedRepo1);
-        $this->expectCoordinatorFill($plainRepo, $key2, $user2, readSource: true, expectedWriter: $taggedRepo2);
+        $this->expectCoordinatorFill($plainRepo, $key1, $user1, readSource: true, expectedTags: ['auth_users', 'scope:1']);
+        $this->expectCoordinatorFill($plainRepo, $key2, $user2, readSource: true, expectedTags: ['auth_users', 'scope:2']);
 
         // Set up two DB fetches with distinct models/IDs.
         $model1 = Double::for(User::class)->strict();
-        $query1 = Double::for(QueryBuilder::class)->strict();
-        $builder1 = Double::for(new Builder($query1))->passthru();
+        $builder1 = $this->writerBuilder();
         $model1->expects('newQuery')->returns($builder1);
         $model1->expects('getAuthIdentifierName')->returns('id');
-        $query1->expects('useWritePdo');
         $builder1->expects('where')->with('id', 42)->returns($builder1);
         $builder1->expects('first')->returns($user1);
 
         $model2 = Double::for(User::class)->strict();
-        $query2 = Double::for(QueryBuilder::class)->strict();
-        $builder2 = Double::for(new Builder($query2))->passthru();
+        $builder2 = $this->writerBuilder();
         $model2->expects('newQuery')->returns($builder2);
         $model2->expects('getAuthIdentifierName')->returns('id');
-        $query2->expects('useWritePdo');
         $builder2->expects('where')->with('id', 43)->returns($builder2);
         $builder2->expects('first')->returns($user2);
 
@@ -755,8 +724,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $user = Double::for(Authenticatable::class)->strict();
         $key = $this->buildDefaultKey(42);
 
-        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true, expectedWriter: $plainRepo);
-        $plainRepo->expects('tags')->never();
+        $this->expectCoordinatorFill($plainRepo, $key, $user, readSource: true);
 
         $provider = $this->providerExpectingDbFetch($user, 42);
         $provider->enableCache(null);
@@ -781,12 +749,12 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     public function testEnableCacheLeavesProviderInDisabledStateWhenTagValidationFails(): void
     {
         $repo = $this->stubCache(RedisStore::class);
-        $this->storeValidator->expects('validateAnyModeTags')
+        $this->storeValidator->expects('validateTags')
             ->with(Argument::same($repo), 'Auth user cache for model [' . self::MODEL . ']')
-            ->throws(new InvalidArgumentException('TagMode::Any is required.'));
+            ->throws(new InvalidArgumentException('Enable tags on the Redis cache store.'));
 
         $user = Double::for(Authenticatable::class)->strict();
-        $provider = $this->providerExpectingDbFetch($user, 42, useWritePdo: false);
+        $provider = $this->providerExpectingDbFetch($user, 42);
 
         try {
             $provider->enableCache(null, tags: ['auth_users']);
@@ -799,9 +767,8 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $reflection = new ReflectionClass(EloquentUserProvider::class);
         $descriptors = $reflection->getStaticPropertyValue('cachedProviders');
-        $registered = $reflection->getStaticPropertyValue('cacheEventsRegistered');
         $this->assertArrayNotHasKey(self::MODEL, $descriptors);
-        $this->assertArrayNotHasKey(self::MODEL, $registered);
+        $this->assertFalse(Model::getEventDispatcher()->hasListeners('eloquent.saved: ' . self::MODEL));
 
         // Provider still falls through to the DB path on retrieveById.
         $this->assertSame($user, $provider->retrieveById(42));
@@ -809,44 +776,41 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
     public function testRecallingEnableCacheWithoutTagsClearsPreviousTagState(): void
     {
-        // First call uses a Redis store in any-mode (tag-valid), second
-        // call uses a plain Redis store (no tags). Set up both upfront so
-        // the cache manager returns them in sequence from store(null).
-        $store1 = Double::for(RedisStore::class)->strict();
-        $repo1 = Double::for(CacheRepository::class)->strict();
-        $repo1->allows('getStore')->returns($store1);
-
-        $store2 = Double::for(RedisStore::class)->strict();
-        $repo2 = Double::for(CacheRepository::class)->strict();
-        $repo2->allows('getStore')->returns($store2);
-
-        $this->cacheManager->allows('store')->with(null)->returns($repo1, $repo2);
-
+        $cache = $this->stubCache(RedisStore::class);
         $provider = $this->providerWithoutDbFetch();
+        $user = Double::for(Authenticatable::class)->strict();
+        $this->expectCoordinatorFill($cache, $this->buildDefaultKey(42), $user, expectedTags: ['auth_users']);
+        $this->expectCoordinatorFill($cache, $this->buildDefaultKey(43), $user);
+
         $provider->enableCache(null, tags: ['auth_users']);
-
-        $reflection = new ReflectionClass(EloquentUserProvider::class);
-        $cacheTagsProp = $reflection->getProperty('cacheTags');
-        $this->assertSame(['auth_users'], $cacheTagsProp->getValue($provider));
-
-        // Re-enable without tags — previous tag state must not survive.
+        $this->assertSame($user, $provider->retrieveById(42));
         $provider->enableCache(null);
-
-        $this->assertNull($cacheTagsProp->getValue($provider));
+        $this->assertSame($user, $provider->retrieveById(43));
     }
 
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
-    protected function providerMock(): EloquentUserProvider&MockObject
+    protected function providerMock(string $model = self::MODEL): EloquentUserProvider&MockObject
     {
         $hasher = Double::for(Hasher::class)->strict();
 
         return $this->getMockBuilder(EloquentUserProvider::class)
             ->onlyMethods(['createModel'])
-            ->setConstructorArgs([$hasher, self::MODEL])
+            ->setConstructorArgs([$hasher, $model])
             ->getMock();
+    }
+
+    private function writerBuilder(bool $credentials = false): Builder&DoubleInterface
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('getNameWithReadWriteType')->returns('auth');
+        $query = Double::for(QueryBuilder::class)->strict();
+        $query->expects('getConnection')->times($credentials ? 2 : 1)->returns($connection);
+        $query->expects('useWritePdo');
+
+        return Double::for(new Builder($query))->passthru();
     }
 
     /**
@@ -856,18 +820,11 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     protected function providerExpectingDbFetch(
         ?Authenticatable $user,
         mixed $id,
-        bool $useWritePdo = true,
     ): EloquentUserProvider&MockObject {
         $model = Double::for(User::class)->strict();
-        $query = Double::for(QueryBuilder::class)->strict();
-        $builder = Double::for(new Builder($query))->passthru();
+        $builder = $this->writerBuilder();
         $model->expects('newQuery')->returns($builder);
         $model->expects('getAuthIdentifierName')->returns('id');
-        if ($useWritePdo) {
-            $query->expects('useWritePdo');
-        } else {
-            $query->expects('useWritePdo')->never();
-        }
         $builder->expects('where')->with('id', $id)->returns($builder);
         $builder->expects('first')->returns($user);
 
@@ -904,7 +861,8 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         string $key,
         mixed $result,
         bool $readSource = false,
-        ?CacheRepository $expectedWriter = null,
+        ?array $expectedTags = null,
+        bool $expectResolver = false,
     ): void {
         $this->cacheCoordinator->expects('fill')
             ->with(
@@ -914,7 +872,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
                 300,
                 Argument::type(Closure::class),
                 true,
-                Argument::type(Closure::class),
+                $expectedTags !== null || $expectResolver ? Argument::type(Closure::class) : null,
             )
             ->resolves(function (
                 CacheRepository $cache,
@@ -923,10 +881,10 @@ class AuthEloquentUserProviderCacheTest extends TestCase
                 int $ttl,
                 Closure $read,
                 bool $cacheNull,
-                Closure $writeCache,
-            ) use ($result, $readSource, $expectedWriter): mixed {
-                if ($expectedWriter !== null) {
-                    $this->assertSame($expectedWriter, $writeCache());
+                ?Closure $resolveTags,
+            ) use ($result, $readSource, $expectedTags): mixed {
+                if ($expectedTags !== null) {
+                    $this->assertSame($expectedTags, $resolveTags());
                 }
 
                 return $readSource ? $read() : $result;

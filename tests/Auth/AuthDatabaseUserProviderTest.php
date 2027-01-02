@@ -16,9 +16,11 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Hashing\BcryptHasher;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Coroutine\parallel;
 use function sort;
@@ -50,11 +52,13 @@ class AuthDatabaseUserProviderTest extends TestCase
         $firstConnection = Double::for(Connection::class)->strict();
         $firstQuery = Double::for(Builder::class)->strict();
         $firstConnection->expects('table')->with('foo')->returns($firstQuery);
+        $firstQuery->expects('useWritePdo');
         $firstQuery->expects('find')->with(1)->returns(['id' => 1, 'name' => 'First']);
 
         $secondConnection = Double::for(Connection::class)->strict();
         $secondQuery = Double::for(Builder::class)->strict();
         $secondConnection->expects('table')->with('foo')->returns($secondQuery);
+        $secondQuery->expects('useWritePdo');
         $secondQuery->expects('find')->with(2)->returns(['id' => 2, 'name' => 'Second']);
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
@@ -71,11 +75,13 @@ class AuthDatabaseUserProviderTest extends TestCase
         $firstConnection = Double::for(Connection::class)->strict();
         $firstQuery = Double::for(Builder::class)->strict();
         $firstConnection->expects('table')->with('foo')->returns($firstQuery);
+        $firstQuery->expects('useWritePdo');
         $firstQuery->expects('find')->returns(['id' => 1, 'name' => 'First']);
 
         $secondConnection = Double::for(Connection::class)->strict();
         $secondQuery = Double::for(Builder::class)->strict();
         $secondConnection->expects('table')->with('foo')->returns($secondQuery);
+        $secondQuery->expects('useWritePdo');
         $secondQuery->expects('find')->returns(['id' => 2, 'name' => 'Second']);
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
@@ -96,10 +102,12 @@ class AuthDatabaseUserProviderTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $query = Double::for(Builder::class)->strict();
         $connection->expects('table')->with('foo')->returns($query);
+        $query->expects('useWritePdo');
         $query->expects('find')->with(1)->returns(null);
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->expects('connection')->with(null)->returns($connection);
+        $resolver->expects('getDefaultConnection')->returns('default');
+        $resolver->expects('connection')->with('default')->returns($connection);
 
         $provider = new DatabaseUserProvider($resolver, Double::for(Hasher::class)->strict(), 'foo');
 
@@ -111,6 +119,7 @@ class AuthDatabaseUserProviderTest extends TestCase
         $resolvedConnection = Double::for(Connection::class)->strict();
         $query = Double::for(Builder::class)->strict();
         $resolvedConnection->expects('table')->with('foo')->returns($query);
+        $query->expects('useWritePdo');
         $query->expects('find')->with(1)->returns(null);
 
         $connectionResolver = Double::for(ConnectionInterface::class, ConnectionResolverInterface::class)->strict();
@@ -120,6 +129,43 @@ class AuthDatabaseUserProviderTest extends TestCase
         $provider = new DatabaseUserProvider($connectionResolver, Double::for(Hasher::class)->strict(), 'foo', 'auth');
 
         $this->assertNull($provider->retrieveById(1));
+    }
+
+    #[TestWith(['users::read'])]
+    #[TestWith([null])]
+    public function testExplicitAndDefaultReaderAliasesAreRejectedBeforeCheckout(?string $name): void
+    {
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        if ($name === null) {
+            $resolver->expects('getDefaultConnection')->returns('users::read');
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[users::read] cannot be used here');
+        (new DatabaseUserProvider($resolver, new BcryptHasher, 'foo', $name))->retrieveById(1);
+    }
+
+    public function testDirectReaderConnectionIsRejected(): void
+    {
+        $connection = $this->newConnection()->setReadWriteType('read');
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('::read] cannot be used here');
+        new DatabaseUserProvider($connection, new BcryptHasher, 'foo');
+    }
+
+    public function testIdentityAndCredentialsIgnoreDeletedUsersOnAReplica(): void
+    {
+        $connection = $this->newConnection();
+        $reader = new PDO('sqlite::memory:');
+        $reader->exec('create table foo (id integer primary key, username text, remember_token text)');
+        $reader->exec("insert into foo values (4, 'deleted', 'obsolete')");
+        $connection->setReadPdo($reader);
+        $provider = new DatabaseUserProvider($connection, new BcryptHasher, 'foo');
+
+        $this->assertNull($provider->retrieveById(4));
+        $this->assertNull($provider->retrieveByToken(4, 'obsolete'));
+        $this->assertNull($provider->retrieveByCredentials(['username' => 'deleted']));
+        $this->assertSame('deleted', $connection->table('foo')->value('username'));
     }
 
     public function testRetrieveByTokenReturnsUser(): void

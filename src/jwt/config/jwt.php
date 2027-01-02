@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Hypervel\Support\Number;
+
 $ttl = env('JWT_TTL', 120);
 $refreshTtl = env('JWT_REFRESH_TTL', 20160);
 
@@ -106,7 +108,8 @@ return [
     |
     */
 
-    'ttl' => $ttl === null ? null : (int) $ttl,
+    'ttl' => $ttl === null ? null : (Number::tryParseNonNegativeInteger($ttl)
+        ?: throw new InvalidArgumentException('JWT_TTL must be positive minutes or null.')),
 
     /*
     |--------------------------------------------------------------------------
@@ -128,7 +131,8 @@ return [
     |
     */
 
-    'refresh_ttl' => $refreshTtl === null ? null : (int) $refreshTtl,
+    'refresh_ttl' => $refreshTtl === null ? null : Number::tryParseNonNegativeInteger($refreshTtl)
+        ?? throw new InvalidArgumentException('JWT_REFRESH_TTL must be nonnegative minutes or null.'),
 
     /*
     |--------------------------------------------------------------------------
@@ -223,7 +227,8 @@ return [
     |
     */
 
-    'leeway' => (int) env('JWT_LEEWAY', 0),
+    'leeway' => Number::tryParseNonNegativeInteger(env('JWT_LEEWAY', 0))
+        ?? throw new InvalidArgumentException('JWT_LEEWAY must be nonnegative seconds.'),
 
     /*
     |--------------------------------------------------------------------------
@@ -303,7 +308,8 @@ return [
     |
     */
 
-    'blacklist_grace_period' => (int) env('JWT_BLACKLIST_GRACE_PERIOD', 0),
+    'blacklist_grace_period' => Number::tryParseNonNegativeInteger(env('JWT_BLACKLIST_GRACE_PERIOD', 0))
+        ?? throw new InvalidArgumentException('JWT_BLACKLIST_GRACE_PERIOD must be nonnegative seconds.'),
 
     /*
     |--------------------------------------------------------------------------

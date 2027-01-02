@@ -13,6 +13,7 @@ use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -100,7 +101,7 @@ class ModelCacheCoordinator
      *
      * @param Closure(): Model $source
      * @param Closure(): mixed $read
-     * @param null|(Closure(): CacheRepository) $writeCache
+     * @param null|(Closure(): non-empty-list<non-empty-string>) $resolveTags
      * @param null|(Closure(): list<string>) $prefetchKeys keys to read in the same round trip, for a memoized repository to answer later
      */
     public function fill(
@@ -110,7 +111,7 @@ class ModelCacheCoordinator
         int $ttl,
         Closure $read,
         bool $cacheNull = true,
-        ?Closure $writeCache = null,
+        ?Closure $resolveTags = null,
         ?int $nullTtl = null,
         ?Closure $prefetchKeys = null,
     ): mixed {
@@ -131,7 +132,7 @@ class ModelCacheCoordinator
         $lock = $this->lock($backend, $key);
         $contextKey = $this->fillContextKey($backend, $key);
         $acquired = false;
-        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, $contextKey, &$acquired): mixed {
+        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $resolveTags, $nullTtl, $lock, $contextKey, &$acquired): mixed {
             $acquired = true;
 
             // A nested fill can acquire this lock only after the earlier lease expires.
@@ -162,8 +163,13 @@ class ModelCacheCoordinator
                     return null;
                 }
 
-                $writer = $fill->writer($cache, $writeCache);
-                if ($writer === null) {
+                if ($fill->invalidated || ! $lock->refresh()) {
+                    return $value;
+                }
+
+                $tags = $resolveTags === null ? null : $resolveTags();
+                // @phpstan-ignore if.alwaysFalse (The lock refresh or tag resolver can invalidate this fill through coroutine context.)
+                if ($fill->invalidated) {
                     return $value;
                 }
 
@@ -173,20 +179,21 @@ class ModelCacheCoordinator
 
                 try {
                     if ($this->throwOnFailedWrites) {
-                        $writer->put($key, $envelope, $lifetime);
+                        $cache->put($key, $envelope, $lifetime, tags: $tags);
                         $published = true;
                     } else {
-                        $published = $writer->tryPut($key, $envelope, $lifetime);
+                        $published = $cache->tryPut($key, $envelope, $lifetime, tags: $tags);
                     }
 
-                    if ($published && ! $fill->invalidated && $writeCache === null) {
+                    // @phpstan-ignore booleanNot.alwaysTrue (A write listener can invalidate this fill before memoization.)
+                    if ($published && ! $fill->invalidated) {
                         $this->rememberEnvelope($store, $key, $envelope);
                     }
                 } catch (Throwable $exception) {
                     $failure = $exception;
                 }
 
-                // WritingKey can invalidate before the write, and KeyWritten can throw after it.
+                // @phpstan-ignore if.alwaysFalse (WritingKey can invalidate before the write, and KeyWritten can throw after it.)
                 if ($fill->invalidated) {
                     try {
                         $this->invalidate($cache, $key);
@@ -216,12 +223,13 @@ class ModelCacheCoordinator
      * @template TModel of Model
      * @param Builder<TModel> $query
      * @param Closure(Builder<TModel>): int $write
-     * @param Closure(array<int, int|string>): void $invalidate
+     * @param Closure(array<int, int|string>, ConnectionInterface): void $invalidate
      */
     public function mutate(Builder $query, Closure $write, Closure $invalidate): int
     {
         $query = clone $query;
-        $base = $query->getQuery();
+        $base = $query->getQuery()->requireWriter();
+        $connection = $base->getConnection();
 
         // Original OR predicates must not escape the batch's key or pagination constraints.
         $query->setQuery($base->cloneWithout(['wheres'])->cloneWithoutBindings(['where'])->addNestedWhereQuery($base));
@@ -232,13 +240,13 @@ class ModelCacheCoordinator
         $qualifiedKey = $query->qualifyColumn($model->getQualifiedKeyName());
 
         // Batching must preserve the atomicity of the uncached, single-statement write.
-        return $model->getConnection()->transaction(function () use ($query, $write, $invalidate, $key, $qualifiedKey): int {
+        return $connection->transaction(function () use ($connection, $query, $write, $invalidate, $key, $qualifiedKey): int {
             $affected = 0;
 
-            $selection = (clone $query)->select($qualifiedKey)->useWritePdo()->toBase();
-            $writeBatch = function (array $ids) use ($query, $write, $invalidate, &$affected): void {
+            $selection = (clone $query)->select($qualifiedKey)->toBase();
+            $writeBatch = static function (array $ids) use ($connection, $query, $write, $invalidate, &$affected): void {
                 $affected += $write((clone $query)->whereKey($ids)->reorder()->limit(null)->offset(null));
-                $invalidate($ids);
+                $invalidate($ids, $connection);
             };
 
             if ($selection->getLimit() !== null || $selection->getOffset() > 0) {
@@ -258,6 +266,31 @@ class ModelCacheCoordinator
             }
 
             return $affected;
+        });
+    }
+
+    /**
+     * @internal
+     * @param array<int, int|string> $ids
+     * @param Closure(int|string): string $keyFor
+     */
+    public function invalidateAfterCommit(ConnectionInterface $connection, CacheRepository $cache, array $ids, Closure $keyFor): void
+    {
+        $connection->afterCommitOrNow(function () use ($cache, $ids, $keyFor): void {
+            $failure = null;
+
+            // After commit one failure must not discard the remaining invalidations.
+            foreach ($ids as $id) {
+                try {
+                    $this->invalidate($cache, $keyFor($id));
+                } catch (Throwable $exception) {
+                    FailureReporter::captureOrThrowCancellation($failure, $exception);
+                }
+            }
+
+            if ($failure !== null) {
+                throw $failure;
+            }
         });
     }
 
@@ -301,7 +334,7 @@ class ModelCacheCoordinator
     }
 
     /**
-     * Remember a shared envelope in a plain memoized store for the current coroutine.
+     * Remember a shared envelope in the current coroutine.
      *
      * Memoized writes forget their key, and a memoized miss survives a store read
      * that bypasses it, so later fills would otherwise lock and read the store again.
@@ -310,7 +343,6 @@ class ModelCacheCoordinator
      */
     private function rememberEnvelope(Store $store, string $key, array $envelope): void
     {
-        // Memoized tagged caches expose their backing store, so tagged keys never reach this memo.
         if (! $store instanceof MemoizedStore) {
             return;
         }

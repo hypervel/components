@@ -10,9 +10,7 @@ use Hypervel\Redis\PhpRedisClusterConnection;
 use Hypervel\Redis\PhpRedisConnection;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use JMac\Testing\Double;
@@ -27,14 +25,6 @@ use RedisCluster;
 abstract class RedisCacheTestCase extends TestCase
 {
     use VerifiesDoubles;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Fixed time for tag tests - ZSET scores use timestamps
-        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-    }
 
     /**
      * Create a standalone connection with an isolated native client.
@@ -78,9 +68,11 @@ abstract class RedisCacheTestCase extends TestCase
         string $connectionName = 'default'
     ): RedisFactory&DoubleInterface {
         $redisProxy = Double::for(RedisProxy::class)->strict();
+        $redisProxy->allows('ensurePrimaryReads');
         $redisProxy->allows('isQueueing')->returns(false);
         $redisProxy->allows('withConnection')
             ->resolves(static fn (callable $callback, bool $transform = true): mixed => $callback($connection->shouldTransform($transform)));
+        $redisProxy->allows('keyPrefix')->returns('');
         $redisProxy->allows('isCluster')->returns($connection->isCluster());
 
         $redisFactory = Double::for(RedisFactory::class)->strict();
@@ -98,19 +90,14 @@ abstract class RedisCacheTestCase extends TestCase
         RedisConnection $connection,
         string $prefix = 'prefix:',
         string $connectionName = 'default',
-        ?string $tagMode = null,
+        bool $tags = false,
     ): RedisStore {
-        $store = new RedisStore(
+        return new RedisStore(
             $this->createRedisFactory($connection, $connectionName),
             $prefix,
-            $connectionName
+            $connectionName,
+            tags: $tags,
         );
-
-        if ($tagMode !== null) {
-            $store->setTagMode($tagMode);
-        }
-
-        return $store;
     }
 
     /**
@@ -121,31 +108,14 @@ abstract class RedisCacheTestCase extends TestCase
     protected function createClusterStore(
         string $prefix = 'prefix:',
         string $connectionName = 'default',
-        ?string $tagMode = null,
+        bool $tags = false,
     ): array {
         $connection = $this->mockClusterConnection();
 
         return [
-            $this->createStore($connection, $prefix, $connectionName, $tagMode),
+            $this->createStore($connection, $prefix, $connectionName, $tags),
             $connection->client(),
             $connection,
         ];
-    }
-
-    /**
-     * Create a store with explicit by-reference scan cursor responses.
-     */
-    protected function createStoreWithFakeClient(
-        FakeRedisClient $fakeClient,
-        string $prefix = 'prefix:',
-        string $connectionName = 'default',
-        ?string $tagMode = null,
-    ): RedisStore {
-        return $this->createStore(
-            (new PhpRedisConnectionStub)->setActiveConnection($fakeClient),
-            $prefix,
-            $connectionName,
-            $tagMode,
-        );
     }
 }

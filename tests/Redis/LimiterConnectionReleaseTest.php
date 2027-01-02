@@ -40,6 +40,7 @@ class LimiterConnectionReleaseTest extends TestCase
         });
         $wait = static function () use ($funnel, $connection): void {
             $redis = Double::for(RedisProxy::class)->strict();
+            $redis->allows('ensurePrimaryReads');
             $redis->allows('ensureNotQueueing')->returns($redis);
 
             if ($funnel) {

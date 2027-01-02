@@ -1587,7 +1587,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param array<array-key, mixed> $extra
      */
-    protected function increment(string $column, mixed $amount = 1, array $extra = []): int|false
+    public function increment(string $column, mixed $amount = 1, array $extra = []): int|false
     {
         return $this->incrementOrDecrement($column, $amount, $extra, 'increment');
     }
@@ -1597,7 +1597,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param array<array-key, mixed> $extra
      */
-    protected function decrement(string $column, mixed $amount = 1, array $extra = []): int|false
+    public function decrement(string $column, mixed $amount = 1, array $extra = []): int|false
     {
         return $this->incrementOrDecrement($column, $amount, $extra, 'decrement');
     }
@@ -1606,12 +1606,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Run the increment or decrement method on the model.
      *
      * @param array<array-key, mixed> $extra
+     * @param 'decrement'|'increment' $method
      */
     protected function incrementOrDecrement(string $column, mixed $amount, array $extra, string $method): int|false
     {
         if (! $this->exists) {
-            return $this->newQueryWithoutRelationships()->{$method}($column, $amount, $extra);
+            throw new LogicException("Cannot {$method} on an unsaved model. Use query()->{$method}() for a bulk update.");
         }
+
+        $this->getConnectionForWrite();
 
         if (! array_key_exists($column, $this->attributes)) {
             throw new MissingAttributeException($this, $column);
@@ -1639,25 +1642,14 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $amount = (clone $this)->setAttribute($column, $amount)->getAttributeFromArray($column);
         }
 
-        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}(
+        $affected = $this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}(
             $column,
             $amount,
             $this->prepareBinaryAttributesForDatabase($extra)
-        ), function () use ($column, $extra, $extraChanges): void {
-            if ($this->refreshes !== []) {
-                // Refreshing drops the cast cache, so keep in-place edits made by updating listeners.
-                $this->mergeAttributesFromCachedCasts();
+        );
+        $this->finishCounterUpdate([$column], $extra, $extraChanges);
 
-                // The statement applies the extra values after the increment, so they win.
-                $this->refreshSavedAttributes($extra + [$column => $this->attributes[$column]]);
-            }
-
-            $this->syncIncrementedChanges($extra, $extraChanges);
-
-            $this->fireModelEvent('updated', false);
-
-            $this->syncIncrementedOriginals([$column], $extra);
-        });
+        return $affected;
     }
 
     /**
@@ -1712,7 +1704,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param array<array-key, mixed> $extra
      */
-    protected function incrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
+    public function incrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
     {
         // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
@@ -1725,7 +1717,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param array<array-key, mixed> $extra
      */
-    protected function decrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
+    public function decrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
     {
         // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
@@ -1739,7 +1731,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @param array<string, float|int> $columns
      * @param array<array-key, mixed> $extra
      */
-    protected function incrementEach(array $columns, array $extra = []): int|false
+    public function incrementEach(array $columns, array $extra = []): int|false
     {
         return $this->incrementOrDecrementEach($columns, $extra, 'incrementEach');
     }
@@ -1750,7 +1742,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @param array<string, float|int> $columns
      * @param array<array-key, mixed> $extra
      */
-    protected function decrementEach(array $columns, array $extra = []): int|false
+    public function decrementEach(array $columns, array $extra = []): int|false
     {
         return $this->incrementOrDecrementEach($columns, $extra, 'decrementEach');
     }
@@ -1761,7 +1753,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @param array<string, float|int> $columns
      * @param array<array-key, mixed> $extra
      */
-    protected function incrementEachQuietly(array $columns, array $extra = []): int
+    public function incrementEachQuietly(array $columns, array $extra = []): int
     {
         // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
@@ -1775,7 +1767,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @param array<string, float|int> $columns
      * @param array<array-key, mixed> $extra
      */
-    protected function decrementEachQuietly(array $columns, array $extra = []): int
+    public function decrementEachQuietly(array $columns, array $extra = []): int
     {
         // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
@@ -1788,12 +1780,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param array<string, float|int> $columns
      * @param array<array-key, mixed> $extra
+     * @param 'decrementEach'|'incrementEach' $method
      */
     protected function incrementOrDecrementEach(array $columns, array $extra, string $method): int|false
     {
         if (! $this->exists) {
-            return $this->newQueryWithoutRelationships()->{$method}($columns, $extra);
+            throw new LogicException("Cannot {$method} on an unsaved model. Use query()->{$method}() for a bulk update.");
         }
+
+        $this->getConnectionForWrite();
 
         foreach ($columns as $column => $amount) {
             if (! array_key_exists($column, $this->attributes)) {
@@ -1833,61 +1828,45 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             }
         }
 
-        return tap(
-            $this->setKeysForSaveQuery($this->newQueryWithoutScopes())
-                ->{$method}($dbColumns, $this->prepareBinaryAttributesForDatabase($extra)),
-            function () use ($columns, $extra, $extraChanges): void {
-                if ($this->refreshes !== []) {
-                    // Refreshing drops the cast cache, so keep in-place edits made by updating listeners.
-                    $this->mergeAttributesFromCachedCasts();
+        $affected = $this->setKeysForSaveQuery($this->newQueryWithoutScopes())
+            ->{$method}($dbColumns, $this->prepareBinaryAttributesForDatabase($extra));
+        $this->finishCounterUpdate(array_keys($columns), $extra, $extraChanges);
 
-                    // The statement applies the extra values after the increments, so they win.
-                    $this->refreshSavedAttributes($extra + array_intersect_key($this->attributes, $columns));
-                }
-
-                $this->syncIncrementedChanges($extra, $extraChanges);
-
-                $this->fireModelEvent('updated', false);
-
-                $this->syncIncrementedOriginals(array_keys($columns), $extra);
-            }
-        );
+        return $affected;
     }
 
     /**
-     * Sync changes using the extra values an increment stored.
-     *
+     * @param list<string> $columns
      * @param array<array-key, mixed> $extra
      * @param array<array-key, mixed> $extraChanges
      */
-    private function syncIncrementedChanges(array $extra, array $extraChanges): void
+    private function finishCounterUpdate(array $columns, array $extra, array $extraChanges): void
     {
-        $stored = array_diff_key($extra, array_flip($this->refreshes));
+        if ($this->refreshes !== []) {
+            // Refresh drops the cast cache. Preserve in-place edits made by updating listeners.
+            $this->mergeAttributesFromCachedCasts();
+            $this->refreshSavedAttributes($extra + array_intersect_key($this->attributes, array_flip($columns)));
+        }
 
-        // Reuse the written values without running cached setters again; database-refreshed values win.
+        $stored = array_diff_key($extra, array_flip($this->refreshes));
         $this->syncChangesFrom(
             $this->getDirtyFromAttributes(array_diff_key($this->attributes, $stored))
             + array_intersect_key($extraChanges, $stored)
         );
-    }
 
-    /**
-     * Sync the original attributes with the values an increment stored.
-     *
-     * @param list<string> $columns
-     * @param array<array-key, mixed> $extra
-     */
-    private function syncIncrementedOriginals(array $columns, array $extra): void
-    {
-        // Refreshed values came from the database, so a later save must not write them back.
-        $this->syncOriginalAttributes([...$columns, ...$this->refreshes]);
-
-        // The row holds the supplied extra values, so they are no longer pending. A value an
-        // updating listener changed afterwards stays dirty, and database-refreshed values win.
-        foreach ($extra as $key => $value) {
-            if (! in_array((string) $key, $this->refreshes, true)) {
-                $this->original[$key] = $value;
+        // A nested save must not replace a concurrent increment with our local counter value.
+        foreach ([...$columns, ...$this->refreshes] as $column) {
+            if (! array_key_exists($column, $stored)) {
+                $this->original[$column] = $this->attributes[$column];
             }
+        }
+
+        $this->fireModelEvent('counterUpdated', false);
+        $this->fireModelEvent('updated', false);
+
+        // Observers need the old extra values. Only the supplied values reached the database.
+        foreach ($stored as $key => $value) {
+            $this->original[$key] = $value;
         }
     }
 
@@ -1948,41 +1927,23 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $this->mergeAttributesFromCachedCasts();
 
         $query = $this->newModelQuery();
+        ConnectionName::requireWritable($query->getQuery()->getConnection()->getNameWithReadWriteType());
 
-        // If the "saving" event returns false we'll bail out of the save and return
-        // false, indicating that the save failed. This provides a chance for any
-        // listeners to cancel save operations if validations fail or whatever.
         if ($this->fireModelEvent('saving') === false) {
             return false;
         }
 
-        // If the model already exists in the database we can just update our record
-        // that is already in this database using the current IDs in this "where"
-        // clause to only update this model. Otherwise, we'll just insert them.
-        if ($this->exists) {
-            $saved = $this->isDirty()
-                ? $this->performUpdate($query) : true;
+        if (! $this->exists) {
+            return $this->saveNewModel($query, $options);
         }
 
-        // If the model is brand new, we'll insert it into our database and set the
-        // ID attribute on the model to the value of the newly inserted row's ID
-        // which is typically an auto-increment value managed by the database.
-        else {
-            $saved = $this->performInsert($query);
-
-            if (in_array($this->getConnectionName(), [null, ''], true)) {
-                $this->setConnection($query->getConnection()->getWritableName());
-            }
+        if ($this->isDirty() && ! $this->performUpdate($query)) {
+            return false;
         }
 
-        // If the model is successfully saved, we need to do a few more things once
-        // that is done. We will call the "saved" method here to run any actions
-        // we need to happen after a model gets successfully saved right here.
-        if ($saved) {
-            $this->finishSave($options);
-        }
+        $this->finishSave($options, inserted: false);
 
-        return $saved;
+        return true;
     }
 
     /**
@@ -2002,22 +1963,48 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $this->mergeAttributesFromCachedCasts();
 
         $query = $this->newModelQuery();
+        ConnectionName::requireWritable($query->getQuery()->getConnection()->getNameWithReadWriteType());
 
         if ($this->fireModelEvent('saving') === false) {
             return false;
         }
 
-        $saved = $this->performInsertOrIgnore($query, $uniqueBy);
+        return $this->saveNewModel($query, $options, ignore: true, uniqueBy: $uniqueBy);
+    }
 
-        if (in_array($this->getConnectionName(), [null, ''], true)) {
-            $this->setConnection($query->getConnection()->getWritableName());
+    /**
+     * @param Builder<static> $query
+     * @param array{touch?: null|bool, ...<string, mixed>} $options
+     * @param null|non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
+     */
+    private function saveNewModel(Builder $query, array $options, bool $ignore = false, array|string|null $uniqueBy = null): bool
+    {
+        // A created or saved listener can save again and already touch the same owners.
+        $touch = $options['touch'] ?? true;
+        if ($touch && $this->hasOwnerTouches()) {
+            $state = static::getRecursionState();
+            $state->pendingInsertTouches[spl_object_id($this)] = true;
         }
 
-        if ($saved) {
-            $this->finishSave($options);
-        }
+        try {
+            $inserted = $ignore ? $this->performInsertOrIgnore($query, $uniqueBy) : $this->performInsert($query);
+            if (! $inserted) {
+                return false;
+            }
 
-        return $saved;
+            $this->finishSave($options, inserted: true);
+
+            if ($touch && $this->exists && $this->hasOwnerTouches()
+                && (! isset($state) || isset($state->pendingInsertTouches[spl_object_id($this)]))) {
+                $this->touchOwners();
+            }
+
+            return true;
+        } finally {
+            if (isset($state)) {
+                unset($state->pendingInsertTouches[spl_object_id($this)]);
+            }
+        }
     }
 
     /**
@@ -2029,7 +2016,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function saveOrFail(array $options = []): bool
     {
-        return $this->getConnection()->transaction(fn () => $this->save($options));
+        return $this->getConnectionForWrite()->transaction(fn () => $this->save($options));
     }
 
     /**
@@ -2037,14 +2024,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param array{touch?: null|bool, ...<string, mixed>} $options
      */
-    protected function finishSave(array $options): void
+    protected function finishSave(array $options, bool $inserted): void
     {
         $this->fireModelEvent('saved', false);
 
-        // The framework's touchOwners() does nothing without touched relations, so the changes are not looked for.
-        if (($options['touch'] ?? true)
-            && ($this->getTouchedRelations() !== [] || ! (static::$defaultOwnerTouching[static::class] ??= static::inheritsModelMethods(['touchOwners'])))
-            && $this->isDirty()) {
+        if ($inserted) {
+            return;
+        }
+
+        if (($options['touch'] ?? true) && $this->hasOwnerTouches() && $this->isDirty()) {
             $this->touchOwners();
         }
 
@@ -2202,48 +2190,25 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return false;
         }
 
-        // First we'll need to create a fresh query instance and touch the creation and
-        // update timestamps on this model, which are maintained by us for developer
-        // convenience. After, we will just continue saving these model instances.
         if ($this->usesTimestamps()) {
             $this->updateTimestamps();
         }
 
-        // If the model has an incrementing key, we can use the "insertGetId" method on
-        // the query builder, which will give us back the final inserted ID for this
-        // table from the database. Not all tables have to be incrementing though.
         $attributes = $this->getDatabaseAttributesForInsert();
-
         $refreshed = false;
 
         if ($this->getIncrementing()) {
             $refreshed = $this->insertAndSetId($query, $attributes);
-        }
-
-        // If the table isn't incrementing we'll simply insert these attributes as they
-        // are. These attribute arrays must contain an "id" column previously placed
-        // there by the developer as the manually determined key for these models.
-        else {
-            if (empty($attributes)) {
-                return true;
+        } else {
+            if ($attributes === []) {
+                throw new LogicException('Cannot use save on a non-incrementing model without attributes.');
             }
 
             // Keep array-valued attributes inside the model's single row.
             $query->insert([$attributes]);
         }
 
-        // We will go ahead and set the exists property to true, so that it is set when
-        // the created event is fired, just in case the developer tries to update it
-        // during the event. This will allow them to do so and run an update here.
-        $this->exists = true;
-
-        $this->wasRecentlyCreated = true;
-
-        if (! $refreshed) {
-            $this->refreshSavedAttributes($this->attributes);
-        }
-
-        $this->fireModelEvent('created', false);
+        $this->finishInsert($query, $refreshed);
 
         return true;
     }
@@ -2294,14 +2259,30 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             );
         }
 
+        $this->finishInsert($query, false);
+
+        return true;
+    }
+
+    /** @param Builder<static> $query */
+    private function finishInsert(Builder $query, bool $refreshed): void
+    {
+        if (in_array($this->getConnectionName(), [null, ''], true)) {
+            $this->setConnection($query->getQuery()->getConnection()->getWritableName());
+        }
+
         $this->exists = true;
         $this->wasRecentlyCreated = true;
 
-        $this->refreshSavedAttributes($this->attributes);
+        if (! $refreshed) {
+            $this->refreshSavedAttributes($this->attributes);
+        }
+
+        // A listener can save again. Only values already written belong to this insert.
+        $this->original = $this->attributes;
+        $this->changes = $this->previous = [];
 
         $this->fireModelEvent('created', false);
-
-        return true;
     }
 
     /**
@@ -2385,14 +2366,12 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return 0;
         }
 
-        // We will actually pull the models from the database table and call delete on
-        // each of them individually so that their events get fired properly with a
-        // correct set of attributes in case the developers wants to check these.
         $key = ($instance = new static)->getKeyName();
-
+        $query = $instance->whereIn($key, $instance->prepareKeysForQuery($key, $ids));
+        $query->getQuery()->requireWriter();
         $count = 0;
 
-        foreach ($instance->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
+        foreach ($query->get() as $model) {
             if ($model->delete()) {
                 ++$count;
             }
@@ -2422,6 +2401,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if (! $this->exists) {
             return null;
         }
+
+        $this->getConnectionForWrite();
 
         if ($this->fireModelEvent('deleting') === false) {
             return false;
@@ -2461,7 +2442,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return false;
         }
 
-        return $this->getConnection()->transaction(fn () => $this->delete());
+        return $this->getConnectionForWrite()->transaction(fn () => $this->delete());
     }
 
     /**
@@ -3104,6 +3085,14 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public function getConnection(): Connection
     {
         return static::resolveConnection($this->getConnectionName());
+    }
+
+    protected function getConnectionForWrite(): Connection
+    {
+        $connection = $this->getConnection();
+        ConnectionName::requireWritable($connection->getNameWithReadWriteType());
+
+        return $connection;
     }
 
     /**
@@ -4224,10 +4213,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function __call(string $method, array $parameters): mixed
     {
-        if (in_array($method, ['increment', 'decrement', 'incrementQuietly', 'decrementQuietly', 'incrementEach', 'decrementEach', 'incrementEachQuietly', 'decrementEachQuietly'])) {
-            return $this->{$method}(...$parameters);
-        }
-
         if ($resolver = $this->relationResolver(static::class, $method)) {
             return $resolver($this);
         }

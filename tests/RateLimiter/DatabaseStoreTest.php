@@ -145,8 +145,8 @@ class DatabaseStoreTest extends TestCase
         };
         $connection->setReconnector(static fn () => self::fail('Reconnected after a successful write.'));
         $connections = Double::for(ConnectionResolverInterface::class)->strict();
-        $connections->expects('connection')->returns($connection);
-        $store = new DatabaseStore($connections, null, 'rate_limiter_clock');
+        $connections->expects('connection')->with('limiter')->returns($connection);
+        $store = new DatabaseStore($connections, 'limiter', 'rate_limiter_clock');
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessage('Lost connection to MySQL server during query');

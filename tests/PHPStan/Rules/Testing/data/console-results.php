@@ -11,6 +11,7 @@ use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Testbench\Contracts\TestCase as TestContract;
 use Hypervel\Testing\TestResponse;
 
@@ -39,6 +40,7 @@ class ConsoleCalls extends TestCase
         $command->getCommand([]);
         $command->commandArguments([]);
         $command->commandEnvironment([]);
+        Migrator::resolveMigrationConnectionName('primary');
     }
 
     public function bootstrap(Routing $routing): void

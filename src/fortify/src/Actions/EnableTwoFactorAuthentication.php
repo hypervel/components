@@ -6,6 +6,7 @@ namespace Hypervel\Fortify\Actions;
 
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationEnabled;
@@ -13,7 +14,6 @@ use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Fortify\RecoveryCode;
 use Hypervel\Support\Collection;
-use RuntimeException;
 
 use function json_encode;
 
@@ -44,8 +44,9 @@ class EnableTwoFactorAuthentication
                 || $user->getAttribute('two_factor_confirmed_at') !== null) ? [
                     'two_factor_confirmed_at' => null,
                 ] : []));
+
             if (! $user->save()) {
-                throw new RuntimeException('Could not enable two-factor authentication.');
+                throw new ModelWriteCanceledException($user, 'two-factor setup');
             }
 
             $this->dispatchIfListening(

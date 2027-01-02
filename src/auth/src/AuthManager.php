@@ -192,7 +192,7 @@ class AuthManager implements FactoryContract
      */
     protected function getConfig(string $name): ?array
     {
-        return $this->app->make('config')->nullableArray("auth.guards.{$name}", null);
+        return AuthConfig::guard($this->app->make('config'), $name);
     }
 
     /**

@@ -83,6 +83,7 @@ class JwtGuard implements Guard
         protected ?int $ttl = self::DEFAULT_TTL,
         protected Timebox $timebox = new Timebox,
     ) {
+        JwtLifetime::validateTokenTtl($ttl);
         $this->provider = $provider;
         $this->tenancy = $app->bound(TenancyManager::class)
             ? $app->make(TenancyIntegration::class)
@@ -428,6 +429,7 @@ class JwtGuard implements Guard
      */
     public function setTTL(?int $ttl): static
     {
+        JwtLifetime::validateTokenTtl($ttl);
         $this->setContextState('ttl', $ttl ?? self::NO_EXPIRY);
 
         return $this;

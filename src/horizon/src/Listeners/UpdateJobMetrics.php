@@ -32,7 +32,7 @@ class UpdateJobMetrics
             return;
         }
 
-        $time = $this->watch->check($id = $event->payload->id()) ?: 0;
+        $time = $this->watch->check($event->job) ?? 0.0;
 
         try {
             $queue = $event->job->getQueue();
@@ -44,7 +44,7 @@ class UpdateJobMetrics
                 $this->metrics->incrementJob($event->payload->displayName(), $time);
             }
         } finally {
-            $this->watch->forget($id);
+            $this->watch->forget($event->job);
         }
     }
 }

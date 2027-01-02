@@ -166,7 +166,11 @@ final readonly class ActiveDrivers
         foreach ($this->config->array("queue.connections.{$connection}.connections") as $nested) {
             $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
             $nested = $nested === null || $nested === '' ? $this->config->string('queue.default') : $nested;
-            $active = [...$active, ...$this->queueConnections($nested, [...$seen, $connection])];
+            if (! is_string($nested)) {
+                throw new InvalidArgumentException("Use connection names in [queue.connections.{$connection}.connections].");
+            }
+
+            array_push($active, ...$this->queueConnections($nested, [...$seen, $connection]));
         }
 
         return array_values(array_unique($active));

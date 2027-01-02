@@ -306,17 +306,7 @@ class PermissionRegistrar
             throw new LogicException('Permission row partitioning is not configured.');
         }
 
-        $original = $model->getRawOriginal();
-
-        if (array_key_exists($column, $original)) {
-            $value = $original[$column];
-        } elseif ($model->wasRecentlyCreated) {
-            // Eloquent fires "saved" before synchronizing a newly inserted model's original attributes.
-            $attributes = $model->getAttributes();
-            $value = array_key_exists($column, $attributes) ? $attributes[$column] : null;
-        } else {
-            $value = null;
-        }
+        $value = $model->getRawOriginal()[$column] ?? null;
 
         if (! is_int($value) && ! is_string($value)) {
             throw PermissionPartitionViolation::forMissingRecordPartition($model, $column, $value);
@@ -345,9 +335,15 @@ class PermissionRegistrar
      */
     public function ensureModelUsesPermissionConnection(Model $model): void
     {
-        $expectedConnection = $this->getPermissionConnection()->getName() ?? '';
+        $this->ensureModelUsesConnection($model, $this->permissionConnectionIdentity());
+    }
 
-        if (($model->getConnection()->getName() ?? '') !== $expectedConnection) {
+    /**
+     * Ensure a model uses the connection with the given permission connection identity.
+     */
+    private function ensureModelUsesConnection(Model $model, string $expectedConnection): void
+    {
+        if (($model->getConnection()->getNameWithReadWriteType() ?? '') !== $expectedConnection) {
             throw PermissionConnectionMismatch::forModel($model, $expectedConnection);
         }
     }
@@ -542,6 +538,8 @@ class PermissionRegistrar
         Closure $read,
         ?Closure $prefetchKeys = null,
     ): mixed {
+        $read = fn (): mixed => $this->readFromPermissionWriter($read);
+
         if (! $this->cacheKeyIsDirty($cacheKey)) {
             $permissionClass = $this->permissionClass;
 
@@ -560,6 +558,26 @@ class PermissionRegistrar
             $this->permissionConnectionIdentity(),
             $read,
         );
+    }
+
+    /**
+     * Run a cache fill's queries on the writer of the permission connection.
+     *
+     * A replica that has not applied a change yet would put the old grants back into the cache.
+     *
+     * @template TReturn
+     *
+     * @param Closure(): TReturn $read
+     * @return TReturn
+     */
+    private function readFromPermissionWriter(Closure $read): mixed
+    {
+        $connection = $this->getPermissionConnection();
+        $identity = $connection->getNameWithReadWriteType();
+        ConnectionName::requireWritable($identity);
+        $this->ensureModelUsesConnection(new $this->roleClass, $identity ?? '');
+
+        return $connection->usingWritePdo($read);
     }
 
     /**
@@ -626,7 +644,7 @@ class PermissionRegistrar
         Closure $rollBack,
     ): PermissionCacheSettlement {
         $connection = $this->getPermissionConnection();
-        $connectionName = $connection->getName() ?? '';
+        $connectionName = $connection->getNameWithReadWriteType() ?? '';
         $settlement = new PermissionCacheSettlement($connectionName);
 
         // Registration must happen before execution mode is known; RefreshDatabase makes raw depth unreliable.
@@ -2032,11 +2050,13 @@ class PermissionRegistrar
     }
 
     /**
-     * Get the normalized identity of the permission storage connection.
+     * Get the identity of the permission storage connection.
+     *
+     * A base name and its write alias own separate transactions, so the role is part of the identity.
      */
     private function permissionConnectionIdentity(): string
     {
-        return $this->getPermissionConnection()->getName() ?? '';
+        return $this->getPermissionConnection()->getNameWithReadWriteType() ?? '';
     }
 
     /**
@@ -2066,6 +2086,8 @@ class PermissionRegistrar
         $database = $this->app->make(DatabaseManager::class);
         $default = $database->getDefaultConnection();
         assert($default !== null);
+        $name = $permission->getConnectionName();
+        ConnectionName::requireWritable($name === null || $name === '' ? $default : $name);
 
         $subjectConnection->afterCommit(static fn () => $database->usingConnection($default, $mutation));
     }

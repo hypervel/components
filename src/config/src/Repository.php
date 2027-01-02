@@ -26,7 +26,6 @@ use function is_array;
 use function is_bool;
 use function is_float;
 use function is_int;
-use function is_numeric;
 use function is_string;
 use function is_subclass_of;
 use function sprintf;
@@ -64,12 +63,8 @@ class Repository implements ArrayAccess, ConfigContract
     /**
      * Get the specified configuration value.
      */
-    public function get(array|string $key, mixed $default = null): mixed
+    public function get(string $key, mixed $default = null): mixed
     {
-        if (is_array($key)) {
-            return $this->getMany($key);
-        }
-
         return Arr::get($this->items, $key, $default);
     }
 
@@ -87,27 +82,6 @@ class Repository implements ArrayAccess, ConfigContract
         }
 
         return $value;
-    }
-
-    /**
-     * Get many configuration values.
-     *
-     * @param array<array-key, mixed> $keys
-     * @return array<array-key, mixed>
-     */
-    public function getMany(array $keys): array
-    {
-        $config = [];
-
-        foreach ($keys as $key => $default) {
-            if (is_numeric($key)) {
-                [$key, $default] = [$default, null];
-            }
-
-            $config[$key] = Arr::get($this->items, $key, $default);
-        }
-
-        return $config;
     }
 
     /**

@@ -297,7 +297,7 @@ $user = User::factory()->state([
 <a name="persisting-models"></a>
 ### Persisting Models
 
-The `create` method instantiates model instances and persists them to the database using Eloquent's `save` method:
+The `create` method builds models and calls `save()` on each one. If a listener cancels a save, the factory throws `Hypervel\Database\Eloquent\ModelWriteCanceledException` before creating children or running `afterCreating` for that model. Use a transaction if earlier writes must roll back too.
 
 ```php
 use App\Models\User;

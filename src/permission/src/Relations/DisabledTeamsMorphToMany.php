@@ -57,6 +57,11 @@ class DisabledTeamsMorphToMany extends MorphToMany
         return new Collection;
     }
 
+    public function touch(): void
+    {
+        // Disabled teams have no related timestamps to update.
+    }
+
     /**
      * Reject saving a related model, since teams are disabled.
      *

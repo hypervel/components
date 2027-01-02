@@ -1165,7 +1165,8 @@ class BusBatchTest extends TestCase
 
         $connection = Double::for(PostgresConnection::class)->strict();
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->allows('connection')->returns($connection);
+        $resolver->allows('getDefaultConnection')->returns('pgsql');
+        $resolver->allows('connection')->with('pgsql')->returns($connection);
         $builder = Double::for(Builder::class)->strict();
 
         $connection->expects('table')->with('job_batches')->returns($builder);
@@ -1189,7 +1190,8 @@ class BusBatchTest extends TestCase
         $factory = Double::for(BatchFactory::class)->strict();
         $connection = Double::for(PostgresConnection::class)->strict();
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->allows('connection')->returns($connection);
+        $resolver->allows('getDefaultConnection')->returns('pgsql');
+        $resolver->allows('connection')->with('pgsql')->returns($connection);
         $builder = Double::for(Builder::class)->strict();
         $connection->expects('table')->returns($builder);
         $builder->expects('useWritePdo')->returns($builder);
@@ -1231,7 +1233,8 @@ class BusBatchTest extends TestCase
 
         $connection = Double::for(PostgresConnection::class)->strict();
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->allows('connection')->returns($connection);
+        $resolver->allows('getDefaultConnection')->returns('pgsql');
+        $resolver->allows('connection')->with('pgsql')->returns($connection);
 
         $builder = Double::for(Builder::class)->strict();
         $connection->expects('table')->returns($builder);

@@ -15,6 +15,7 @@ use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
+use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -34,7 +35,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
     public function testRegistersEvictionAndIntervalRefreshTimersForEachSwooleStoreOnWorkerZero(): void
     {
         $config = $this->config([
-            'fast.local' => [
+            'fast.us' => [
                 'driver' => 'swoole',
                 'eviction_interval' => 25000,
                 'interval_refresh_interval' => 3000,
@@ -49,7 +50,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
             ],
         ]);
 
-        $cache = $this->managerWithSwooleStores('fast.local', '0');
+        $cache = $this->cacheWithSwooleStores('fast.us', '0');
         $timer = new FakeCoordinatorTimer;
 
         (new RegisterSwooleMaintenanceTimers($cache, $timer, $config))
@@ -67,7 +68,6 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
             ->handle($this->workerEvent(workerId: 1));
 
         $cache->unused();
-
         $this->assertSame([], $timer->ticks);
     }
 
@@ -88,8 +88,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
         $repository = Double::for(CacheRepository::class)->strict();
         $repository->expects('getStore')->returns($store);
 
-        $cache = Double::for(CacheManager::class)->strict();
-        $cache->expects('hasCustomCreator')->with('swoole')->returns(false);
+        $cache = $this->cacheWithSwooleStores();
         $cache->expects('store')->with('fast')->returns($repository);
 
         $timer = new FakeCoordinatorTimer;
@@ -119,8 +118,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
         $firstRepository->expects('getStore')->returns(Double::for(SwooleStore::class)->strict());
 
         $failure = new RuntimeException('Store resolution failed.');
-        $cache = Double::for(CacheManager::class)->strict();
-        $cache->expects('hasCustomCreator')->with('swoole')->returns(false);
+        $cache = $this->cacheWithSwooleStores();
         $cache->expects('store')->with('first')->returns($firstRepository);
         $cache->expects('store')->with('second')->throws($failure);
 
@@ -147,7 +145,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
                 'interval_refresh_interval' => 1000,
             ],
         ]);
-        $cache = $this->managerWithSwooleStores('fast');
+        $cache = $this->cacheWithSwooleStores('fast');
         $failure = new RuntimeException('Timer registration failed.');
         $timer = new FakeCoordinatorTimer([41, $failure]);
 
@@ -177,7 +175,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
                 'interval_refresh_interval' => 1000,
             ],
         ]);
-        $cache = $this->managerWithSwooleStores('first', 'second');
+        $cache = $this->cacheWithSwooleStores('first', 'second');
         $failure = new RuntimeException('Timer registration failed.');
         $timer = new FakeCoordinatorTimer([11, 12, 13, $failure]);
 
@@ -207,7 +205,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
                 'interval_refresh_interval' => 1000,
             ],
         ]);
-        $cache = $this->managerWithSwooleStores('first', 'second');
+        $cache = $this->cacheWithSwooleStores('first', 'second');
         $failure = new RuntimeException('Timer registration failed.');
         $timer = new FakeCoordinatorTimer([11, 12, $failure], [12]);
 
@@ -237,8 +235,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
                 ...$intervalConfig,
             ],
         ]);
-        $cache = Double::for(CacheManager::class)->strict();
-        $cache->expects('hasCustomCreator')->with('swoole')->returns(false);
+        $cache = $this->cacheWithSwooleStores();
         $cache->expects('store')->never();
         $timer = new FakeCoordinatorTimer;
 
@@ -310,8 +307,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
                 'interval_refresh_interval' => 0,
             ],
         ]);
-        $cache = Double::for(CacheManager::class)->strict();
-        $cache->expects('hasCustomCreator')->with('swoole')->returns(false);
+        $cache = $this->cacheWithSwooleStores();
         $cache->expects('store')->never();
         $timer = new FakeCoordinatorTimer;
 
@@ -342,10 +338,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
         ]);
     }
 
-    /**
-     * Create a manager that resolves the given Swoole cache stores.
-     */
-    private function managerWithSwooleStores(string ...$names): CacheManager
+    private function cacheWithSwooleStores(string ...$names): CacheManager&DoubleInterface
     {
         $cache = Double::for(CacheManager::class)->strict();
         $cache->expects('hasCustomCreator')->with('swoole')->returns(false);

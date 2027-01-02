@@ -93,7 +93,7 @@ class PurgeCommand extends Command
      */
     protected function purge(Builder $query): void
     {
-        $query->select($query->getModel()->getQualifiedKeyName())
+        $query->requireWriter()->select($query->getModel()->getQualifiedKeyName())
             ->chunkById(self::BATCH_SIZE, static function (Collection $records) use ($query): void {
                 $ids = $records->map->getKey()->all();
 

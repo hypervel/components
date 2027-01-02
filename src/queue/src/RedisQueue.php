@@ -30,19 +30,21 @@ use function array_keys;
 use function array_merge;
 use function array_splice;
 use function array_values;
+use function bin2hex;
 use function count;
 use function intdiv;
 use function is_int;
 use function is_null;
 use function json_decode;
 use function preg_match;
+use function random_bytes;
 use function str_ends_with;
 use function strlen;
 use function substr;
 
 /**
  * @phpstan-import-type PreparedBatchJob from Queue
- * @phpstan-type PopResult array{false, false, false}|array{string, string, false|int}
+ * @phpstan-type PopResult array{false, false, false, null}|array{string, string, false|int, ?string}
  */
 class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
 {
@@ -660,7 +662,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
         $queue = $this->normalizeQueue($queue);
         $prefixed = $this->getQueueRedisKey($queue);
 
-        [$job, $reserved, $attempts] = $this->reserveNextJob($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
+        [$job, $reserved, $attempts, $token] = $this->reserveNextJob($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
 
         if ($index === 0) {
             $this->secondaryQueueHadJob = false;
@@ -679,6 +681,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
                 $this->connectionName,
                 $queue === null || $queue === '' ? $this->default : $queue,
                 $attempts === false ? null : $attempts,
+                $token,
             );
         }
 
@@ -711,6 +714,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     protected function migrateAndPop(string $queue, bool $block, ?Closure $afterMigration = null): array
     {
         $now = $this->currentTime();
+        $token = bin2hex(random_bytes(12));
         $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::migrateAndPop(),
             [$queue, $queue . ':reserved', $queue . ':notify', $queue . ':delayed'],
@@ -720,6 +724,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
                 $this->migrationBatchSize,
                 (int) ($this->retryAfter !== null),
                 (int) ($afterMigration !== null),
+                $token,
             ],
         );
 
@@ -727,7 +732,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
             $afterMigration(...array_splice($nextJob, 3));
         }
 
-        return $this->resolvePopResult($queue, $nextJob, $block);
+        return $this->resolvePopResult($queue, $nextJob, $block, $token);
     }
 
     /**
@@ -763,56 +768,70 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     protected function retrieveNextJob(string $queue, bool $block = true): array
     {
+        $token = bin2hex(random_bytes(12));
         $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::pop(),
             [$queue, $queue . ':reserved', $queue . ':notify'],
-            [$this->availableAt($this->retryAfter)],
+            [$this->availableAt($this->retryAfter), $token],
         );
 
-        return $this->resolvePopResult($queue, $nextJob, $block);
+        return $this->resolvePopResult($queue, $nextJob, $block, $token);
     }
 
     /**
      * Wait for a notification after an empty poll and retry without migrating again.
      *
-     * @param array{}|false|PopResult $nextJob
+     * @param array{false, false, false}|array{string, string, false|int}|array{}|false $nextJob
      * @return PopResult
      */
-    private function resolvePopResult(string $queue, array|false $nextJob, bool $block): array
+    private function resolvePopResult(string $queue, array|false $nextJob, bool $block, string $token): array
     {
-        if (empty($nextJob)) {
-            return [false, false, false];
+        if (! empty($nextJob) && $nextJob[0] !== false) {
+            return [$nextJob[0], $nextJob[1], $nextJob[2], $nextJob[2] === false ? null : $token];
         }
 
-        if ($nextJob[0] === false && ! is_null($this->blockFor) && $block
+        if (! empty($nextJob) && $this->blockFor !== null && $block
             && $this->getConnection()->blpop([$queue . ':notify'], $this->blockFor)
         ) {
             return $this->retrieveNextJob($queue, false);
         }
 
-        return $nextJob;
+        return [false, false, false, null];
     }
 
     /**
      * Delete a reserved job from the queue.
      */
-    public function deleteReserved(string $queue, RedisJob $job): void
+    public function deleteReserved(string $queue, RedisJob $job): bool
     {
-        $this->getConnection()->zrem($this->getQueueRedisKey($queue) . ':reserved', $job->getReservedJob());
+        $removed = $this->getConnection()->ensureNotQueueing()->zrem($this->getQueueRedisKey($queue) . ':reserved', $job->getReservedJob());
+
+        return $this->reservationMatched($removed);
     }
 
     /**
      * Delete a reserved job from the reserved queue and release it.
      */
-    public function deleteAndRelease(string $queue, RedisJob $job, DateInterval|DateTimeInterface|int $delay): void
+    public function deleteAndRelease(string $queue, RedisJob $job, DateInterval|DateTimeInterface|int $delay): bool
     {
         $queue = $this->getQueueRedisKey($queue);
 
-        $this->getConnection()->evalWithShaCache(
+        $released = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::release(),
             [$queue . ':delayed', $queue . ':reserved'],
             [$job->getReservedJob(), $this->availableAt($delay)],
         );
+
+        return $this->reservationMatched($released);
+    }
+
+    private function reservationMatched(mixed $result): bool
+    {
+        return match ($result) {
+            1 => true,
+            0 => false,
+            default => throw new RuntimeException('Redis did not confirm removal of the queue reservation.'),
+        };
     }
 
     /**
@@ -905,7 +924,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function getConnection(): RedisProxy
     {
-        return $this->redis->connection($this->connection);
+        return $this->redis->connection($this->connection)->ensurePrimaryReads('Queues');
     }
 
     /**

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
+use Hypervel\Cache\Redis\TagIndex;
 use Hypervel\Cache\RedisStore;
-use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
@@ -15,7 +15,8 @@ use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\TestCase;
 
 use function assert;
-use function is_array;
+use function strlen;
+use function substr;
 
 /**
  * Shared Redis cache integration setup and assertions.
@@ -58,28 +59,6 @@ abstract class RedisCacheIntegrationTestCase extends TestCase
     }
 
     /**
-     * Skip any-mode tests on servers without hash-field expiration.
-     */
-    protected function setTagMode(TagMode|string $mode): void
-    {
-        $mode = $mode instanceof TagMode ? $mode : TagMode::from($mode);
-
-        if ($mode === TagMode::Any) {
-            $this->skipIfHashFieldExpirationUnsupported();
-        }
-
-        $this->store()->setTagMode($mode);
-    }
-
-    /**
-     * Get the current tag mode.
-     */
-    protected function getTagMode(): TagMode
-    {
-        return $this->store()->getTagMode();
-    }
-
-    /**
      * Probe the server via the store's configured connection so tests that
      * run against a non-default connection check the correct server.
      *
@@ -98,154 +77,21 @@ abstract class RedisCacheIntegrationTestCase extends TestCase
         return $this->store()->getPrefix();
     }
 
-    // =========================================================================
-    // ALL MODE HELPERS
-    // =========================================================================
-
-    /**
-     * Get the tag ZSET key for all mode.
-     * Format: {prefix}_all:tag:{name}:entries.
-     */
-    protected function allModeTagKey(string $tagName): string
+    protected function indexBucket(string $key): string
     {
-        return $this->getCachePrefix() . '_all:tag:' . $tagName . ':entries';
+        $index = new TagIndex(
+            $this->store()->getContext(),
+            $this->store()->getSerialization(),
+            $this->redis()->isCluster(),
+            $this->redis()->keyPrefix(),
+        );
+
+        return substr($index->dataKey($key), 0, -strlen('d:' . $key));
     }
 
-    /**
-     * Get all entries from an all-mode tag ZSET.
-     *
-     * @return array<string, float> Key => score mapping
-     */
-    protected function getAllModeTagEntries(string $tagName): array
+    protected function hasForwardField(string $tag, string $key): bool
     {
-        $key = $this->allModeTagKey($tagName);
-        $result = $this->redis()->zRange($key, 0, -1, ['WITHSCORES' => true]);
-
-        return is_array($result) ? $result : [];
-    }
-
-    /**
-     * Check if an entry exists in all-mode tag ZSET.
-     */
-    protected function allModeTagHasEntry(string $tagName, string $cacheKey): bool
-    {
-        $key = $this->allModeTagKey($tagName);
-
-        return $this->redis()->zScore($key, $cacheKey) !== false;
-    }
-
-    // =========================================================================
-    // ANY MODE HELPERS
-    // =========================================================================
-
-    /**
-     * Get the tag HASH key for any mode.
-     * Format: {prefix}_any:tag:{name}:entries.
-     */
-    protected function anyModeTagKey(string $tagName): string
-    {
-        return $this->getCachePrefix() . '_any:tag:' . $tagName . ':entries';
-    }
-
-    /**
-     * Get the reverse index SET key for any mode.
-     * Format: {prefix}{cacheKey}:_any:tags.
-     */
-    protected function anyModeReverseIndexKey(string $cacheKey): string
-    {
-        return $this->getCachePrefix() . $cacheKey . ':_any:tags';
-    }
-
-    /**
-     * Get the tag registry ZSET key for any mode.
-     * Format: {prefix}_any:tag:registry.
-     */
-    protected function anyModeRegistryKey(): string
-    {
-        return $this->getCachePrefix() . '_any:tag:registry';
-    }
-
-    /**
-     * Get all fields from an any-mode tag HASH.
-     *
-     * @return array<string, string> Field => value mapping
-     */
-    protected function getAnyModeTagEntries(string $tagName): array
-    {
-        $key = $this->anyModeTagKey($tagName);
-        $result = $this->redis()->hGetAll($key);
-
-        return is_array($result) ? $result : [];
-    }
-
-    /**
-     * Check if a field exists in any-mode tag HASH.
-     */
-    protected function anyModeTagHasEntry(string $tagName, string $cacheKey): bool
-    {
-        $key = $this->anyModeTagKey($tagName);
-
-        return $this->redis()->hExists($key, $cacheKey);
-    }
-
-    /**
-     * Get tags from reverse index SET for any mode.
-     *
-     * @return array<string>
-     */
-    protected function getAnyModeReverseIndex(string $cacheKey): array
-    {
-        $key = $this->anyModeReverseIndexKey($cacheKey);
-        $result = $this->redis()->sMembers($key);
-
-        return is_array($result) ? $result : [];
-    }
-
-    /**
-     * Get all tags from registry ZSET for any mode.
-     *
-     * @return array<string, float> Tag name => score mapping
-     */
-    protected function getAnyModeRegistry(): array
-    {
-        $key = $this->anyModeRegistryKey();
-        $result = $this->redis()->zRange($key, 0, -1, ['WITHSCORES' => true]);
-
-        return is_array($result) ? $result : [];
-    }
-
-    /**
-     * Check if a tag exists in the any-mode registry.
-     */
-    protected function anyModeRegistryHasTag(string $tagName): bool
-    {
-        $key = $this->anyModeRegistryKey();
-
-        return $this->redis()->zScore($key, $tagName) !== false;
-    }
-
-    // =========================================================================
-    // GENERIC HELPERS
-    // =========================================================================
-
-    /**
-     * Get the tag key based on current mode.
-     */
-    protected function tagKey(string $tagName): string
-    {
-        return $this->getTagMode()->isAnyMode()
-            ? $this->anyModeTagKey($tagName)
-            : $this->allModeTagKey($tagName);
-    }
-
-    /**
-     * Check if a cache key exists in the tag structure for current mode.
-     */
-    protected function tagHasEntry(string $tagName, string $cacheKey): bool
-    {
-        return $this->getTagMode()->isAnyMode()
-            ? $this->anyModeTagHasEntry($tagName, $cacheKey)
-            : $this->allModeTagHasEntry($tagName, $cacheKey);
+        return (bool) $this->redis()->hexists($this->indexBucket($key) . 'f:' . $tag, $key);
     }
 
     /**
@@ -267,28 +113,6 @@ abstract class RedisCacheIntegrationTestCase extends TestCase
         $this->assertFalse(
             $this->redis()->exists($key) > 0,
             $message ?: "Redis key '{$key}' should not exist"
-        );
-    }
-
-    /**
-     * Assert that a cache key is tracked in its tag structure.
-     */
-    protected function assertKeyTrackedInTag(string $tagName, string $cacheKey, string $message = ''): void
-    {
-        $this->assertTrue(
-            $this->tagHasEntry($tagName, $cacheKey),
-            $message ?: "Cache key '{$cacheKey}' should be tracked in tag '{$tagName}'"
-        );
-    }
-
-    /**
-     * Assert that a cache key is NOT tracked in its tag structure.
-     */
-    protected function assertKeyNotTrackedInTag(string $tagName, string $cacheKey, string $message = ''): void
-    {
-        $this->assertFalse(
-            $this->tagHasEntry($tagName, $cacheKey),
-            $message ?: "Cache key '{$cacheKey}' should not be tracked in tag '{$tagName}'"
         );
     }
 }

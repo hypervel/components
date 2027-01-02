@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Auth;
 
 use Hypervel\Contracts\Config\Repository;
+use InvalidArgumentException;
+
+use function gettype;
+use function is_int;
 
 final class PasswordConfirmation
 {
@@ -13,7 +17,7 @@ final class PasswordConfirmation
      */
     public static function sessionKey(string $guard): string
     {
-        return "auth.password_confirmed_at_{$guard}";
+        return 'auth.password_confirmed_at_' . GuardKey::segment($guard);
     }
 
     /**
@@ -28,8 +32,11 @@ final class PasswordConfirmation
             return (int) $override;
         }
 
-        $key = "auth.guards.{$guard}.password_timeout";
+        $timeout = AuthConfig::guard($config, $guard)['password_timeout'] ?? null;
+        if ($timeout !== null && ! is_int($timeout)) {
+            throw new InvalidArgumentException("Configuration value for key [auth.guards.{$guard}.password_timeout] must be an integer or null, " . gettype($timeout) . ' given.');
+        }
 
-        return $config->nullableInteger($key, null) ?? $config->integer('auth.password_timeout');
+        return $timeout ?? $config->integer('auth.password_timeout');
     }
 }

@@ -216,7 +216,7 @@ php artisan make:queue-table
 php artisan migrate
 ```
 
-The `connection` setting may be omitted or null to use the default database connection. Omitting `retry_after` uses 60 seconds.
+Select a [writable database connection](/docs/{{version}}/database#services-that-require-a-writer) for jobs, failed jobs and batches. Omit the database queue's `connection` setting or set it to null to use the default database connection. Omitting `retry_after` uses 60 seconds.
 
 Queue migration commands look for a `create_{table}_table` migration for each configured table. If one migration creates several queue tables, check which ones it creates before generating another.
 
@@ -1292,7 +1292,7 @@ The `deferred` connection executes jobs using `Coroutine::defer`, so the job run
 
 Immediate dispatch to this connection requires an active coroutine. A console command that opts out of coroutine execution should use `sync` for inline work or `background` to create a coroutine instead. Delayed dispatch remains available because the timer executes its callback inside a coroutine.
 
-Similarly, the `background` connection processes jobs in another coroutine within the current worker process:
+The `background` connection runs each job in a detached coroutine in the current worker. Immediate and delayed jobs start with the configured database default, restore the tenant from the payload and have their own Sentry scope and Telescope batch.
 
 ```php
 RecordDelivery::dispatch($order)->onConnection('background');
@@ -1897,9 +1897,9 @@ class ProcessPodcast implements ShouldQueue
 
 In this example, the job is released for ten seconds if the application is unable to obtain a Redis lock and will continue to be retried up to 25 times. However, the job will fail if three unhandled exceptions are thrown by the job.
 
-`MaxExceptions` tracks failures on the [coordination store](/docs/{{version}}/cache#coordination-store). Use a shared store with atomic counters. If that store uses Redis with PhpRedis serialization, configure counters as described in the [cache increment and decrement documentation](/docs/{{version}}/cache#incrementing-decrementing-values).
+`MaxExceptions` tracks failures on the [coordination store](/docs/{{version}}/cache#coordination-store). Use a shared store with [atomic counters](/docs/{{version}}/cache#incrementing-decrementing-values). The worker clears the counter when it confirms a terminal failure under a retry or timeout policy.
 
-If the counter update throws, the worker reports the error. If `increment()` returns `false`, the failure goes uncounted. In both cases the worker checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
+If the counter update fails, the worker reports the error and checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
 
 <a name="counting-worker-crashes"></a>
 #### Counting Worker Crashes
@@ -1920,7 +1920,7 @@ class ProcessPodcast implements ShouldQueue
 }
 ```
 
-When this attribute is present, the worker stores a marker in the cache while the job is processing. If the marker still exists when the job is next attempted, the previous attempt is counted as an exception. The [coordination store](/docs/{{version}}/cache#coordination-store) must retain markers across worker restarts. Markers expire after 24 hours. An expired or removed marker cannot identify an interrupted attempt.
+With crash counting enabled, the worker writes a cache marker for each attempt. On a retry, it checks for the previous attempt's marker. If present, it removes that marker and counts one exception. The coordination store must retain markers across worker restarts. Markers expire after 24 hours. An expired or removed marker cannot identify an interrupted attempt.
 
 You may also use this attribute on queued listeners, mailables, and notifications, or set their public `$countCrashesAsExceptions` property to `true`. A maximum exception count must be configured for crash counting to take effect.
 
@@ -2291,7 +2291,11 @@ class CheckPaymentStatus implements ShouldQueue
 }
 ```
 
-After releasing a job, return from its handler. If a worker-processed job throws after release, the worker reports the exception but does not fail or release that attempt again. Exceptions thrown after release do not count toward `maxExceptions`. The next delivery checks the job's attempt limit as usual.
+After a successful release, return from the handler. Calling `fail()` after release has no effect. The worker reports exceptions thrown after release without counting them toward `maxExceptions` or failing or releasing the attempt again. The next delivery checks the attempt limit as usual.
+
+If the queue throws while deleting or releasing a job, let the exception propagate. The write may already have succeeded. Calling `delete()`, `release()` or `fail()` again on that job instance rethrows the original error without sending another command.
+
+The sync, deferred and background queues throw `LogicException` on `release()` because they cannot redeliver jobs. On these queues, `ThrottlesExceptions` rethrows the original exception when it would otherwise retry. Use a persistent queue for retries. If rate-limited or overlapping jobs can be discarded, use `dontRelease()` on the middleware.
 
 <a name="manually-failing-a-job"></a>
 #### Manually Failing a Job
@@ -3000,7 +3004,9 @@ Since queue workers are long-lived processes, they will not notice changes to yo
 php artisan queue:restart
 ```
 
-This command will instruct all queue workers to gracefully exit after they finish processing their current job so that no existing jobs are lost. Since the queue workers will exit when the `queue:restart` command is executed, you should be running a process manager such as [Supervisor](#supervisor-configuration) to automatically restart the queue workers.
+Workers finish their running jobs before exiting. Use a process manager such as [Supervisor](#supervisor-configuration) to restart them.
+
+If the worker loop fails, for example because it cannot read the restart signal, the worker stops taking jobs and lets running jobs finish before propagating the error. Job timeouts and worker cancellation still apply.
 
 > [!NOTE]
 > Send restart signals through the same [coordination store](/docs/{{version}}/cache#coordination-store) the workers read. Choosing a queue connection does not select this store.
@@ -3118,6 +3124,8 @@ In this mode, the job must yield to the event loop for the worker to detect its 
 
 > [!WARNING]
 > Keep `--timeout` comfortably shorter than `retry_after`, with room for the monitor interval, cancellation, and failure cleanup. A timeout is not a guarantee that cleanup or process termination finishes before the reservation expires. Jobs may be delivered again after a worker stops, so make jobs safe to retry and set timeouts on external calls as well.
+
+Redis and database workers check ownership when deleting or releasing a job. If another worker has taken the reservation, the old attempt cannot delete or requeue its replacement. This check cannot undo work the handler has already performed.
 
 <a name="pausing-and-resuming-queue-workers"></a>
 ### Pausing and Resuming Queue Workers
@@ -3589,40 +3597,7 @@ Worker::reportUsing(function (Throwable $exception, Job $job): void {
 <a name="failed-job-events"></a>
 ### Failed Job Events
 
-If you would like to register an event listener that will be invoked when a job fails, you may use the `Queue` facade's `failing` method. For example, we may attach a closure to this event from the `boot` method of the `AppServiceProvider` that is included with Hypervel:
-
-```php
-<?php
-
-namespace App\Providers;
-
-use Hypervel\Support\Facades\Queue;
-use Hypervel\Support\ServiceProvider;
-use Hypervel\Queue\Events\JobFailed;
-
-class AppServiceProvider extends ServiceProvider
-{
-    /**
-     * Register any application services.
-     */
-    public function register(): void
-    {
-        // ...
-    }
-
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
-        Queue::failing(function (JobFailed $event) {
-            // $event->connectionName
-            // $event->job
-            // $event->exception
-        });
-    }
-}
-```
+Listen for `Hypervel\Queue\Events\JobFailed` to handle terminal failures. The event carries the connection name, job and exception. For exceptions on attempts that may retry, listen for `JobExceptionOccurred`. See [Job Events](#job-events) for registration.
 
 <a name="clearing-jobs-from-queues"></a>
 ## Clearing Jobs From Queues
@@ -4096,50 +4071,27 @@ $job->assertNotFailed();
 <a name="job-events"></a>
 ## Job Events
 
-Using the `before` and `after` methods on the `Queue` [facade](/docs/{{version}}/facades), you may specify callbacks to be executed before or after a queued job is processed. These callbacks are a great opportunity to perform additional logging or increment statistics for a dashboard. Typically, you should call these methods from the `boot` method of a [service provider](/docs/{{version}}/providers). For example, we may use the `AppServiceProvider` that is included with Hypervel:
+For timing or cleanup, start tracking the job on `JobProcessing` and finish on `JobAttempted` for the same job object. Completion, failure, exception and release events each describe a particular outcome. An attempt can end without any of them, for example after cancellation or a lost reservation.
+
+Register listeners once in a [service provider](/docs/{{version}}/providers). Inject the event dispatcher into `boot()`. Listeners run across jobs in the same worker, so take the current job from the event.
 
 ```php
-<?php
+use App\Listeners\RecordJobFailure;
+use App\Listeners\RecordJobTiming;
+use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Events\JobFailed;
 
-namespace App\Providers;
-
-use Hypervel\Support\Facades\Queue;
-use Hypervel\Support\ServiceProvider;
-use Hypervel\Queue\Events\JobProcessed;
-use Hypervel\Queue\Events\JobProcessing;
-
-class AppServiceProvider extends ServiceProvider
+public function boot(Dispatcher $events): void
 {
-    /**
-     * Register any application services.
-     */
-    public function register(): void
-    {
-        // ...
-    }
-
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
-        Queue::before(function (JobProcessing $event) {
-            // $event->connectionName
-            // $event->job
-            // $event->job->payload()
-        });
-
-        Queue::after(function (JobProcessed $event) {
-            // $event->connectionName
-            // $event->job
-            // $event->job->payload()
-            // $event->duration
-        });
-    }
+    $events->listen(JobFailed::class, RecordJobFailure::class);
+    $events->listen(JobAttempted::class, RecordJobTiming::class);
 }
 ```
 
-The `duration` property of the `JobProcessed` event contains the number of milliseconds the job took to run. It is `null` when the worker skips the job because it was already deleted, such as by a `JobProcessing` listener.
+`JobProcessing` and `JobProcessed` both carry the connection name and job. Read the payload with `$event->job->payload()`.
+
+If a `JobProcessing` listener deletes, releases or fails the job, the worker skips the attempt limits and handler. Use `delete()` to skip the job and continue its chain, or `fail()` to stop the chain. A deletion or release still emits `JobProcessed` with a null `duration`. Otherwise the duration is the handler time in milliseconds. A failed job or a known lost reservation never emits `JobProcessed`.
 
 If you would like to be notified when a job takes too long to run, you may use the `whenJobRunsLongerThan` method. Provide a threshold in milliseconds, or a `CarbonInterval`, and a closure that receives the job and the number of milliseconds the attempt took. The closure is invoked for each attempt that exceeds the threshold, whether or not the attempt succeeds, except an attempt stopped by coroutine cancellation:
 
@@ -4152,7 +4104,9 @@ Queue::whenJobRunsLongerThan(1000, function (Job $job, float $duration) {
 });
 ```
 
-You may listen for `JobAttempted` to inspect an attempt's `connectionName`, `job`, `exception`, `duration`, and `memoryUsage`. Queue workers report PHP's peak allocated memory in megabytes for the worker process. Earlier and concurrent jobs can contribute to that peak. Synchronous jobs leave `memoryUsage` as `null`. The event is dispatched in the job's coroutine. If coroutine cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`; normal completion steps and deferred callbacks are skipped. The event cannot be dispatched if the coroutine remains blocked until the worker exits.
+`JobAttempted` exposes the attempt's `connectionName`, `job`, `exception`, `duration` and `memoryUsage`. Queue workers report PHP's peak allocated memory in megabytes for the worker process. Earlier and concurrent jobs can contribute to that peak. Synchronous jobs leave `memoryUsage` as `null`. The event runs in the job's coroutine. If cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`. The worker skips normal completion steps and deferred callbacks. It cannot dispatch the event if the coroutine remains blocked until the worker exits.
+
+When a Redis or database job loses its reservation, `$event->job->hasLostReservation()` returns `true` and `$event->successful()` returns `false` on `JobAttempted`. The worker reports `reservation_lost` in JSON output and skips completion, release and failure events for that stale attempt. Custom implementations of `Hypervel\Contracts\Queue\Job` must return `true` from `hasLostReservation()` only when the backend confirms the loss.
 
 Hypervel dispatches a `JobQueueing` event immediately before a job is sent to its queue and a `JobQueued` event after the queue accepts it. If the enqueue attempt throws an exception, a `JobQueueingFailed` event is dispatched with the original exception instead. Its `sendAttempted` property is `false` when the attempt failed before the job was handed to the queue backend.
 
@@ -4168,39 +4122,15 @@ When a worker releases a job back onto the queue after an exception, the `JobRel
 
 When a job exceeds its timeout, the `JobTimedOut` event provides the `connectionName`, `job`, and `timeout` in seconds. The timeout comes from the job when specified, or from the worker's `--timeout` option otherwise.
 
-Using the `looping` method on the `Queue` [facade](/docs/{{version}}/facades), you may specify callbacks that execute before the worker attempts to fetch a job from a queue. For example, you might register a closure to rollback any transactions that were left open by a previously failed job:
-
-```php
-use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Queue;
-
-Queue::looping(function () {
-    while (DB::transactionLevel() > 0) {
-        DB::rollBack();
-    }
-});
-```
+Listen for `Hypervel\Queue\Events\Looping` to run before a daemon worker polls the queue. Returning `false` skips that iteration.
 
 The `JobPopping` event is dispatched before a worker attempts to retrieve a job. Its `connectionName` and `queue` properties identify the configured connection and queue selection, which may be a comma-separated list. After a job is retrieved, the `JobPopped` event provides the `connectionName` and `job`.
 
-Long-running queue workers dispatch a `WorkerStarting` event when they start. Its `connectionName`, `queue`, and `workerOptions` properties describe the worker. You may register a listener using `Queue::starting` in the `boot` method of a service provider.
+Listen for `WorkerStarting` when a long-running worker starts and `WorkerIdle` when it finds no job. Both events expose `connectionName`, `queue` and `workerOptions`.
 
-Hypervel also dispatches a `Hypervel\Queue\Events\WorkerIdle` event when a queue worker is unable to retrieve a job from the queue:
+After each job's `interrupted()` method returns, Hypervel dispatches a `Hypervel\Queue\Events\JobInterrupted` event. Its `connectionName`, `job`, and `signal` properties identify the interrupted work. If a handler or signal listener throws, the worker reports the error and continues notifying the other jobs. Coroutine cancellation still propagates.
 
-```php
-use Hypervel\Queue\Events\WorkerIdle;
-use Hypervel\Support\Facades\Event;
-
-Event::listen(function (WorkerIdle $event) {
-    // $event->connectionName
-    // $event->queue
-    // $event->workerOptions
-});
-```
-
-When an interrupting signal is delivered to running jobs, Hypervel dispatches a `Hypervel\Queue\Events\JobInterrupted` event once for each job that was notified. Its `connectionName`, `job`, and `signal` properties identify the interrupted work.
-
-Queue workers also dispatch a `WorkerStopping` event before they stop. You may register a listener using `Queue::stopping` in the `boot` method of a service provider. Its `connectionName` and `queue` properties identify the worker, while `terminatesImmediately` is `true` when the process will be terminated as soon as the listeners return. In that case, listeners should not start cleanup that must finish after the listener returns.
+Listen for `WorkerStopping` before the worker exits. Its `connectionName` and `queue` identify the worker. If `terminatesImmediately` is true, finish any required cleanup before the listener returns.
 
 When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination. During [blocked-loop recovery](#worker-timeouts), emergency termination can occur before stopping listeners or the callback finish.
 

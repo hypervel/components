@@ -351,6 +351,14 @@ class CommandInvoker
             return;
         }
 
+        if (in_array($type, ['master', 'slave', 'sentinel'], true)) {
+            if (! $this->resultChannel->push($type)) {
+                throw new SocketException('The Redis subscriber ROLE channel was closed.');
+            }
+
+            return;
+        }
+
         throw new SocketException(
             "Received an unsupported Redis subscriber response [{$response[0]}]."
         );

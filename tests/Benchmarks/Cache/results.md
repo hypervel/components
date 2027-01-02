@@ -183,3 +183,65 @@ Call-heavy code that runs once between two waits cost about three times its tigh
 Holding a connection for the coroutine, as the database does, would save about 7 µs a command after the first. A request with a Redis session reads at its start and writes at its end, so every request would hold a pool slot for its whole life. `withPinnedConnection()` covers a burst of commands.
 
 Also measured and left: a two-key `many()` through a memoized repository over the array store took 3.7 µs cold against 2.8 µs for two `get()` calls, and 1.0 against 0.6 µs warm. The Redis store adds 3.5 µs to a read and the repository 1.5 µs.
+
+## Redis tag indexes
+
+Compared with `dcba603472` using its plain store and `any` mode. Run [tags.php](README.md#tag-indexes) with `--samples=3 --sample-ms=40 --json`. On the baseline reuse a tagged repository for tagged writes and increments, and use the ordinary repository for reads and touch. PHP 8.5.14, PhpRedis 6.4.0, OPcache on, JIT off, one pool slot. Each standalone server used a Unix socket. Redis Cluster used three primaries on a local Docker bridge. Each process had a separate CPU. Persistence was off.
+
+Times are the two process medians in µs, rounded and shown as a range. The baseline ran first and last. Each batch had 100 keys. Short runs varied, especially single calls on Valkey. Use command counts to interpret small differences.
+
+| Operation | Redis 8.0.6 before → after | Valkey 9.0.9 before → after | Redis Cluster 8.0.6 before → after |
+| --- | --- | --- | --- |
+| Plain get | 42–43 → 42–47 | 44–52 → 43–127 | 59–60 → 58–59 |
+| Plain putMany | 217–218 → 217–220 | 231–254 → 234–236 | 6613–6767 → 6545–6566 |
+| Indexed putMany, no tags | 218–219 → 318–340 | 232–243 → 325–332 | 6644–6795 → 1685–1757 |
+| Indexed putMany, one tag | 903–937 → 750 | 838–840 → 563–586 | 44519–47450 → 2228–2353 |
+| Indexed putMany, three tags | 1594–1620 → 1569–1616 | 946–963 → 787–812 | 42803–45730 → 2881–2897 |
+| Indexed putMany, ten tags | 3631–3722 → 3862–3925 | 1438–1479 → 1478–1480 | 45135–47150 → 3955–4157 |
+| Indexed getMany, three tags | 112–114 → 120–129 | 109–137 → 119–138 | 6348–7103 → 966–1091 |
+| Indexed increment, three tags | 69–70 → 70–72 | 68–96 → 66–87 | 739–751 → 85 |
+| Indexed touch, three tags | 71 → 117–118 | 68–94 → 109–110 | 478–576 → 173–207 |
+
+Indexed writes without tags clear prior reverse membership. A tagged touch takes two script calls so the second can declare every index key and verify the current tags before extending any deadline. The three-tag Cluster batch wrote about 34,500 entries/s, up from 2,200–2,340 in this single-client workload.
+
+Server command counts for the same 100 keys show one standalone `MGET` with three or ten tags. Neither read fetched any index fields. The timing difference on Redis remains unexplained. Standalone writes previously used one script for up to 1,000 entries regardless of tag count. To bound the time other clients wait, each script handles at most 256 entry-tag pairs, or a single entry if it has more than 256 tags. That splits three-tag batches into groups of up to 85 entries and ten-tag batches into groups of up to 25. That took two and four warm `EVALSHA` calls respectively. Cluster needed 12 scripts and 12 `MGET` calls in both cases.
+
+### Distribution and cleanup
+
+Write 50,000 batches of 20 consecutive decimal keys with a shared tag per batch, 32-byte values and a one-day TTL. Compare changes in total server `used_memory` and warm `EVALSHA` counts, including data and indexes. Each row is one run. A fixed hash tag in the prefix pins the store to one slot.
+
+| Redis layout | Entries per primary | Bytes per entry | Write scripts | Seconds |
+| --- | --- | ---: | ---: | ---: |
+| Standalone | 1,000,000 | 391 | 50,000 | 13.2 |
+| Cluster, pinned | 0 / 1,000,000 / 0 | 391 | 50,000 | 15.0 |
+| Cluster, distributed | 333,057 / 333,981 / 332,962 | 514 | 494,610 | 74.0 |
+
+The distributed case stored 494,610 forward hashes because most tags covered several buckets. A separate 100-key batch with one tag issued 12 scripts and read back with 12 MGETs, four per primary. Standalone and pinned each needed one of each. These are sequential calls. The pinned case trades distribution for fewer calls and smaller indexes.
+
+With `CACHE_BENCHMARK_INVALIDATE` set to 1, 1000 and 100000, the five-sample median times on Redis were 0.23, 3.74 and 473 ms, versus 0.20, 2.68 and 467 ms before. Worker-array took 0.001, 0.063 and 21.6 ms. Its scan occupies the worker until it finishes.
+
+For a separate contention check, give 100,000 entries two shared tags, 128-byte values and a one-day TTL. Invalidate one tag and prune the other. Each prune removed all 100,000 stale fields. A second coroutine on a separate socket read a warm key on the first primary, sleeping 150 µs between replies. Each row shows one run, including scheduling delays.
+
+| Server | Invalidate / prune (ms) | Competing GET p99, idle / invalidate / prune (µs) |
+| --- | --- | --- |
+| Redis | 664 / 450 | 190 / 1662 / 966 |
+| Valkey | 525 / 453 | 170 / 1205 / 948 |
+| Redis Cluster | 658 / 510 | 244 / 1927 / 955 |
+
+With three pool slots, splitting bucket traversal across three coroutines cut 150 empty invalidations from 315 to 202 ms and 150 single-entry invalidations from 352 to 201 ms. Competing GET medians rose from 78 to 200 µs and 85 to 178 µs. With one slot, empty invalidations took 272 and 274 ms. Serial traversal keeps the caller's pinned connection and leaves other slots available.
+
+## Conditional inserts and replica reads
+
+Count statements with the connection query log before and inside an explicit transaction. Use a new key, repeat the add, then set its expiry in the past and add again. The cache table has a primary key on `key`. SQLite, PostgreSQL 17, MySQL 8.4 and MariaDB 11.8 gave the same counts for the first two strategies.
+
+| Strategy | New | Live | Expired |
+| --- | ---: | ---: | ---: |
+| Read expiry first | 2 | 1 | 2 |
+| Try insert first, then update if expired | 1 | 2 | 2 |
+| PostgreSQL conditional upsert | 1 | 1 | 1 |
+
+While the live duplicate's transaction was still open, another session could take `FOR UPDATE NOWAIT` after the expiry read on all three network drivers. The insert-first path blocked that lock on MySQL and MariaDB. PostgreSQL allowed it after insert-first but blocked it after conditional upsert. Reading expiry first also avoids serializing a rejected value. If pruning wins a race against an expired-row update, the store makes one more insert attempt.
+
+With separate read and write handles, ordinary and explicit replica reads each took one statement for a live key or a two-key batch with one miss. Both paths shared one borrowed logical connection. Ordinary reads used the writer. This shifts read load to the writer on split databases.
+
+For JWT storage, add a revocation twice without changing its key. The first call on SQL read expiry and inserted the record. The repeat read expiry and verified the existing record. On Redis 8.0.6 with indexing enabled, warm script and server command counts showed one `EVALSHA` on the first call and one `EVALSHA` plus one `GET` on the repeat.

@@ -17,12 +17,19 @@ class TenantCacheObserver
     ) {
     }
 
-    /**
-     * Forget committed tenant snapshots and physical binding mappings.
-     */
-    public function saved(Tenant $tenant): void
+    public function created(Tenant $tenant): void
     {
-        $keys = $this->repository->cacheKeysFor($tenant, changedBindingsOnly: true);
+        $this->forgetAfterCommit($tenant, changedBindingsOnly: false);
+    }
+
+    public function updated(Tenant $tenant): void
+    {
+        $this->forgetAfterCommit($tenant, changedBindingsOnly: true);
+    }
+
+    private function forgetAfterCommit(Tenant $tenant, bool $changedBindingsOnly): void
+    {
+        $keys = $this->repository->cacheKeysFor($tenant, $changedBindingsOnly);
         $tenant->getConnection()->afterCommit(
             fn () => $this->repository->forgetMany($keys),
         );

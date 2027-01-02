@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Support;
 
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\UserProvider;
@@ -32,7 +33,7 @@ class StatefulGuardResolver
         string $guardName,
         ?string $expectedProvider = null,
     ): ?array {
-        $guardConfig = $this->config->nullableArray("auth.guards.{$guardName}", null);
+        $guardConfig = AuthConfig::guard($this->config, $guardName);
 
         if ($guardConfig === null) {
             return null;

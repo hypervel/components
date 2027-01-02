@@ -128,7 +128,7 @@ class ConfigSourceResolver
      * The repository methods that only read.
      */
     private const array READ_METHODS = [
-        'all', 'array', 'boolean', 'collection', 'enum', 'float', 'get', 'getmany',
+        'all', 'array', 'boolean', 'collection', 'enum', 'float', 'get',
         'has', 'integer', 'nullablearray', 'nullableboolean', 'nullableenum', 'nullablefloat', 'nullableinteger', 'nullablestring',
         'offsetexists', 'offsetget', 'string',
     ];

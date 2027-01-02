@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Workbench\Console;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\Concerns\Database\InteractsWithSqliteDatabaseFile;
 use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Workbench\WorkbenchServiceProvider;
+use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function file_exists;
 
@@ -25,6 +28,19 @@ class DropSqliteDbCommandTest extends TestCase
             TestbenchServiceProvider::class,
             WorkbenchServiceProvider::class,
         ];
+    }
+
+    #[TestWith(['workbench:drop-sqlite-db --database'])]
+    #[TestWith(['workbench:create-sqlite-db --force --database='])]
+    #[TestWith(['workbench:drop-sqlite-db --database=.sqlite'])]
+    #[TestWith(['workbench:create-sqlite-db --pretend --database=" .sqlite"'])]
+    public function testInvalidFilenameCannotSelectTheDefaultDatabase(string $command): void
+    {
+        $this->withSqliteDatabase(function () use ($command): void {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage('Supply a SQLite filename');
+            Artisan::call($command);
+        });
     }
 
     #[Test]

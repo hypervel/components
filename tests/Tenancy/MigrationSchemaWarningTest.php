@@ -334,10 +334,9 @@ class MigrationSchemaWarningTest extends TestCase
         }
     }
 
-    #[TestWith([null, true], 'default')]
-    #[TestWith(['tenant_pooled_alias::write', true], 'write route')]
-    #[TestWith(['tenant_pooled_alias::read', false], 'read route')]
-    public function testMigrationsConnectionRoutingMatchesTenantDatabase(?string $databaseOption, bool $expectsWarning): void
+    #[TestWith([null], 'default')]
+    #[TestWith(['tenant_pooled_alias::write'], 'write route')]
+    public function testMigrationsConnectionRoutingMatchesTenantDatabase(?string $databaseOption): void
     {
         $defaultConnection = config('database.default');
         $database = $this->app->make(DatabaseManager::class);
@@ -403,12 +402,8 @@ class MigrationSchemaWarningTest extends TestCase
         try {
             $output = $this->artisan('migrate', $arguments)->assertSuccessful()->output();
 
-            if ($expectsWarning) {
-                $this->assertStringContainsString('routed_unclassified', $output);
-                $this->assertStringNotContainsString('custom_routed_jobs', $output);
-            } else {
-                $this->assertStringNotContainsString('Unclassified tables found', $output);
-            }
+            $this->assertStringContainsString('routed_unclassified', $output);
+            $this->assertStringNotContainsString('custom_routed_jobs', $output);
         } finally {
             config()->set('database.default', $defaultConnection);
             $database->purge('tenant_pooled_alias');

@@ -109,7 +109,7 @@ final readonly class RedisConnections
             $key = "queue.connections.{$name}";
             $config = $this->configured->array($key);
             if (($config['driver'] ?? null) === 'redis') {
-                $usage->connectionSetting("{$key}.connection", required: false);
+                $usage->connectionSetting("{$key}.connection", required: false, primary: true);
             } elseif (($config['driver'] ?? null) === 'sqs') {
                 if (($this->configured->array("{$key}.overflow")['enabled'] ?? false) === true) {
                     $usage->cacheStore($this->configured->string("{$key}.overflow.store"));
@@ -130,7 +130,7 @@ final readonly class RedisConnections
         }
 
         if ($this->configured->string('queue.batching.driver') === 'redis') {
-            $usage->connectionSetting('queue.batching.redis_connection');
+            $usage->connectionSetting('queue.batching.redis_connection', primary: true);
         }
 
         return $failures;
@@ -155,12 +155,20 @@ final readonly class RedisConnections
     /**
      * Collect valid connection names and report malformed selectors independently.
      *
-     * @return array{0: array<array-key, array<string, null|string>>, 1: array<string, string>}
+     * @return array{0: array<array-key, array<string, array{store: ?string, primary: bool}>>, 1: array<string, string>}
      */
     public function resolve(): array
     {
         $usage = $this->collectUsage();
         $failures = [];
+        try {
+            foreach ($this->cache->indexedRedisStoreNames() as $store) {
+                $usage->cacheStore($store);
+            }
+        } catch (InvalidArgumentException $exception) {
+            $failures['cache.stores'] = $exception->getMessage();
+        }
+
         foreach ($this->app->getProviders(ReportsRedisUsage::class) as $provider) {
             try {
                 $provider->reportRedisUsage($usage);
@@ -171,7 +179,7 @@ final readonly class RedisConnections
 
         $failures += $this->includeQueueDependencies($usage);
         if ($this->configured->string('session.driver') === 'redis') {
-            $usage->connectionSetting('session.connection', required: false);
+            $usage->connectionSetting('session.connection', required: false, primary: true);
         }
 
         $stores = [];
@@ -187,34 +195,48 @@ final readonly class RedisConnections
 
         $connections = [];
         foreach ($stores as $store => $usesData) {
-            $configuration = $this->cache->getStoreConfig((string) $store);
-            if (($configuration['driver'] ?? null) !== 'redis' || $this->cache->hasCustomCreator('redis')) {
+            $config = $this->cache->getStoreConfig((string) $store);
+            if (($config['driver'] ?? null) !== 'redis' || $this->cache->hasCustomCreator('redis')) {
                 continue;
             }
 
-            $lock = isset($configuration['lock_connection']) ? 'lock_connection' : 'connection';
-            foreach ($usesData && $lock !== 'connection' ? ['connection', $lock] : [$lock] as $field) {
+            $targets = [];
+            if ($usesData || ! isset($config['lock_connection'])) {
+                $targets['connection'] = $config['connection'] ?? 'default';
+            }
+            if (isset($config['lock_connection'])) {
+                $targets['lock_connection'] = $config['lock_connection'];
+            }
+            if ($usesData && isset($config['replica_connection'])) {
+                $targets['replica_connection'] = $config['replica_connection'];
+            }
+
+            foreach ($targets as $field => $name) {
                 $key = "cache.stores.{$store}.{$field}";
-                $name = $configuration[$field] ?? 'default';
                 if (! is_string($name) || $name === '') {
                     $failures[$key] = "The Redis connection [{$key}] must be a non-empty string.";
                     continue;
                 }
-
-                $connections[$name][$key] = $usesData && $field === 'connection' ? (string) $store : null;
+                $connections[$name][$key] = [
+                    'store' => $usesData && $field === 'connection' ? (string) $store : null,
+                    'primary' => $field !== 'replica_connection',
+                ];
             }
         }
 
-        foreach ($usage->settings as $key => $required) {
+        foreach ($usage->settings as $key => $setting) {
             try {
-                $connections[$this->name($key, $required)][$key] ??= null;
+                $connections[$this->name($key, $setting['required'])][$key] = [
+                    'store' => null,
+                    'primary' => $setting['primary'],
+                ];
             } catch (InvalidArgumentException $exception) {
                 $failures[$key] = $exception->getMessage();
             }
         }
 
-        foreach ($usage->connections as [$name, $label]) {
-            $connections[$name][$label] ??= null;
+        foreach ($usage->connections as [$name, $label, $primary]) {
+            $connections[$name][$label] = ['store' => null, 'primary' => $primary];
         }
 
         return [$connections, $failures];

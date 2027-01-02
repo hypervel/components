@@ -9,7 +9,7 @@ use Hypervel\Database\Concerns\ParsesSearchPath;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Connectors\Connector;
-use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\Support\Str;
@@ -109,6 +109,21 @@ class ConnectionConfigResolver
         }
 
         return $this->connections[$name] = $this->resolveConnection($name);
+    }
+
+    public function migrationTargetName(?string $name): ?string
+    {
+        $name ??= $this->getDefaultConnectionName();
+        $connections = $this->config('database.connections');
+        if ($name === null || ! is_array($connections)) {
+            return null;
+        }
+
+        try {
+            return MigrationTarget::fromConnections($name, $connections);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     /**
@@ -398,12 +413,12 @@ class ConnectionConfigResolver
     /**
      * Get the schema-relevant configuration fields for one resolved connection.
      *
-     * @return null|array{string, string, string, ?string, list<string>, bool, bool}
+     * @return null|array{?string, string, string, ?string, list<string>, bool, bool}
      */
     private function schemaConnectionFingerprint(?ConnectionConfig $connection): ?array
     {
         return $connection === null ? null : [
-            $connection->owner,
+            $this->migrationTargetName($connection->base),
             $connection->driver,
             $connection->prefix,
             $connection->defaultSchema,
@@ -420,12 +435,16 @@ class ConnectionConfigResolver
     {
         try {
             $connectionName = ConnectionName::parse($name);
-            $owner = Migrator::resolveMigrationConnectionName($connectionName->base, $this->getContainer()->make('config'));
+            $connections = $this->config('database.connections');
+            if (! is_array($connections)) {
+                return null;
+            }
+            $owner = ConnectionName::parse(MigrationTarget::fromConnections($connectionName->base, $connections))->base;
         } catch (InvalidArgumentException) {
             return null;
         }
 
-        $config = $this->config("database.connections.{$connectionName->base}");
+        $config = $connections[$connectionName->base] ?? null;
 
         if (! is_array($config)) {
             return null;

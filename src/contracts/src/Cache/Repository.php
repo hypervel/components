@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Cache;
 
+use BackedEnum;
 use Closure;
 use DateInterval;
 use DateTimeInterface;
@@ -108,42 +109,47 @@ interface Repository extends LockProvider
 
     /**
      * Use null for a permanent entry. Throws if the store refuses the write.
+     *
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function put(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): void;
+    public function put(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): void;
 
     /**
      * Return false on refusal. Store exceptions still propagate.
+     *
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool;
+    public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool;
 
     /**
      * Throws on rejection. Some entries may already have been stored.
      *
      * @param array<array-key, mixed> $values
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): void;
+    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): void;
 
     /**
      * Return false on refusal. Some entries may already have been stored.
      *
      * @param array<array-key, mixed> $values
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): bool;
+    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool;
 
     /**
      * Store an item in the cache if the key does not exist.
+     *
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool;
+    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool;
 
     /**
-     * Increment the value of an item in the cache.
+     * Add a signed amount or throw on failure. Omitted tags preserve existing membership.
+     *
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function increment(UnitEnum|string $key, int $value = 1): bool|int;
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(UnitEnum|string $key, int $value = 1): bool|int;
+    public function increment(UnitEnum|string $key, int $value = 1, ?array $tags = null): int;
 
     /**
      * Get an item from the cache, or execute the given Closure and store the result.
@@ -151,12 +157,14 @@ interface Repository extends LockProvider
      * @template TCacheValue
      *
      * @param Closure(): TCacheValue $callback
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      * @return TCacheValue
      */
     public function remember(
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags = null,
     ): mixed;
 
     /**
@@ -165,12 +173,14 @@ interface Repository extends LockProvider
      * @template TCacheValue
      *
      * @param Closure(): TCacheValue $callback
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      * @return array{TCacheValue, bool} the cached value and whether it was warm
      */
     public function rememberWithWarmth(
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags = null,
     ): array;
 
     /**
@@ -183,12 +193,14 @@ interface Repository extends LockProvider
      *
      * @param null|(Closure(TCacheValue): (null|DateInterval|DateTimeInterface|int))|DateInterval|DateTimeInterface|int $ttl
      * @param Closure(): TCacheValue $callback
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      * @return TCacheValue
      */
     public function rememberNullable(
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags = null,
     ): mixed;
 
     /**
@@ -199,6 +211,7 @@ interface Repository extends LockProvider
      * @template TCacheValue
      *
      * @param Closure(): TCacheValue $callback
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      * @return TCacheValue
      */
     public function staleWhileRevalidate(
@@ -208,6 +221,7 @@ interface Repository extends LockProvider
         int $lockFor,
         Closure $callback,
         bool $alwaysDefer = false,
+        ?array $tags = null,
     ): mixed;
 
     /**
@@ -218,6 +232,7 @@ interface Repository extends LockProvider
      * @template TCacheValue
      *
      * @param Closure(): TCacheValue $callback
+     * @param null|non-empty-list<BackedEnum|non-empty-string> $tags
      * @return TCacheValue
      */
     public function staleWhileRevalidateNullable(
@@ -227,6 +242,7 @@ interface Repository extends LockProvider
         int $lockFor,
         Closure $callback,
         bool $alwaysDefer = false,
+        ?array $tags = null,
     ): mixed;
 
     /**
@@ -274,9 +290,11 @@ interface Repository extends LockProvider
     public function flushLocks(): void;
 
     /**
-     * Begin executing a new tags operation if the store supports it.
+     * Remove every entry matching at least one tag. Throw on failure.
+     *
+     * @param non-empty-list<BackedEnum|non-empty-string> $tags
      */
-    public function tags(mixed $names): Repository;
+    public function invalidateTags(array $tags): void;
 
     /**
      * Determine if the current store supports tags.

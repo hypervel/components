@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Failed;
 
 use DateTimeInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\Facades\Date;
@@ -24,6 +25,7 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
         protected ?string $database,
         protected string $table,
     ) {
+        ConnectionName::requireWritable($database);
     }
 
     /**
@@ -48,7 +50,7 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
     public function ids(?string $queue = null): array
     {
         // @phpstan-ignore return.type (default queries and keyless plucks return sequential rows and mapping preserves the keys)
-        return $this->getTable()
+        return $this->getTable()->useWritePdo()
             ->when(! is_null($queue), fn ($query) => $query->where('queue', $queue))
             ->orderBy('id', 'desc')
             ->pluck('id')
@@ -72,7 +74,7 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
      */
     public function find(mixed $id): ?object
     {
-        return $this->getTable()->find($id);
+        return $this->getTable()->useWritePdo()->find($id);
     }
 
     /**
@@ -129,6 +131,8 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
      */
     public function getTable(): Builder
     {
-        return $this->resolver->connection($this->database)->table($this->table);
+        return $this->resolver->connection(
+            $this->database ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection())
+        )->table($this->table);
     }
 }

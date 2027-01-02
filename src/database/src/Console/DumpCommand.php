@@ -12,7 +12,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Events\MigrationsPruned;
 use Hypervel\Database\Events\SchemaDumped;
-use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Schema\SchemaState;
 use Hypervel\Filesystem\Filesystem;
 
@@ -46,6 +46,7 @@ class DumpCommand extends Command
         Dispatcher $dispatcher,
         Repository $config,
         Filesystem $files,
+        MigrationTarget $target,
     ): int {
         $path = $this->optionString('path');
 
@@ -55,7 +56,7 @@ class DumpCommand extends Command
 
         // Dump the connection that migrations run on, which `migrate` loads the dump into.
         $connection = $connections->connection(
-            Migrator::resolveMigrationConnectionName($this->input->getOption('database'), $config)
+            $target->resolve($this->optionString('database'))
         );
 
         $path ??= $this->hypervel->databasePath('schema/' . $connection->getName() . '-schema.sql');

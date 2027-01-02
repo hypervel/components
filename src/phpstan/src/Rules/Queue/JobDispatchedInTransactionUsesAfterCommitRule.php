@@ -62,6 +62,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\Type;
 
 use function array_key_exists;
@@ -841,7 +842,14 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
             return true;
         }
 
-        $driver = $this->getConfigValue("database.connections.{$base}.driver", $scope)[0] ?? null;
+        $connections = $this->configParser->getValue('database.connections', $scope);
+        if ($connections === null || ! $connections[0]->yes()) {
+            return false;
+        }
+
+        $driverType = $connections[1]->getOffsetValueType(new ConstantStringType($base))
+            ->getOffsetValueType(new ConstantStringType('driver'));
+        $driver = $this->getConstantValue($driverType)[0] ?? null;
 
         return is_string($driver) && $driver !== 'sqlite';
     }

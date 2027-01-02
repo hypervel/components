@@ -105,6 +105,7 @@ class RedisProxy implements ConnectionContract
         protected PoolManager $poolManager,
         protected string $poolName,
         protected RedisSentinelFactory $sentinelFactory,
+        public readonly ClusterReadRouting $readRouting = ClusterReadRouting::Primary,
     ) {
     }
 
@@ -116,6 +117,14 @@ class RedisProxy implements ConnectionContract
         return $this->poolName;
     }
 
+    /** @internal */
+    public function ensurePrimaryReads(string $feature): static
+    {
+        $this->readRouting->requirePrimary($this->poolName, $feature);
+
+        return $this;
+    }
+
     /**
      * Determine if this connection uses Redis Cluster.
      */
@@ -124,6 +133,12 @@ class RedisProxy implements ConnectionContract
         $config = $this->poolManager->pool($this->poolName)->getConfig();
 
         return $config['cluster']['enabled'] ?? false;
+    }
+
+    /** @internal */
+    public function keyPrefix(): string
+    {
+        return $this->poolManager->pool($this->poolName)->getConfig()['options']['prefix'] ?? '';
     }
 
     /**
@@ -816,14 +831,15 @@ class RedisProxy implements ConnectionContract
         $config = $pool->getConfig();
 
         if ($config['sentinel']['enabled'] ?? false) {
-            [$host, $port] = $this->sentinelFactory->resolveMaster($config);
-
-            return $this->createSubscriber(
+            return $this->sentinelFactory->connectToMaster(
                 $config,
-                $host,
-                $port,
-                $config['scheme'],
-                $config['context'],
+                fn (string $host, int $port): Subscriber => $this->createSubscriber(
+                    $config,
+                    $host,
+                    $port,
+                    $config['scheme'],
+                    $config['context'],
+                ),
             );
         }
 

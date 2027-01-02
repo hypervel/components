@@ -12,6 +12,7 @@ use function min;
 use function next;
 use function reset;
 
+/** @phpstan-import-type CacheItem from AbstractArrayStore */
 class WorkerArrayStore extends AbstractArrayStore
 {
     /**
@@ -22,21 +23,21 @@ class WorkerArrayStore extends AbstractArrayStore
     /**
      * The array of stored values.
      *
-     * @var array<string, array{value: mixed, expiresAt: float}>
+     * @var array<array-key, CacheItem>
      */
     protected array $storage = [];
 
     /**
      * The array of locks.
      *
-     * @var array<string, array{owner: ?string, expiresAt: ?CarbonImmutable}>
+     * @var array<array-key, array{owner: ?string, expiresAt: ?CarbonImmutable}>
      */
     protected array $locks = [];
 
     /**
      * Get the cached item for the given key.
      *
-     * @return null|array{value: mixed, expiresAt: float}
+     * @return null|CacheItem
      */
     protected function getCacheItem(string $key): ?array
     {
@@ -46,7 +47,7 @@ class WorkerArrayStore extends AbstractArrayStore
     /**
      * Store the cached item for the given key.
      *
-     * @param array{value: mixed, expiresAt: float} $item
+     * @param CacheItem $item
      */
     protected function putCacheItem(string $key, array $item): void
     {
@@ -61,18 +62,15 @@ class WorkerArrayStore extends AbstractArrayStore
         unset($this->storage[$key]);
     }
 
-    /**
-     * Remove all cached items.
-     */
-    protected function clearCacheItems(): void
+    protected function replaceCacheItems(array $items): void
     {
-        $this->storage = [];
+        $this->storage = $items;
     }
 
     /**
      * Get all cached items.
      *
-     * @return array<string, array{value: mixed, expiresAt: float}>
+     * @return array<array-key, CacheItem>
      */
     protected function getCacheItems(): array
     {
@@ -86,8 +84,8 @@ class WorkerArrayStore extends AbstractArrayStore
      */
     public function putLockRecord(string $name, array $record): void
     {
-        $this->reclaimExpiredRecords();
         $this->locks[$name] = $record;
+        $this->reclaimExpiredRecords();
     }
 
     /**
@@ -109,7 +107,7 @@ class WorkerArrayStore extends AbstractArrayStore
     /**
      * Get all lock records.
      *
-     * @return array<string, array{owner: ?string, expiresAt: ?CarbonImmutable}>
+     * @return array<array-key, array{owner: ?string, expiresAt: ?CarbonImmutable}>
      */
     protected function getLockRecords(): array
     {
@@ -153,10 +151,9 @@ class WorkerArrayStore extends AbstractArrayStore
             }
 
             $key = key($this->storage);
-            $item = $this->storage[$key];
             next($this->storage);
 
-            if ($item['expiresAt'] !== 0.0 && $this->isCacheItemExpired($item, $currentTimestamp)) {
+            if ($this->storage[$key]['expiresAt'] !== 0.0 && $this->isCacheItemExpired($this->storage[$key], $currentTimestamp)) {
                 unset($this->storage[$key]);
             }
         }

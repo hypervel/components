@@ -2,8 +2,12 @@ parameters:
   level: 8
   paths:
     - app
+    - bootstrap/app.php
+    - bootstrap/providers.php
     - config
+    - database
     - modules
+    - routes
     - tests
   moduleAllowedAppClasses:
     - App\Models\User

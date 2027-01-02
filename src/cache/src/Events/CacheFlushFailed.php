@@ -20,17 +20,4 @@ class CacheFlushFailed
         public ?Throwable $exception = null,
     ) {
     }
-
-    /**
-     * Set the tags for the cache event.
-     *
-     * @param array<int, string> $tags
-     * @return $this
-     */
-    public function setTags(array $tags): static
-    {
-        $this->tags = $tags;
-
-        return $this;
-    }
 }

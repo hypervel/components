@@ -10,6 +10,7 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use SensitiveParameter;
 
@@ -34,6 +35,9 @@ class DatabaseUserProvider implements UserProvider
         protected string $table,
         protected ?string $connectionName = null,
     ) {
+        ConnectionName::requireWritable($connection instanceof ConnectionResolverInterface
+            ? $connectionName
+            : $connection->getNameWithReadWriteType());
     }
 
     /**
@@ -42,7 +46,9 @@ class DatabaseUserProvider implements UserProvider
     protected function getConnection(): ConnectionInterface
     {
         if ($this->connection instanceof ConnectionResolverInterface) {
-            return $this->connection->connection($this->connectionName);
+            return $this->connection->connection(
+                $this->connectionName ?? ConnectionName::requireWritable($this->connection->getDefaultConnection())
+            );
         }
 
         return $this->connection;
@@ -53,7 +59,7 @@ class DatabaseUserProvider implements UserProvider
      */
     public function retrieveById(mixed $identifier): ?UserContract
     {
-        $user = $this->getConnection()->table($this->table)->find($identifier);
+        $user = $this->getConnection()->table($this->table)->useWritePdo()->find($identifier);
 
         return $this->getGenericUser($user);
     }
@@ -64,7 +70,7 @@ class DatabaseUserProvider implements UserProvider
     public function retrieveByToken(mixed $identifier, #[SensitiveParameter] string $token): ?UserContract
     {
         $user = $this->getGenericUser(
-            $this->getConnection()->table($this->table)->find($identifier)
+            $this->getConnection()->table($this->table)->useWritePdo()->find($identifier)
         );
 
         return $user && $user->getRememberToken() && hash_equals($user->getRememberToken(), $token)
@@ -101,7 +107,7 @@ class DatabaseUserProvider implements UserProvider
         // Then we can execute the query and, if we found a user, return it in a
         // generic "user" object that will be utilized by the Guard instances.
         $connection = $this->getConnection();
-        $query = $connection->table($this->table);
+        $query = $connection->table($this->table)->useWritePdo();
 
         foreach ($credentials as $key => $value) {
             if (is_array($value) || $value instanceof Arrayable) {

@@ -44,6 +44,7 @@ class RollbackCommand extends BaseCommand
             return self::FAILURE;
         }
 
+        $database = $this->optionString('database');
         $paths = $this->getMigrationPaths();
 
         // A limit that cannot be read must stop the command. Treating it as absent would roll back the last batch.
@@ -58,7 +59,7 @@ class RollbackCommand extends BaseCommand
             return self::FAILURE;
         }
 
-        $this->migrator->usingConnection($this->option('database'), function () use ($paths, $step, $batch) {
+        $this->migrator->usingConnection($database, function () use ($paths, $step, $batch) {
             $this->migrator->setOutput($this->output)->rollback($paths, Arr::whereNotNull([
                 'pretend' => $this->option('pretend'),
                 'step' => $step,

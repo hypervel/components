@@ -68,7 +68,7 @@ class EmailVerificationRequestTest extends TestCase
             ->assertForbidden();
     }
 
-    public function testFulfillMarksEmailAsVerifiedAndDispatchesEvent(): void
+    public function testFulfillDispatchesVerifiedAfterSaving(): void
     {
         Event::fake([Verified::class]);
 
@@ -80,7 +80,7 @@ class EmailVerificationRequestTest extends TestCase
             ->get('/email/verify/123/' . sha1('user@example.com'))
             ->assertOk();
 
-        Event::assertDispatched(Verified::class);
+        Event::assertDispatchedTimes(Verified::class, 1);
     }
 
     public function testRejectedVerificationDoesNotReportSuccess(): void

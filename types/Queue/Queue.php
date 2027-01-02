@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\Queue;
 
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
-use Hypervel\Contracts\Queue\Monitor;
 use Hypervel\Contracts\Queue\Queue;
-use Hypervel\Support\Facades\Queue as QueueFacade;
+use Hypervel\Queue\Events\JobProcessed;
+use Hypervel\Queue\Events\JobProcessing;
 use UnitEnum;
 
 use function PHPStan\Testing\assertType;
 
-function registerQueueListeners(Monitor $monitor, callable $listener): void
+function registerQueueListeners(Dispatcher $events, callable $listener): void
 {
-    $monitor->before($listener);
-    QueueFacade::after($listener);
+    $events->listen(JobProcessing::class, $listener);
+    $events->listen(JobProcessed::class, $listener);
 }
 
 /**

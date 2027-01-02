@@ -36,10 +36,10 @@ final readonly class RegisterSwooleMaintenanceTimers extends BaseListener
 
         $storeIntervals = [];
 
-        foreach ($this->swooleStores() as $name => $config) {
+        foreach ($this->swooleStores() as $name => $settings) {
             $storeIntervals[$name] = [
-                'eviction' => $this->intervalInSeconds($config['eviction_interval'] ?? null, "cache.stores.{$name}.eviction_interval"),
-                'refresh' => $this->intervalInSeconds($config['interval_refresh_interval'] ?? null, "cache.stores.{$name}.interval_refresh_interval"),
+                'eviction' => $this->intervalInSeconds("cache.stores.{$name}.eviction_interval", $settings['eviction_interval'] ?? null),
+                'refresh' => $this->intervalInSeconds("cache.stores.{$name}.interval_refresh_interval", $settings['interval_refresh_interval'] ?? null),
             ];
         }
 
@@ -90,11 +90,11 @@ final readonly class RegisterSwooleMaintenanceTimers extends BaseListener
     /**
      * Get a configured maintenance interval in seconds.
      */
-    private function intervalInSeconds(mixed $milliseconds, string $key): float
+    private function intervalInSeconds(string $key, mixed $milliseconds): float
     {
         if (! is_int($milliseconds) || $milliseconds <= 0) {
             throw new InvalidArgumentException(
-                "Configuration value for key [{$key}] must be an integer greater than zero."
+                "Configuration value for key [{$key}] must be a positive integer in milliseconds."
             );
         }
 

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\SimpleConnectionResolver;
 use Hypervel\Tests\TestCase;
@@ -46,16 +45,14 @@ class SimpleConnectionResolverIsolationTest extends TestCase
     {
         $resolver = new SimpleConnectionResolver(Double::for(DatabaseManager::class)->strict());
 
-        // Pre-set Context to a sentinel — SimpleConnectionResolver must NOT
-        // touch this key, otherwise its setter is leaking into the pooled
-        // ConnectionResolver's state.
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'sentinel');
+        $scope = new ConnectionScope;
+        $scope->setOverride('sentinel');
 
         $resolver->setDefaultConnection('something');
 
         $this->assertSame(
             'sentinel',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $scope->override(),
             'SimpleConnectionResolver must not mutate the Context key owned by ConnectionResolver',
         );
     }

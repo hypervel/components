@@ -45,6 +45,7 @@ use Hypervel\Queue\Events\WorkerQueueResumed;
 use Hypervel\Queue\Events\WorkerResuming;
 use Hypervel\Queue\Events\WorkerStarting;
 use Hypervel\Queue\Events\WorkerStopping;
+use Hypervel\Queue\Jobs\Job;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\CarbonImmutable;
@@ -67,7 +68,6 @@ use function explode;
 use function hrtime;
 use function is_array;
 use function is_callable;
-use function is_int;
 use function is_null;
 use function max;
 use function memory_get_peak_usage;
@@ -588,6 +588,12 @@ class Worker
                     return $this->stop($connectionName, $queue, $status, $options, $reason);
                 }
             }
+        } catch (Throwable $exception) {
+            if ($jobsAdmitted > 0 && ! FrameworkCoroutine::causedByCancellation($exception)) {
+                $this->waitForRunningJobs($concurrent);
+            }
+
+            throw $exception;
         } finally {
             try {
                 $concurrent->cancel();
@@ -648,40 +654,27 @@ class Worker
             $lifecycleWaiter->wait(fn (): mixed => $this->withCoroutineContext(
                 $signal['options'],
                 function () use ($signal): void {
-                    if ($signal['signal'] === SIGUSR2) {
-                        if ($this->events->hasListeners(WorkerPausing::class)) {
-                            $this->events->dispatch(new WorkerPausing(
-                                $signal['connectionName'],
-                                $signal['queue'],
-                                $signal['options'],
-                            ));
+                    ['signal' => $number, 'connectionName' => $connectionName, 'queue' => $queue, 'options' => $options] = $signal;
+
+                    try {
+                        if ($number === SIGUSR2) {
+                            if ($this->events->hasListeners(WorkerPausing::class)) {
+                                $this->events->dispatch(new WorkerPausing($connectionName, $queue, $options));
+                            }
+                        } elseif ($number === SIGCONT) {
+                            if ($this->events->hasListeners(WorkerResuming::class)) {
+                                $this->events->dispatch(new WorkerResuming($connectionName, $queue, $options));
+                            }
+                        } elseif ($this->events->hasListeners(WorkerInterrupted::class)) {
+                            $this->events->dispatch(new WorkerInterrupted($number, $connectionName, $queue, $options));
                         }
-
-                        return;
+                    } catch (Throwable $exception) {
+                        $this->reportUnlessCanceled($exception);
                     }
 
-                    if ($signal['signal'] === SIGCONT) {
-                        if ($this->events->hasListeners(WorkerResuming::class)) {
-                            $this->events->dispatch(new WorkerResuming(
-                                $signal['connectionName'],
-                                $signal['queue'],
-                                $signal['options'],
-                            ));
-                        }
-
-                        return;
+                    if ($number !== SIGUSR2 && $number !== SIGCONT) {
+                        $this->notifyJobsOfSignal($number);
                     }
-
-                    if ($this->events->hasListeners(WorkerInterrupted::class)) {
-                        $this->events->dispatch(new WorkerInterrupted(
-                            $signal['signal'],
-                            $signal['connectionName'],
-                            $signal['queue'],
-                            $signal['options'],
-                        ));
-                    }
-
-                    $this->notifyJobsOfSignal($signal['signal']);
                 },
             ));
         }
@@ -902,7 +895,7 @@ class Worker
         $notification = static::$killOnTimeout ? null : ($this->timeoutNotifications[$jobId] = new WaitGroup(1));
 
         try {
-            $this->notifyTimeoutJob($job['job']);
+            $this->notifyJobOfSignal($job['job'], SIGALRM);
         } finally {
             if (static::$killOnTimeout) {
                 $this->timeoutJobIds[$jobId] = true;
@@ -930,18 +923,6 @@ class Worker
                     CoroutineContext::forget(self::TIMEOUT_INTERRUPTION_CONTEXT_KEY, $job['coroutine_id']);
                 }
             }
-        }
-    }
-
-    /**
-     * Notify a job that its timeout has been declared.
-     */
-    protected function notifyTimeoutJob(JobContract $job): void
-    {
-        try {
-            $this->notifyJobOfSignal($job, SIGALRM);
-        } catch (Throwable $exception) {
-            $this->reportUnlessCanceled($exception);
         }
     }
 
@@ -985,17 +966,8 @@ class Worker
                         $e = $this->timeoutExceededException($job)
                     );
 
-                    $this->markJobAsFailedIfWillExceedMaxExceptions(
-                        $job->getConnectionName(),
-                        $job,
-                        $e
-                    );
-
-                    $this->markJobAsFailedIfItShouldFailOnTimeout(
-                        $job->getConnectionName(),
-                        $job,
-                        $e
-                    );
+                    $this->markJobAsFailedIfWillExceedMaxExceptions($job->getConnectionName(), $job, $e);
+                    $this->markJobAsFailedIfItShouldFailOnTimeout($job->getConnectionName(), $job, $e);
                 }
             } catch (Throwable $exception) {
                 $this->reportUnlessCanceled($exception);
@@ -1393,16 +1365,22 @@ class Worker
                     return;
                 }
 
-                if ($countCrashes) {
-                    $processingMarker = $this->prepareJobProcessingMarker($job);
-                }
-
                 Queue::establishJobContext($job, $restorers);
 
-                // First we will raise the before job event and determine if the job has already run
-                // over its maximum attempt limits, which could primarily happen when this job is
-                // continually timing out and not actually throwing any exceptions from itself.
                 $this->raiseBeforeJobEvent($connectionName, $job);
+
+                if ($job->hasFailed() || $job->hasLostReservation()) {
+                    return;
+                }
+
+                if ($job->isDeletedOrReleased()) {
+                    if ($job instanceof Job && ! $job->isReleased()) {
+                        $job->completeDeleted();
+                    }
+
+                    $this->raiseAfterJobEvent($connectionName, $job);
+                    return;
+                }
 
                 $this->markJobAsFailedIfAlreadyExceedsMaxAttempts(
                     $connectionName,
@@ -1410,22 +1388,12 @@ class Worker
                     (int) $options->maxTries
                 );
 
-                // A before-job listener can already have published a retry.
-                if ($processingMarker !== null && ! $job->isDeletedOrReleased() && ! $processingMarker->claim()) {
-                    $this->handleInterruptedAttempt($connectionName, $job);
+                if ($countCrashes) {
+                    $processingMarker = $this->prepareJobProcessingMarker($connectionName, $job);
                 }
 
-                if ($job->isDeleted()) {
-                    $this->raiseAfterJobEvent($connectionName, $job);
-                    return;
-                }
-
-                // Next we will register this job to running jobs for timeout monitoring.
                 $runningJobId = $this->registerCoroutineJob($job, $options, $processingMarker);
 
-                // Here we will fire off the job and let it process. We will catch any exceptions, so
-                // they can be reported to the developer's logs, etc. Once the job is finished the
-                // proper events will be fired to let any listeners know this job has completed.
                 $startedAt = $this->currentTime();
 
                 try {
@@ -1467,13 +1435,8 @@ class Worker
                     return;
                 }
 
-                $this->raiseAfterJobEvent($connectionName, $job, $duration);
-
-                if ($job->isReleased() && ! $job->isDeleted() && $this->events->hasListeners(JobReleased::class)) {
-                    $this->events->dispatch(new JobReleased(
-                        $connectionName,
-                        $job
-                    ));
+                if (! $job->hasFailed() && ! $job->hasLostReservation()) {
+                    $this->raiseAfterJobEvent($connectionName, $job, $duration);
                 }
             } catch (Throwable $e) {
                 if ($canceled) {
@@ -1601,9 +1564,9 @@ class Worker
     /**
      * Prepare cleanup shared by the job's handoffs and its timeout monitor.
      */
-    protected function prepareJobProcessingMarker(JobContract $job): ?JobProcessingMarker
+    protected function prepareJobProcessingMarker(string $connectionName, JobContract $job): ?JobProcessingMarker
     {
-        if (($uuid = $job->uuid()) === null || $job->maxExceptions() === null) {
+        if ($job->uuid() === null || $job->maxExceptions() === null) {
             return null;
         }
 
@@ -1617,7 +1580,20 @@ class Worker
             throw $exception;
         }
 
-        $marker = new JobProcessingMarker($this->cache->coordinationStore(), 'job-processing:' . $uuid);
+        $cache = $this->cache->coordinationStore();
+        [$key, $previous] = JobProcessingMarker::keys($job);
+        if ($previous !== null && $cache->has($previous)) {
+            $cache->forget($previous);
+            $exception = $this->maxAttemptsExceededException($job);
+            $this->markJobAsFailedIfWillExceedMaxExceptions($connectionName, $job, $exception);
+
+            if ($job->hasFailed()) {
+                throw $exception;
+            }
+        }
+
+        $cache->put($key, true, 86_400);
+        $marker = new JobProcessingMarker($cache, $key);
         $job->beforeReleasing($marker->clear(...));
         $job->beforeFailing($marker->clear(...));
 
@@ -1663,11 +1639,7 @@ class Worker
         $canceled = false;
 
         try {
-            // First, we will go ahead and mark the job as failed if it will exceed the maximum
-            // attempts it is allowed to run the next time we process it. If so we will just
-            // go ahead and mark it as failed now so we do not have to release this again.
-            // A released attempt no longer owns the reservation; the next delivery
-            // enforces its limits without publishing a second outcome here.
+            // Once released, only the next delivery can enforce the limits.
             if (! $job->hasFailed() && ! $job->isDeletedOrReleased()) {
                 $this->markJobAsFailedIfWillExceedMaxAttempts(
                     $connectionName,
@@ -1676,17 +1648,8 @@ class Worker
                     $e
                 );
 
-                $this->markJobAsFailedIfWillExceedMaxExceptions(
-                    $connectionName,
-                    $job,
-                    $e
-                );
-
-                $this->markJobAsFailedIfItShouldntBeRetried(
-                    $connectionName,
-                    $job,
-                    $e
-                );
+                $this->markJobAsFailedIfWillExceedMaxExceptions($connectionName, $job, $e);
+                $this->markJobAsFailedIfItShouldntBeRetried($connectionName, $job, $e);
 
                 if ($e instanceof TimeoutExceededException) {
                     $this->markJobAsFailedIfItShouldFailOnTimeout($connectionName, $job, $e);
@@ -1711,7 +1674,7 @@ class Worker
 
                 $job->release($backoff);
 
-                if ($this->events->hasListeners(JobReleasedAfterException::class)) {
+                if (! $job->hasLostReservation() && $this->events->hasListeners(JobReleasedAfterException::class)) {
                     $this->events->dispatch(new JobReleasedAfterException(
                         $connectionName,
                         $job,
@@ -1751,19 +1714,6 @@ class Worker
         throw $e;
     }
 
-    private function handleInterruptedAttempt(string $connectionName, JobContract $job): void
-    {
-        $this->markJobAsFailedIfWillExceedMaxExceptions(
-            $connectionName,
-            $job,
-            $exception = $this->maxAttemptsExceededException($job)
-        );
-
-        if ($job->hasFailed()) {
-            throw $exception;
-        }
-    }
-
     /**
      * Mark the given job as failed if it has exceeded the maximum allowed attempts.
      */
@@ -1785,28 +1735,23 @@ class Worker
      */
     protected function markJobAsFailedIfWillExceedMaxExceptions(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if (is_null($uuid = $job->uuid())
+        if ($job->hasFailed() || is_null($uuid = $job->uuid())
             || is_null($maxExceptions = $job->maxExceptions())
         ) {
             return;
         }
 
         $key = 'job-exceptions:' . $uuid;
-        $limitReached = false;
-
         try {
             $cache = $this->cache->coordinationStore();
             $exceptions = $cache->add($key, 1, 86_400) ? 1 : $cache->increment($key);
-            $limitReached = is_int($exceptions) && $exceptions >= $maxExceptions;
-
-            if ($limitReached) {
-                $cache->forget($key);
-            }
         } catch (Throwable $exception) {
             $this->reportUnlessCanceled($exception);
+
+            return;
         }
 
-        if ($limitReached) {
+        if ($exceptions >= $maxExceptions) {
             $this->failJob($job, $e);
         }
     }
@@ -1816,7 +1761,7 @@ class Worker
      */
     protected function markJobAsFailedIfItShouldntBeRetried(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if ($this->exceptions->shouldStopRetries($e)) {
+        if (! $job->hasFailed() && $this->exceptions->shouldStopRetries($e)) {
             $this->failJob($job, $e);
         }
     }
@@ -1826,7 +1771,7 @@ class Worker
      */
     protected function markJobAsFailedIfItShouldFailOnTimeout(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if ($job->shouldFailOnTimeout()) {
+        if (! $job->hasFailed() && $job->shouldFailOnTimeout()) {
             $this->failJob($job, $e);
         }
     }
@@ -1837,6 +1782,16 @@ class Worker
     protected function failJob(JobContract $job, Throwable $e): void
     {
         $job->fail($e);
+
+        if ($job->hasFailed() && ! $job->hasLostReservation()
+            && $job->maxExceptions() !== null && ($uuid = $job->uuid()) !== null
+        ) {
+            try {
+                $this->cache->coordinationStore()->forget('job-exceptions:' . $uuid);
+            } catch (Throwable $exception) {
+                $this->reportUnlessCanceled($exception);
+            }
+        }
     }
 
     /**
@@ -1908,6 +1863,10 @@ class Worker
                 $job,
                 $duration
             ));
+        }
+
+        if ($job->isReleased() && ! $job->isDeleted() && $this->events->hasListeners(JobReleased::class)) {
+            $this->events->dispatch(new JobReleased($connectionName, $job));
         }
     }
 
@@ -2023,15 +1982,19 @@ class Worker
             return;
         }
 
-        $handler = $getResolvedJob();
+        try {
+            $handler = $getResolvedJob();
 
-        if (! $handler instanceof CallQueuedHandler) {
-            return;
-        }
+            if (! $handler instanceof CallQueuedHandler) {
+                return;
+            }
 
-        $command = $handler->getRunningCommand();
+            $command = $handler->getRunningCommand();
 
-        if ($command instanceof Interruptible) {
+            if (! $command instanceof Interruptible) {
+                return;
+            }
+
             $command->interrupted($signal);
 
             if ($this->events->hasListeners(JobInterrupted::class)) {
@@ -2041,6 +2004,8 @@ class Worker
                     $signal,
                 ));
             }
+        } catch (Throwable $exception) {
+            $this->reportUnlessCanceled($exception);
         }
     }
 

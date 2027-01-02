@@ -25,6 +25,7 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Factories\Sequence;
 use Hypervel\Database\Eloquent\Model as Eloquent;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\SoftDeletes;
@@ -388,6 +389,18 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertSame($user, $_SERVER['__test.user.creating']);
 
         unset($_SERVER['__test.user.making'], $_SERVER['__test.user.creating']);
+    }
+
+    public function testCanceledFactorySaveStopsBeforeChildrenAndCallbacks(): void
+    {
+        Eloquent::setEventDispatcher(new Dispatcher);
+        User::creating(static fn () => false);
+        $factory = UserFactory::new()
+            ->has(PostFactory::new()->afterMaking(fn () => $this->fail('Created a child for an unsaved user.')), 'posts')
+            ->afterCreating(fn () => $this->fail('Ran afterCreating for an unsaved user.'));
+
+        $this->expectException(ModelWriteCanceledException::class);
+        $factory->create();
     }
 
     public function testWithoutAfterMakingRemovesCallbacks(): void

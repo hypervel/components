@@ -16,6 +16,7 @@ use Hypervel\Queue\Events\JobPayloadFinalizing;
 use Hypervel\Queue\Events\JobQueued;
 use Hypervel\Queue\Events\JobQueueing;
 use Hypervel\Queue\InvalidPayloadException;
+use Hypervel\Queue\JobProcessingMarker;
 use Hypervel\Queue\Jobs\InspectedJob;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\LuaScripts;
@@ -63,8 +64,12 @@ class RedisQueueTest extends TestCase
     public function testRawPushCanBeQueuedButPopRequiresAnImmediateReply(): void
     {
         $this->setQueue();
-        $this->redisConnection()->transaction(function (): void {
+        $this->queue->push(new RedisQueueIntegrationTestJob(1));
+        $job = $this->queue->pop();
+        $this->redisConnection()->transaction(function () use ($job): void {
             $this->assertSame('queued', $this->queue->pushRaw('{"id":"queued"}'));
+            $this->assertThrows(fn () => $this->queue->deleteReserved('default', $job), LogicException::class, 'immediate Redis reply');
+            $this->assertThrows(fn () => $this->queue->deleteAndRelease('default', $job, 0), LogicException::class, 'immediate Redis reply');
 
             try {
                 $this->queue->pop();
@@ -75,6 +80,8 @@ class RedisQueueTest extends TestCase
         });
 
         $this->assertSame(1, $this->queue->pendingSize());
+        $this->assertSame(1, $this->queue->reservedSize());
+        $job->delete();
         $this->assertSame(0, $this->queue->reservedSize());
     }
 
@@ -510,6 +517,47 @@ class RedisQueueTest extends TestCase
 
         $this->assertSame(1, $decoded->attempts);
         $this->assertEquals($job, unserialize($decoded->data->command));
+        $this->assertNull($this->queue->pop());
+    }
+
+    public function testIdenticalDeliveriesHaveIndependentReservations(): void
+    {
+        $this->setQueue();
+        $payload = '{"id":"same","job":"Example","data":{},"attempts":0}';
+        $this->queue->pushRaw($payload);
+        $this->queue->pushRaw($payload);
+
+        $first = $this->queue->pop();
+        $second = $this->queue->pop();
+        $this->assertSame(2, $this->queue->reservedSize());
+        $first->release();
+        $this->assertSame(1, $this->queue->reservedSize());
+        $retry = $this->queue->pop();
+        $this->assertSame(2, $retry->attempts());
+        $this->assertSame(JobProcessingMarker::keys($first)[0], JobProcessingMarker::keys($retry)[1]);
+        $this->assertNotSame(JobProcessingMarker::keys($second)[0], JobProcessingMarker::keys($retry)[1]);
+        $second->delete();
+        $this->assertSame(1, $this->queue->reservedSize());
+        $retry->delete();
+        $this->assertSame(0, $this->queue->size());
+    }
+
+    public function testExpiredAttemptCannotReleaseAnAlreadyCompletedJob(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+        $this->setQueue(retryAfter: 1);
+        $this->queue->push(new RedisQueueIntegrationTestJob(0));
+        $first = $this->queue->pop();
+        $this->assertInstanceOf(RedisJob::class, $first);
+
+        CarbonImmutable::setTestNow($now->addSeconds(2));
+        $second = $this->queue->pop();
+        $this->assertInstanceOf(RedisJob::class, $second);
+        $this->assertSame(2, $second->attempts());
+        $second->delete();
+        $first->release();
+
+        $this->assertTrue($first->hasLostReservation());
         $this->assertNull($this->queue->pop());
     }
 

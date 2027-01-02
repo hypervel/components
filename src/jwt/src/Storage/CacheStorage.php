@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Jwt\Storage;
 
-use Hypervel\Cache\TaggableStore;
+use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Jwt\Contracts\StorageContract;
 
 use function hash;
+use function is_array;
+use function is_int;
 
 class CacheStorage implements StorageContract
 {
@@ -17,93 +19,55 @@ class CacheStorage implements StorageContract
      */
     private const string KEY_PREFIX = 'jwt_blacklist:';
 
-    protected string $tag = 'jwt_blacklist';
+    private const array TAGS = ['jwt_blacklist'];
 
-    /**
-     * Whether writes go through the blacklist tag so it can be flushed.
-     */
-    protected bool $writesThroughTags = false;
+    /** @var null|non-empty-list<non-empty-string> */
+    private readonly ?array $tags;
 
-    /**
-     * Whether reads and deletes go through the blacklist tag.
-     *
-     * All-mode tags namespace the stored key, so every access must use them.
-     * Any-mode tags only index writes for flushing, so reads and deletes use
-     * the plain key, as they do on stores without tags.
-     */
-    protected bool $readsThroughTags = false;
-
-    /**
-     * Create a new cache storage instance.
-     */
-    public function __construct(
-        protected CacheContract $cache
-    ) {
-        $store = $cache->getStore();
-
-        if ($store instanceof TaggableStore && $store->supportsTags()) {
-            $this->writesThroughTags = true;
-            $this->readsThroughTags = ! $store->getTagMode()->supportsDirectGet();
-        }
-    }
-
-    /**
-     * Add a new item into storage.
-     */
-    public function add(string $key, mixed $value, int $minutes): bool
+    public function __construct(private readonly CacheContract $cache)
     {
-        return $this->writeCache()->tryPut($this->storageKey($key), $value, $minutes * 60);
+        $this->tags = $cache->supportsTags() ? self::TAGS : null;
     }
 
-    /**
-     * Add a new item into storage forever.
-     */
+    public function add(string $key, mixed $value, ?int $seconds): bool
+    {
+        $key = $this->storageKey($key);
+        if ($this->cache->add($key, $value, $seconds, tags: $this->tags)) {
+            return true;
+        }
+
+        // A rejected add alone cannot distinguish a duplicate from a failed write.
+        $existing = $this->read($key);
+
+        return $existing === 'forever' || (is_array($existing) && is_int($existing['valid_until'] ?? null));
+    }
+
     public function forever(string $key, mixed $value): bool
     {
-        return $this->writeCache()->tryPut($this->storageKey($key), $value, ttl: null);
+        return $this->cache->tryPut($this->storageKey($key), $value, null, tags: $this->tags);
     }
 
-    /**
-     * Get an item from storage.
-     */
     public function get(string $key): mixed
     {
-        return $this->readCache()->get($this->storageKey($key));
+        return $this->read($this->storageKey($key));
     }
 
-    /**
-     * Remove an item from storage.
-     */
+    private function read(string $key): mixed
+    {
+        // Other workers can revoke immediately while an upper layer still serves grace.
+        return $this->cache instanceof AuthoritativeRawReadable
+            ? $this->cache->getAuthoritativeRaw($key)
+            : $this->cache->get($key);
+    }
+
     public function destroy(string $key): void
     {
-        $this->readCache()->forget($this->storageKey($key));
+        $this->cache->forget($this->storageKey($key));
     }
 
-    /**
-     * Remove all items associated with the tag.
-     *
-     * Only a store with tag support can clear the blacklist without removing
-     * other cache entries, so on any other store the cache's tags() call throws.
-     */
     public function flush(): void
     {
-        $this->cache->tags([$this->tag])->flush();
-    }
-
-    /**
-     * Get the cache that blacklist writes go through.
-     */
-    protected function writeCache(): CacheContract
-    {
-        return $this->writesThroughTags ? $this->cache->tags([$this->tag]) : $this->cache;
-    }
-
-    /**
-     * Get the cache that blacklist reads and deletes go through.
-     */
-    protected function readCache(): CacheContract
-    {
-        return $this->readsThroughTags ? $this->cache->tags([$this->tag]) : $this->cache;
+        $this->cache->invalidateTags(self::TAGS);
     }
 
     /**

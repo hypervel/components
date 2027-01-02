@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache;
 
 use __PHP_Incomplete_Class;
+use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use stdClass;
+use WeakReference;
 
 use function array_keys;
 use function Hypervel\Coroutine\parallel;
@@ -40,6 +42,36 @@ class CacheWorkerArrayStoreTest extends TestCase
 
         CarbonImmutable::setTestNow('2000-01-01 00:00:01.500');
         $this->assertNull($store->get('hello'));
+    }
+
+    public function testPermanentAddPreservesAWriterThatWinsDuringSerialization(): void
+    {
+        $cache = new Repository(new WorkerArrayStore(serializesValues: true));
+
+        $this->assertFalse($cache->add('key', new WriteDuringSerialization($cache), null));
+        $this->assertSame('winner', $cache->get('key'));
+    }
+
+    public function testReclaimingExpiredObjectsCannotLoseAnIncrement(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::now());
+        $store = new WorkerArrayStore;
+        $store->forever('counter', 0);
+        $store->put('expired', new class($store) {
+            public function __construct(private readonly WorkerArrayStore $store)
+            {
+            }
+
+            public function __destruct()
+            {
+                $this->store->increment('counter');
+            }
+        }, 1);
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(2));
+
+        $store->increment('counter');
+
+        $this->assertSame(2, $store->get('counter'));
     }
 
     public function testSerializedValuesCanBeRetrievedRaw(): void
@@ -89,14 +121,14 @@ class CacheWorkerArrayStoreTest extends TestCase
         $this->assertInstanceOf(stdClass::class, $allowingStore->get('object'));
     }
 
-    public function testValuesCanBeIncrementedAndDecremented(): void
+    public function testSignedIncrements(): void
     {
         $store = new WorkerArrayStore;
 
         $store->put('counter', 5, 10);
 
         $this->assertSame(7, $store->increment('counter', 2));
-        $this->assertSame(6, $store->decrement('counter'));
+        $this->assertSame(6, $store->increment('counter', -1));
         $this->assertSame(6, $store->get('counter'));
     }
 
@@ -362,20 +394,24 @@ class CacheWorkerArrayStoreTest extends TestCase
         $this->assertTrue($store->lock('lock', 60)->acquire());
     }
 
-    public function testTagsUseTheWorkerArrayStore(): void
+    public function testInvalidationRespectsReplacementsAndReleasesPermanentValues(): void
     {
-        $store = new WorkerArrayStore;
+        $cache = new Repository(new WorkerArrayStore);
+        $value = new stdClass;
+        $reference = WeakReference::create($value);
 
-        $store->tags('tenant')->put('key', 'worker', 60);
-        $store->tags('other')->put('key', 'other', 60);
+        $cache->put('permanent', $value, null, tags: ['tenant', 'posts']);
+        unset($value);
+        $cache->put('key', 'worker', 60, tags: ['tenant']);
+        $cache->put('key', 'other', 60, tags: ['other']);
 
-        $this->assertSame('worker', $store->tags('tenant')->get('key'));
-        $this->assertSame('other', $store->tags('other')->get('key'));
-
-        $store->tags('tenant')->flush();
-
-        $this->assertNull($store->tags('tenant')->get('key'));
-        $this->assertSame('other', $store->tags('other')->get('key'));
+        $this->assertNotNull($reference->get());
+        $cache->invalidateTags(['tenant']);
+        $this->assertNull($reference->get());
+        $this->assertNull($cache->get('permanent'));
+        $this->assertSame('other', $cache->get('key'));
+        $cache->invalidateTags(['other']);
+        $this->assertNull($cache->get('key'));
     }
 
     public function testWorkerArrayValuesAreSharedAcrossCoroutines(): void
@@ -422,6 +458,20 @@ class CacheWorkerArrayStoreTest extends TestCase
 
         $this->assertTrue($results['owner']);
         $this->assertFalse($results['contender']);
+    }
+}
+
+final readonly class WriteDuringSerialization
+{
+    public function __construct(private Repository $cache)
+    {
+    }
+
+    public function __serialize(): array
+    {
+        $this->cache->add('key', 'winner', null);
+
+        return [];
     }
 }
 

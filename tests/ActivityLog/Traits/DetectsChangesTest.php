@@ -1546,6 +1546,11 @@ class DetectsChangesTest extends TestCase
         $changes = $this->getLastActivity()->attribute_changes->toArray();
         $this->assertSame($expectedChanges, $changes);
         $this->assertIsFloat($changes['attributes']['price']);
+
+        $article->increment('price');
+        $changes = $this->getLastActivity()->attribute_changes->toArray();
+        $this->assertSame(19.99, $changes['old']['price']);
+        $this->assertSame(20.99, $changes['attributes']['price']);
     }
 
     public function testCanUseNullableDateAsLoggableAttributes(): void

@@ -56,6 +56,11 @@ interface Job
     public function isDeletedOrReleased(): bool;
 
     /**
+     * Did the queue confirm that this attempt no longer owned its reservation?
+     */
+    public function hasLostReservation(): bool;
+
+    /**
      * Get the number of times the job has been attempted.
      */
     public function attempts(): int;

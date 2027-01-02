@@ -26,6 +26,11 @@ class TenantDomainCacheObserver
         $this->forgetAfterCommit($domain, includeCurrent: true);
     }
 
+    public function counterUpdated(TenantDomain $domain): void
+    {
+        $this->forgetAfterCommit($domain, includeCurrent: true);
+    }
+
     /**
      * Forget deleted domain and primary-hostname records.
      */

@@ -150,7 +150,7 @@ class CacheSessionStoreTest extends TestCase
         $this->assertSame(['counter.value'], array_keys($store->all()));
     }
 
-    public function testValuesGetCastedByIncrementOrDecrement(): void
+    public function testSignedIncrementsConvertIntegerStrings(): void
     {
         $store = new SessionStore(self::getSession());
         $store->put('foo', '1', 10);
@@ -159,7 +159,7 @@ class CacheSessionStoreTest extends TestCase
         $this->assertEquals(2, $store->get('foo'));
 
         $store->put('bar', '1', 10);
-        $result = $store->decrement('bar');
+        $result = $store->increment('bar', -1);
         $this->assertEquals(0, $result);
         $this->assertEquals(0, $store->get('bar'));
     }
@@ -210,15 +210,15 @@ class CacheSessionStoreTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
-    public function testValuesCanBeDecremented(): void
+    public function testNegativeIncrements(): void
     {
         $store = new SessionStore(self::getSession());
         $store->put('foo', 1, 10);
-        $result = $store->decrement('foo');
+        $result = $store->increment('foo', -1);
         $this->assertEquals(0, $result);
         $this->assertEquals(0, $store->get('foo'));
 
-        $result = $store->decrement('foo', 2);
+        $result = $store->increment('foo', -2);
         $this->assertEquals(-2, $result);
         $this->assertEquals(-2, $store->get('foo'));
     }

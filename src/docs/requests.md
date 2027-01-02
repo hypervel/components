@@ -1030,7 +1030,9 @@ use Hypervel\Foundation\Configuration\Middleware;
 })
 ```
 
-In addition to configuring the trusted proxies, you may also configure the proxy headers that should be trusted:
+If the proxy addresses come from configuration, call `Hypervel\Http\Middleware\TrustProxies::at()` with the addresses in your `AppServiceProvider::boot()` method. The `withMiddleware()` callback runs before configuration loads.
+
+Use the `headers` argument to choose which proxy headers to trust.
 
 ```php
 use Hypervel\Foundation\Configuration\Middleware;

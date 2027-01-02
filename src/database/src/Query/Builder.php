@@ -19,6 +19,7 @@ use Hypervel\Database\Concerns\BuildsQueries;
 use Hypervel\Database\Concerns\BuildsWhereDateClauses;
 use Hypervel\Database\Concerns\ExplainsQueries;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\MultipleRecordsFoundException;
@@ -5694,21 +5695,22 @@ class Builder implements BuilderContract
      */
     public function updateOrInsert(array $attributes, array|callable $values = []): bool
     {
-        $exists = $this->where($attributes)->exists();
+        $query = (clone $this)->requireWriter()->where($attributes);
+        $exists = $query->exists();
 
         if (! is_array($values)) {
             $values = $values($exists);
         }
 
         if (! $exists) {
-            return $this->insert(array_replace($attributes, $values));
+            return $query->insert(array_replace($attributes, $values));
         }
 
         if (empty($values)) {
             return true;
         }
 
-        return (bool) $this->limit(1)->update($values);
+        return (bool) $query->limit(1)->update($values);
     }
 
     /**
@@ -6258,6 +6260,19 @@ class Builder implements BuilderContract
         $this->useWritePdo = true;
 
         return $this;
+    }
+
+    /**
+     * A read that decides a mutation cannot use a replica, even on an explicit reader alias.
+     *
+     * @internal
+     * @return $this
+     */
+    public function requireWriter(): static
+    {
+        ConnectionName::requireWritable($this->connection->getNameWithReadWriteType());
+
+        return $this->useWritePdo();
     }
 
     /**

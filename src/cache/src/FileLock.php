@@ -10,14 +10,6 @@ use InvalidArgumentException;
 class FileLock extends CacheLock implements RefreshableLock
 {
     /**
-     * Attempt to acquire the lock.
-     */
-    public function acquire(): bool
-    {
-        return $this->fileStore()->add($this->name, $this->owner, $this->seconds);
-    }
-
-    /**
      * Release the lock without deleting another owner's replacement.
      */
     public function release(): bool

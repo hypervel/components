@@ -11,7 +11,7 @@ class FailingWriteCoordinatorArrayStore extends ArrayStore
     /**
      * Report a failed write without storing the item.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
         return false;
     }

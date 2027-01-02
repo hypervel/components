@@ -8,12 +8,12 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Session\Concerns\ValidatesUserSessionArguments;
 use Hypervel\Session\Contracts\CanManageUserSessions;
-use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
@@ -50,21 +50,14 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
      */
     protected const string DATABASE_EXPIRED_CONTEXT_KEY_PREFIX = '__session.database.expired.';
 
-    /**
-     * Create a new database session handler instance.
-     *
-     * @param ConnectionResolverInterface $resolver the database connection resolver instance
-     * @param null|string $connection the database connection that should be used
-     * @param string $table the name of the session table
-     * @param int $minutes the number of minutes the session should be valid
-     */
     public function __construct(
-        protected ConnectionResolverInterface $resolver,
-        protected ?string $connection,
-        protected string $table,
-        protected int $minutes,
-        protected ?Container $container = null
+        protected readonly ConnectionResolverInterface $resolver,
+        protected readonly ?string $connection,
+        protected readonly string $table,
+        protected readonly int $minutes,
+        protected readonly ?Container $container = null,
     ) {
+        ConnectionName::requireWritable($connection);
         $this->forgetRecordState();
     }
 
@@ -372,24 +365,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
      */
     public function connection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connection);
-    }
-
-    /**
-     * Set the application instance used by the handler.
-     *
-     * Mutating the container on a shared handler during request handling
-     * can expose the wrong request or authentication state to concurrent
-     * coroutines.
-     *
-     * @return $this
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function setContainer(Container $container): static
-    {
-        $this->container = $container;
-
-        return $this;
+        return $this->resolver->connection($this->connection ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
     }
 
     /**

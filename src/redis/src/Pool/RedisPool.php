@@ -22,6 +22,9 @@ use function hrtime;
 
 class RedisPool extends ConnectionPool
 {
+    /** @internal */
+    public private(set) int $primaryGeneration = 0;
+
     /** @var array<string, mixed> */
     protected array $config;
 
@@ -66,6 +69,18 @@ class RedisPool extends ConnectionPool
     public function getConfig(): array
     {
         return $this->config;
+    }
+
+    /**
+     * Ignore late failures from sockets opened before the last demotion.
+     *
+     * @internal
+     */
+    public function retirePrimary(int $generation): void
+    {
+        if ($generation === $this->primaryGeneration) {
+            ++$this->primaryGeneration;
+        }
     }
 
     /**

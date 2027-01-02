@@ -24,10 +24,6 @@ use Throwable;
 use function array_fill;
 use function range;
 
-/**
- * Keep the fixture small enough to prune within the per-test timeout under parallel load.
- * The chunk-boundary behavior and ModelsPruned event counts remain covered.
- */
 class EloquentPrunableTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void
@@ -68,7 +64,9 @@ class EloquentPrunableTest extends DatabaseTestCase
             PrunableTestModel::insert($chunk->all());
         });
 
-        $count = (new PrunableTestModel)->pruneAll();
+        // Cross the default chunk boundary without committing 1,001 individual deletes.
+        $model = new PrunableTestModel;
+        $count = $model->getConnection()->transaction(fn () => $model->pruneAll());
 
         $this->assertEquals(1001, $count);
         $this->assertEquals(49, PrunableTestModel::count());

@@ -688,7 +688,7 @@ class BelongsToMany extends Relation
     public function findOrNew(mixed $id, array $columns = ['*']): EloquentCollection|Model
     {
         if (is_null($instance = $this->find($id, $columns))) {
-            $instance = $this->related->newInstance();
+            $instance = $this->relatedOnQueryConnection()->newInstance();
         }
 
         return $instance;
@@ -703,8 +703,9 @@ class BelongsToMany extends Relation
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
-        if (is_null($instance = $this->related->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
+        $related = $this->relatedOnQueryConnection();
+        if (is_null($instance = $related->where($attributes)->first())) {
+            $instance = $related->newInstance(array_replace($attributes, value($values)));
         }
 
         return $instance;
@@ -722,8 +723,8 @@ class BelongsToMany extends Relation
     {
         $this->getQuery()->ensureCanCreateOrFirst();
 
-        if (is_null($instance = (clone $this)->where($attributes)->first())) {
-            if (is_null($instance = $this->related->newQuery()->withoutGlobalScopes($this->query->removedScopes())->where($attributes)->first())) {
+        if (is_null($instance = (clone $this)->useWritePdo()->where($attributes)->first())) {
+            if (is_null($instance = $this->relatedOnQueryConnection()->newQuery()->withoutGlobalScopes($this->query->removedScopes())->useWritePdo()->where($attributes)->first())) {
                 $instance = $this->createOrFirst($attributes, $values, $joining, $touch);
             } else {
                 try {
@@ -759,7 +760,7 @@ class BelongsToMany extends Relation
             // ...
         }
 
-        $instance = $this->related->newQuery()->withoutGlobalScopes($this->query->removedScopes())
+        $instance = $this->relatedOnQueryConnection()->newQuery()->withoutGlobalScopes($this->query->removedScopes())
             ->where($attributes)->useWritePdo()->first() ?? throw $exception;
 
         // The recovered model may already be linked even without a unique constraint on the pivot table.
@@ -801,7 +802,9 @@ class BelongsToMany extends Relation
         $this->withTrashed();
 
         return tap($this->firstOrCreate($attributes, $values, $joining, $touch), function ($instance) {
-            $instance->restore();
+            if ($instance->exists) {
+                $instance->restore();
+            }
         });
     }
 
@@ -820,7 +823,9 @@ class BelongsToMany extends Relation
         $this->withTrashed();
 
         return tap($this->createOrFirst($attributes, $values, $joining, $touch), function ($instance) {
-            $instance->restore();
+            if ($instance->exists) {
+                $instance->restore();
+            }
         });
     }
 
@@ -835,7 +840,7 @@ class BelongsToMany extends Relation
     public function updateOrCreate(array $attributes, Closure|array $values = [], array $joining = [], bool $touch = true): Model
     {
         return tap($this->firstOrCreate($attributes, $values, $joining, $touch), function ($instance) use ($values) {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values));
 
                 $instance->save(['touch' => false]);
@@ -853,7 +858,7 @@ class BelongsToMany extends Relation
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
         return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
         });
@@ -1518,14 +1523,12 @@ class BelongsToMany extends Relation
 
         // Pivot queries return raw keys; retain their binary binding intent without decoding them.
         $key = $this->relatedKey;
-        $ids = $this->allRelatedIds()->map(fn ($id) => $this->related->prepareBinaryAttributesForDatabase([$key => $id])[$key]);
+        $ids = $this->newPivotQuery()->requireWriter()->pluck($this->relatedPivotKey)
+            ->map(fn ($id) => $this->related->prepareBinaryAttributesForDatabase([$key => $id])[$key]);
 
-        // If we actually have IDs for the relation, we will run the query to update all
-        // the related model's timestamps, to make sure these all reflect the changes
-        // to the parent models. This will help us keep any caching synced up here.
         // Pivot selection does not apply related-model scopes, but explicit removals still apply.
         $this->updateRelatedKeys(
-            $this->getRelated()->newQueryWithoutRelationships()->withoutGlobalScopes($this->query->removedScopes()),
+            $this->relatedOnQueryConnection()->newQueryWithoutRelationships()->withoutGlobalScopes($this->query->removedScopes()),
             $this->getQualifiedRelatedKeyName(),
             $ids,
             $columns,
@@ -1547,11 +1550,15 @@ class BelongsToMany extends Relation
      *
      * @param TRelatedModel $model
      * @param array<array-key, mixed> $pivotAttributes
-     * @return TRelatedModel
+     * @return false|TRelatedModel
      */
-    public function save(Model $model, array $pivotAttributes = [], bool $touch = true): Model
+    public function save(Model $model, array $pivotAttributes = [], bool $touch = true): Model|false
     {
-        $model->save(['touch' => false]);
+        $this->prepareRelatedSave($model);
+
+        if (! $model->save(['touch' => false])) {
+            return false;
+        }
 
         $this->attach($model, $pivotAttributes, $touch);
 
@@ -1563,9 +1570,9 @@ class BelongsToMany extends Relation
      *
      * @param TRelatedModel $model
      * @param array<array-key, mixed> $pivotAttributes
-     * @return TRelatedModel
+     * @return false|TRelatedModel
      */
-    public function saveQuietly(Model $model, array $pivotAttributes = [], bool $touch = true): Model
+    public function saveQuietly(Model $model, array $pivotAttributes = [], bool $touch = true): Model|false
     {
         return Model::withoutEvents(function () use ($model, $pivotAttributes, $touch) {
             return $this->save($model, $pivotAttributes, $touch);
@@ -1583,11 +1590,17 @@ class BelongsToMany extends Relation
      */
     public function saveMany(iterable $models, array $pivotAttributes = []): iterable
     {
+        $attached = false;
+
         foreach ($models as $key => $model) {
-            $this->save($model, $pivotAttributes[$key] ?? [], false);
+            if ($this->save($model, $pivotAttributes[$key] ?? [], false) !== false) {
+                $attached = true;
+            }
         }
 
-        $this->touchIfTouching();
+        if ($attached) {
+            $this->touchIfTouching();
+        }
 
         // @phpstan-ignore return.type (@TODO: Remove once PHPStan preserves iterable templates after foreach.)
         return $models;
@@ -1618,16 +1631,8 @@ class BelongsToMany extends Relation
      */
     public function create(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
-
-        $instance = $this->related->newInstance($attributes);
-
-        // Once we save the related model, we need to attach it to the base model via
-        // through intermediate table so we'll use the existing "attach" method to
-        // accomplish this which will insert the record and any more attributes.
-        $instance->save(['touch' => false]);
-
-        $this->attach($instance, $joining, $touch);
+        $instance = $this->query->newModelInstance($attributes);
+        $this->save($instance, $joining, $touch);
 
         return $instance;
     }
@@ -1642,12 +1647,17 @@ class BelongsToMany extends Relation
     public function createMany(iterable $records, array $joinings = []): array
     {
         $instances = [];
+        $attached = false;
 
         foreach ($records as $key => $record) {
-            $instances[] = $this->create($record, $joinings[$key] ?? [], false);
+            $instance = $this->create($record, $joinings[$key] ?? [], false);
+            $instances[] = $instance;
+            $attached = $attached || $instance->exists;
         }
 
-        $this->touchIfTouching();
+        if ($attached) {
+            $this->touchIfTouching();
+        }
 
         return $instances;
     }
@@ -1687,11 +1697,8 @@ class BelongsToMany extends Relation
     {
         $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
-        $instance = $this->related->newInstance()->forceFill($attributes);
-
-        $instance->save(['touch' => false]);
-
-        $this->attach($instance, $joining, $touch);
+        $instance = $this->relatedOnQueryConnection()->newInstance()->forceFill($attributes);
+        $this->save($instance, $joining, $touch);
 
         return $instance;
     }

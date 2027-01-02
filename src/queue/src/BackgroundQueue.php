@@ -19,6 +19,6 @@ class BackgroundQueue extends CoroutineQueue
      */
     protected function scheduleExecution(Closure $execution): void
     {
-        Coroutine::create($execution);
+        Coroutine::create($execution, detached: true);
     }
 }

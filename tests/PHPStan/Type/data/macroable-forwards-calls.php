@@ -4,7 +4,6 @@ namespace MacroableForwardsCalls;
 
 use App\UserResource;
 use Hypervel\Cache\Repository as CacheRepository;
-use Hypervel\Cache\TaggedCache;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Http\Client\Factory as HttpClientFactory;
@@ -14,9 +13,13 @@ use Hypervel\Testing\TestResponse;
 
 use function PHPStan\Testing\assertType;
 
+final class CustomCacheRepository extends CacheRepository
+{
+}
+
 function test(
     CacheRepository $cacheRepository,
-    TaggedCache $taggedCache,
+    CustomCacheRepository $customCacheRepository,
     DatabaseManager $databaseManager,
     FilesystemAdapter $filesystemAdapter,
     HttpClientFactory $httpClientFactory,
@@ -32,7 +35,7 @@ function test(
     assertType('Hypervel\Process\PendingProcess', $processFactory->path('/tmp'));
     assertType('bool', $testResponse->isOk());
 
-    assertType('Hypervel\Contracts\Cache\Store', $taggedCache->cacheRepositoryMacro());
+    assertType('Hypervel\Contracts\Cache\Store', $customCacheRepository->cacheRepositoryMacro());
 
     assertType('App\UserResource', $userResource->jsonResourceMacro());
     assertType('string', $userResource->getTable());

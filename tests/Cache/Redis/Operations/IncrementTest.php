@@ -5,48 +5,31 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache\Redis\Operations;
 
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
-/**
- * Tests for the Increment operation.
- */
 class IncrementTest extends RedisCacheTestCase
 {
-    public function testIncrementMethodProperlyCallsRedis(): void
+    #[TestWith([5, 6])]
+    #[TestWith([-5, 4])]
+    #[TestWith([1000000, 1000005])]
+    #[TestWith([1, false])]
+    #[TestWith([-1, false])]
+    public function testSignedIncrementPreservesTheRedisReply(int $amount, int|false $reply): void
     {
         $connection = $this->mockConnection();
-        $connection->client()->expects('incrby')->with('prefix:foo', 5)->returns(6);
+        $connection->client()->expects('incrby')->with('prefix:foo', $amount)->returns($reply);
 
-        $redis = $this->createStore($connection);
-        $result = $redis->increment('foo', 5);
-        $this->assertEquals(6, $result);
+        $this->assertSame($reply, $this->createStore($connection)->increment('foo', $amount));
     }
 
-    public function testIncrementOnNonExistentKeyReturnsIncrementedValue(): void
+    public function testMissingCountersStartAtZero(): void
     {
-        // Redis INCRBY on non-existent key initializes to 0, then increments
         $connection = $this->mockConnection();
         $connection->client()->expects('incrby')->with('prefix:counter', 1)->returns(1);
+        $connection->client()->expects('incrby')->with('prefix:negative', -1)->returns(-1);
 
         $redis = $this->createStore($connection);
         $this->assertSame(1, $redis->increment('counter'));
-    }
-
-    public function testIncrementWithLargeValue(): void
-    {
-        $connection = $this->mockConnection();
-        $connection->client()->expects('incrby')->with('prefix:foo', 1000000)->returns(1000005);
-
-        $redis = $this->createStore($connection);
-        $this->assertSame(1000005, $redis->increment('foo', 1000000));
-    }
-
-    public function testIncrementReturnsFalseWhenRedisRejectsTheOperation(): void
-    {
-        $connection = $this->mockConnection();
-        $connection->client()->expects('incrby')->with('prefix:foo', 1)->returns(false);
-
-        $redis = $this->createStore($connection);
-
-        $this->assertFalse($redis->increment('foo'));
+        $this->assertSame(-1, $redis->increment('negative', -1));
     }
 }

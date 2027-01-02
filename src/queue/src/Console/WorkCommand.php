@@ -10,6 +10,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\Events\JobProcessing;
@@ -218,6 +219,12 @@ class WorkCommand extends Command
             static::currentCommand()?->writeOutput($event->job, 'success');
         });
 
+        $events->listen(JobAttempted::class, static function (JobAttempted $event): void {
+            if (! $event->canceled && $event->job->hasLostReservation()) {
+                static::currentCommand()?->writeOutput($event->job, 'reservation_lost', $event->exception);
+            }
+        });
+
         $events->listen(JobReleasedAfterException::class, static function (JobReleasedAfterException $event): void {
             static::currentCommand()?->writeOutput($event->job, 'released_after_exception');
         });
@@ -376,6 +383,7 @@ class WorkCommand extends Command
         $memory = $isVerbose ? round(memory_get_usage(true) / 1024 / 1024, 1) . 'MB' : '';
 
         [$result, $color] = match (true) {
+            $status === 'reservation_lost' => ['RESERVATION LOST', 'yellow'],
             $status === 'success' && $job->isReleased() => ['RELEASED', 'yellow'],
             $status === 'success' => ['DONE', 'green'],
             $status === 'released_after_exception' => ['FAIL', 'yellow'],
@@ -420,6 +428,7 @@ class WorkCommand extends Command
             'job' => $jobName,
             'status' => $status,
             'result' => match (true) {
+                $status === 'reservation_lost' => 'reservation_lost',
                 $job->isDeleted() => 'deleted',
                 $job->isReleased() => 'released',
                 $job->hasFailed() => 'failed',

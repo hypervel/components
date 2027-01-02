@@ -147,7 +147,7 @@ class CacheArrayStoreTest extends TestCase
     {
         $mock = $this->getMockBuilder(ArrayStore::class)->onlyMethods(['put'])->getMock();
         $mock->expects($this->once())
-            ->method('put')->with('foo', 'bar', 0)
+            ->method('put')->with('foo', 'bar', $this->identicalTo(null))
             ->willReturn(true);
         $result = $mock->forever('foo', 'bar');
         $this->assertTrue($result);
@@ -166,7 +166,7 @@ class CacheArrayStoreTest extends TestCase
         $this->assertEquals(4, $store->get('foo'));
     }
 
-    public function testValuesGetCastedByIncrementOrDecrement(): void
+    public function testSignedIncrementsConvertIntegerStrings(): void
     {
         $store = new ArrayStore;
         $store->put('foo', '1', 10);
@@ -175,7 +175,7 @@ class CacheArrayStoreTest extends TestCase
         $this->assertEquals(2, $store->get('foo'));
 
         $store->put('bar', '1', 10);
-        $result = $store->decrement('bar');
+        $result = $store->increment('bar', -1);
         $this->assertEquals(0, $result);
         $this->assertEquals(0, $store->get('bar'));
     }
@@ -190,8 +190,8 @@ class CacheArrayStoreTest extends TestCase
         }
 
         $store->put('bar', (string) PHP_INT_MIN, 10);
-        $this->assertFalse($store->decrement('bar'));
-        $this->assertFalse($store->decrement('bar', PHP_INT_MIN));
+        $this->assertFalse($store->increment('bar', -1));
+        $this->assertFalse($store->increment('bar', PHP_INT_MIN));
         $this->assertSame(PHP_INT_MIN + 1, $store->increment('bar'));
     }
 
@@ -222,15 +222,15 @@ class CacheArrayStoreTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
-    public function testValuesCanBeDecremented(): void
+    public function testNegativeIncrements(): void
     {
         $store = new ArrayStore;
         $store->put('foo', 1, 10);
-        $result = $store->decrement('foo');
+        $result = $store->increment('foo', -1);
         $this->assertEquals(0, $result);
         $this->assertEquals(0, $store->get('foo'));
 
-        $result = $store->decrement('foo', 2);
+        $result = $store->increment('foo', -2);
         $this->assertEquals(-2, $result);
         $this->assertEquals(-2, $store->get('foo'));
     }

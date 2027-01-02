@@ -11,7 +11,7 @@ use Hypervel\Contracts\Cache\Factory as CacheFactoryContract;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 use Hypervel\Session\SessionManager;
@@ -199,9 +199,10 @@ class StartSession
                 return;
             }
 
-            $connection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+            $container = $this->manager->getContainer();
+            $connection = $container->make(ConnectionScope::class)->override();
 
-            if ($connection === null || $connection === $this->manager->getContainer()->make('config')->string('database.default')) {
+            if ($connection === null || $connection === $container->make('config')->string('database.default')) {
                 return;
             }
         }

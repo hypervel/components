@@ -200,9 +200,9 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
             ->times(2)
             ->with('{"key1":"value1"}')
             ->returns('encrypted-secret-collection-string-1');
-        // Saves without touched relations skip merging cached casts to check for changes.
+        // These inserts skip the owner dirty check and reuse the stored bytes without encrypting again.
         $this->encrypter->expects('encryptString')
-            ->times(8)
+            ->times(7)
             ->with('{"key1":"value1","key2":"value2"}')
             ->returns('encrypted-secret-collection-string-2');
         $this->encrypter->expects('decryptString')
@@ -250,9 +250,8 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
             ->times(2)
             ->with('[{"key1":"value1"}]')
             ->returns('encrypted-secret-collection-string-1');
-        // Saves without touched relations skip merging cached casts to check for changes.
         $this->encrypter->expects('encryptString')
-            ->times(10)
+            ->times(9)
             ->with('[{"key1":"value1"},{"key2":"value2"}]')
             ->returns('encrypted-secret-collection-string-2');
         $this->encrypter->expects('decryptString')
@@ -304,9 +303,8 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
         $this->encrypter->expects('decryptString')
             ->with('encrypted-secret-array-string-1')
             ->returns('{"key1":"value1"}');
-        // Saves without touched relations skip merging cached casts to check for changes.
         $this->encrypter->expects('encryptString')
-            ->times(8)
+            ->times(7)
             ->with('{"key1":"value1","key2":"value2"}')
             ->returns('encrypted-secret-array-string-2');
         $this->encrypter->expects('decryptString')

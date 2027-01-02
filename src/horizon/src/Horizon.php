@@ -9,6 +9,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Foundation\DevCommands;
 use Hypervel\Horizon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Http\Request;
+use Hypervel\Redis\ClusterReadRouting;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Attributes\BootOnly;
@@ -97,9 +98,13 @@ class Horizon
 
         $prefix = config()->string('horizon.prefix');
 
-        if (($config['cluster']['enabled'] ?? false)
-            && ! RedisConnection::hasHashTag($prefix)) {
-            $prefix = '{' . $prefix . '}';
+        if ($config['cluster']['enabled'] ?? false) {
+            $options = RedisConfig::resolveOptions($connection, $config, config()->array('database.redis.options'));
+            ($options['read_routing'] ?? ClusterReadRouting::Primary)->requirePrimary($connection, 'Horizon');
+
+            if (! RedisConnection::hasHashTag($prefix)) {
+                $prefix = '{' . $prefix . '}';
+            }
         }
 
         $config['options']['prefix'] = $prefix;

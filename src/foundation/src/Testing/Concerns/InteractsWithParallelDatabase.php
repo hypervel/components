@@ -73,9 +73,7 @@ trait InteractsWithParallelDatabase
             return;
         }
 
-        $configurationPath = "database.connections.{$connection}";
-        // @phpstan-ignore hypervel.untypedConfigRead (Skip parallel database setup when a test supplies a placeholder connection.)
-        $declaredConfiguration = $config->get($configurationPath);
+        $declaredConfiguration = $config->array('database.connections', [])[ConnectionName::parse($connection)->base] ?? null;
 
         // Skip if no real connection is configured (e.g., mocked test apps)
         if (! is_array($declaredConfiguration)) {
@@ -93,7 +91,7 @@ trait InteractsWithParallelDatabase
         $configuration['database'] = $this->parallelTestDatabase($database, (string) $token);
 
         if ($configuration !== $declaredConfiguration) {
-            $config->set($configurationPath, $configuration);
+            ParallelDatabaseConfiguration::replaceConnection($config, $connection, $configuration);
         }
     }
 
@@ -114,7 +112,7 @@ trait InteractsWithParallelDatabase
             return true;
         }
 
-        $configuration = $config->nullableArray("database.connections.{$default}", null);
+        $configuration = $config->array('database.connections', [])[ConnectionName::parse($default)->base] ?? null;
 
         if (($configuration['driver'] ?? null) !== $connection->getDriverName()
             || ($configuration['database'] ?? null) !== $connection->getDatabaseName()) {
@@ -201,9 +199,7 @@ trait InteractsWithParallelDatabase
             return;
         }
 
-        $configurationPath = "database.connections.{$connection}";
-        // @phpstan-ignore hypervel.untypedConfigRead (Skip parallel database setup when a test supplies a placeholder connection.)
-        $declaredConfiguration = $config->get($configurationPath);
+        $declaredConfiguration = $config->array('database.connections', [])[ConnectionName::parse($connection)->base] ?? null;
 
         if (! is_array($declaredConfiguration)) {
             return;
@@ -218,7 +214,7 @@ trait InteractsWithParallelDatabase
         }
 
         if ($configuration !== $declaredConfiguration) {
-            $config->set($configurationPath, $configuration);
+            ParallelDatabaseConfiguration::replaceConnection($config, $connection, $configuration);
         }
 
         $this->ensureParallelDatabaseExistsFor($this->app, $connection, $configuration, (string) $token);
@@ -237,7 +233,6 @@ trait InteractsWithParallelDatabase
     ): void {
         /** @var string $database */
         $database = $configuration['database'];
-        $configurationPath = "database.connections.{$connection}";
         /** @var ConfigContract $config */
         $config = $app->make('config');
         $databaseManager = $app->make('db');
@@ -251,13 +246,13 @@ trait InteractsWithParallelDatabase
 
             try {
                 // Switch to the original database to run CREATE DATABASE.
-                $config->set($configurationPath, $baseConfiguration);
+                ParallelDatabaseConfiguration::replaceConnection($config, $connection, $baseConfiguration);
                 $databaseManager->purge($connection);
 
                 $databaseManager->connection($connection)->getSchemaBuilder()->createDatabase($database);
             } finally {
                 // Switch back to the per-worker database.
-                $config->set($configurationPath, $configuration);
+                ParallelDatabaseConfiguration::replaceConnection($config, $connection, $configuration);
                 $databaseManager->purge($connection);
             }
         }

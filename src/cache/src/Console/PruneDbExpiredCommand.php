@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Console;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Console\Command;
 use Symfony\Component\Console\Input\InputArgument;
 
 use function array_unique;
-use function is_null;
+use function array_unshift;
 
 class PruneDbExpiredCommand extends Command
 {
@@ -28,28 +29,33 @@ class PruneDbExpiredCommand extends Command
      */
     public function handle(): int
     {
-        $manager = $this->hypervel->make('cache');
+        $manager = $this->hypervel->make(CacheManager::class);
+        $names = $this->argument('additional-stores');
+        if (($first = $this->argument('store')) !== null) {
+            array_unshift($names, $first);
+        }
+        $names = $names === [] ? $manager->pruningStoreNames('database') : array_unique($names);
+        if ($names === []) {
+            $this->error('No database cache stores selected. Name a store or set cache.pruning.database.stores.');
+
+            return self::FAILURE;
+        }
+
         $targets = [];
-
-        foreach (array_unique([$this->argument('store'), ...$this->argument('additional-stores')]) as $store) {
-            $target = $manager->store($store)->getStore();
-
-            if (! $target instanceof DatabaseStore) {
-                if (is_null($store)) {
-                    $this->error('The default cache store is not using the database driver.');
-                    $this->line('');
-                    $this->line('To prune a specific database cache store, use:');
-                    $this->line('  <info>artisan cache:prune-db-expired <store-name></info>');
-                    $this->line('');
-                    $this->line('Example: <info>artisan cache:prune-db-expired database</info>');
-                } else {
-                    $this->error("The cache store [{$store}] is not using the database driver.");
+        foreach ($names as $root) {
+            $supported = false;
+            foreach ($manager->pruningStores($root, 'database') as $name => $store) {
+                if ($store instanceof DatabaseStore) {
+                    $targets[$name] = $store;
+                    $supported = true;
                 }
+            }
+
+            if (! $supported) {
+                $this->error("Cache store [{$root}] has no database store to prune.");
 
                 return self::FAILURE;
             }
-
-            $targets[] = $target;
         }
 
         $deleted = 0;

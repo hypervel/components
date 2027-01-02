@@ -21,10 +21,11 @@ class Reads
         config()->get('typed.either');
         $injected->get($dynamic);
         $this->config->get('typed.name');
-        $optional?->getMany(['typed.name']);
+        $optional?->get('typed.name');
         app('config')->get(...$arguments);
-        (new Repository)->get(['typed.name']);
-        Config::getMany(['typed.port']);
+        (new Repository)->get('typed.name');
+        Config::getMany(keys: ['typed.port']);
+        $injected->getMany(['typed.name']);
 
         config();
         config(null);

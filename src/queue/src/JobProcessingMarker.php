@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Queue;
 
 use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Queue\Job;
 use Hypervel\Coroutine\Locker;
-use Hypervel\Support\CarbonImmutable;
+use Hypervel\Queue\Jobs\RedisJob;
 
+use function is_string;
 use function spl_object_id;
 
 /**
@@ -29,9 +31,25 @@ class JobProcessingMarker
         $this->lockKey = 'queue.processing-marker:' . spl_object_id($this);
     }
 
-    public function claim(): bool
+    /**
+     * @return array{string, ?string} current and preceding marker keys for this delivery
+     */
+    public static function keys(Job $job): array
     {
-        return $this->cache->add($this->key, true, CarbonImmutable::now()->addDay());
+        $attempt = $job->attempts();
+        if ($job instanceof RedisJob) {
+            // Release and expiry move the reserved body back to the ready queue.
+            $previous = $attempt > 1 ? ($job->payload()['hypervel:reservation'] ?? null) : null;
+
+            return [
+                'job-processing:' . $job->reservationToken,
+                is_string($previous) ? 'job-processing:' . $previous : null,
+            ];
+        }
+
+        $prefix = 'job-processing:' . $job->uuid() . ':' . $job->getJobId() . ':';
+
+        return [$prefix . $attempt, $attempt > 1 ? $prefix . ($attempt - 1) : null];
     }
 
     /**

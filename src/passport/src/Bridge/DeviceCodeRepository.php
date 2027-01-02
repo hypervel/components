@@ -150,7 +150,7 @@ class DeviceCodeRepository implements DeviceCodeRepositoryInterface
             TokenIssuance::ensureRedemptionAllowed($code->getConnection());
         }
 
-        $record = $code->newQuery()->useWritePdo()->whereKey($deviceCode)->where('revoked', false)->first();
+        $record = $code->newQuery()->requireWriter()->whereKey($deviceCode)->where('revoked', false)->first();
         $issuance?->setGrant($record);
 
         return $record ? $this->fromDeviceCodeModel($record) : null;
@@ -172,7 +172,7 @@ class DeviceCodeRepository implements DeviceCodeRepositoryInterface
     public function findByUserCode(string $userCode): ?DeviceCodeModel
     {
         return Passport::deviceCode()->newQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->where('user_code', strtoupper(str_replace('-', '', $userCode)))
             ->whereNull('user_id')
             ->where('expires_at', '>', Date::now())
@@ -207,7 +207,7 @@ class DeviceCodeRepository implements DeviceCodeRepositoryInterface
             return $record->revoked;
         }
 
-        return Passport::deviceCode()->newQuery()->useWritePdo()->whereKey($codeId)->where('revoked', false)->doesntExist();
+        return Passport::deviceCode()->newQuery()->requireWriter()->whereKey($codeId)->where('revoked', false)->doesntExist();
     }
 
     /**

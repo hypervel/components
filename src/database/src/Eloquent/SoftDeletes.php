@@ -57,6 +57,8 @@ trait SoftDeletes
      */
     public function forceDelete(): int|bool|null
     {
+        $this->getConnectionForWrite();
+
         if ($this->fireModelEvent('forceDeleting') === false) {
             return false;
         }
@@ -106,15 +108,12 @@ trait SoftDeletes
             return 0;
         }
 
-        // We will actually pull the models from the database table and call delete on
-        // each of them individually so that their events get fired properly with a
-        // correct set of attributes in case the developers wants to check these.
         $key = ($instance = new static)->getKeyName();
-
+        $query = $instance->withTrashed()->whereIn($key, $instance->prepareKeysForQuery($key, $ids));
+        $query->getQuery()->requireWriter();
         $count = 0;
 
-        // Forward through the existing instance; a static call would construct another model first.
-        foreach ($instance->withTrashed()->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
+        foreach ($query->get() as $model) {
             if ($model->forceDelete()) {
                 ++$count;
             }
@@ -170,9 +169,8 @@ trait SoftDeletes
      */
     public function restore(): bool
     {
-        // If the restoring event does not return false, we will proceed with this
-        // restore operation. Otherwise, we bail out so the developer will stop
-        // the restore totally. We will clear the deleted timestamp and save.
+        $this->getConnectionForWrite();
+
         if ($this->fireModelEvent('restoring') === false) {
             return false;
         }

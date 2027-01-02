@@ -58,18 +58,16 @@ class AddTest extends RedisCacheTestCase
         $this->assertTrue($result);
     }
 
-    public function testAddEnforcesMinimumTtlOfOne(): void
+    public function testPermanentAddUsesNxWithoutExpiry(): void
     {
         $connection = $this->mockConnection();
 
-        // TTL should be at least 1
         $connection->client()->expects('set')
-            ->with('prefix:foo', serialize('bar'), ['EX' => 1, 'NX'])
+            ->with('prefix:foo', serialize('bar'), ['NX'])
             ->returns(true);
 
         $redis = $this->createStore($connection);
-        $result = $redis->add('foo', 'bar', 0);
-        $this->assertTrue($result);
+        $this->assertTrue($redis->add('foo', 'bar', null));
     }
 
     public function testAddWithArrayValue(): void

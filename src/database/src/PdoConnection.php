@@ -592,6 +592,12 @@ class PdoConnection extends Connection
         return $this->synchronizeSession(read: true);
     }
 
+    protected function hasConfiguredReadEndpoint(): bool
+    {
+        // A disconnected split connection restores its reader on the next query.
+        return $this->readPdo !== null || (! $this->hasDriverResources() && $this->readConnectionConfig !== []);
+    }
+
     /**
      * Get the current read PDO parameter without resolving, reconnecting, or synchronizing session state.
      */

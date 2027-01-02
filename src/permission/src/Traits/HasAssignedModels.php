@@ -48,6 +48,7 @@ trait HasAssignedModels
                 foreach ($groupedModels as $groupedModelClass => $ids) {
                     $relation = $this->relationForModel($groupedModelClass, $context);
                     $existingIds = $relation->newPivotQuery()
+                        ->requireWriter()
                         ->whereIn(Config::morphKey(), $ids)
                         ->pluck(Config::morphKey())
                         ->all();

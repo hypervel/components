@@ -81,6 +81,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static bool hasCommitId(string $value, int $wait = 0)
  * @method static bool hasModifiedRecords()
  * @method static bool hasPinnedSession()
+ * @method static bool hasReadEndpoint()
  * @method static bool insert(string $query, array<array-key, mixed> $bindings = [])
  * @method static bool inTransaction()
  * @method static void listen((\Closure(\Hypervel\Database\Events\QueryExecuted): mixed) $callback)

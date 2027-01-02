@@ -408,7 +408,7 @@ class TenantAuthCacheTest extends TestCase
         // Register an application resolver after Tenancy has booted; tenant partitioning must remain intact
         // while the application's own segment still applies to both global and tenant-owned providers.
         EloquentUserProvider::resolveUserCacheKeyUsing(
-            static fn (mixed $identifier, string $model, ?Model $user): string => 'custom:' . (string) $identifier,
+            static fn (mixed $identifier, string $model, ?array $scope): string => 'custom:' . (string) $identifier,
         );
 
         $tenantUser = $tenancy->forTenant(

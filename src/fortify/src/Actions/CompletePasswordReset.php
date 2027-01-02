@@ -8,9 +8,9 @@ use Hypervel\Auth\Events\PasswordReset;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Support\Str;
-use RuntimeException;
 
 class CompletePasswordReset
 {
@@ -23,7 +23,7 @@ class CompletePasswordReset
     {
         $user->setRememberToken(Str::random(60));
         if (! $user->save()) {
-            throw new RuntimeException('Could not rotate the remember token after password reset.');
+            throw new ModelWriteCanceledException($user, 'password reset');
         }
 
         $this->dispatchIfListening(

@@ -47,7 +47,7 @@ class Conversation extends Model
     {
         $this->ensureConversationRelationshipPartition();
 
-        return $this->morphTo();
+        return $this->morphTo('participant', inheritConnection: false);
     }
 
     /**

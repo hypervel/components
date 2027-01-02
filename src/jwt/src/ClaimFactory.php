@@ -195,6 +195,7 @@ class ClaimFactory
      */
     protected function withDefaults(array $claims, ?int $ttl): array
     {
+        JwtLifetime::validateTokenTtl($ttl);
         $now = Date::now();
 
         $defaults = [

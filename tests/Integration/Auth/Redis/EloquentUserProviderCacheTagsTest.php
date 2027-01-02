@@ -25,7 +25,7 @@ class EloquentUserProviderCacheTagsTest extends TestCase
 
     protected const string STORE_NAME = 'auth_redis';
 
-    protected const string STORE_PREFIX = 'auth_test:';
+    protected const string STORE_PREFIX = '{auth_test}:';
 
     protected const string PRIMARY_TAG = 'auth_users';
 
@@ -39,7 +39,7 @@ class EloquentUserProviderCacheTagsTest extends TestCase
                 'driver' => 'redis',
                 'connection' => 'default',
                 'prefix' => self::STORE_PREFIX,
-                'tag_mode' => 'any',
+                'tags' => true,
             ],
             'auth.providers.users' => [
                 'driver' => 'eloquent',
@@ -116,9 +116,8 @@ class EloquentUserProviderCacheTagsTest extends TestCase
 
         $provider->retrieveById($user->getAuthIdentifier());
 
-        // Any-mode tag hash fields are the logical cache key (no store prefix).
         $cacheKey = $this->buildKey($user->getAuthIdentifier());
-        $tagEntries = $this->redisClient()->hGetAll($this->anyModeTagKey(self::PRIMARY_TAG));
+        $tagEntries = $this->redisClient()->hGetAll($this->tagKey(self::PRIMARY_TAG));
 
         $this->assertIsArray($tagEntries);
         $this->assertArrayHasKey($cacheKey, $tagEntries);
@@ -143,7 +142,7 @@ class EloquentUserProviderCacheTagsTest extends TestCase
             $this->assertNotNull($cache->get($this->buildKey($user->getAuthIdentifier())));
         }
 
-        $cache->tags([self::PRIMARY_TAG])->flush();
+        $cache->invalidateTags([self::PRIMARY_TAG]);
 
         foreach ($users as $user) {
             $this->assertNull($cache->get($this->buildKey($user->getAuthIdentifier())));
@@ -161,7 +160,7 @@ class EloquentUserProviderCacheTagsTest extends TestCase
 
         $this->assertSame('keep-me', $cache->get('other:value'));
 
-        $cache->tags([self::PRIMARY_TAG])->flush();
+        $cache->invalidateTags([self::PRIMARY_TAG]);
 
         $this->assertNull($cache->get($this->buildKey($user->getAuthIdentifier())));
         $this->assertSame('keep-me', $cache->get('other:value'));
@@ -202,8 +201,8 @@ class EloquentUserProviderCacheTagsTest extends TestCase
         $cacheKey = $this->buildKey($user->getAuthIdentifier());
         $redis = $this->redisClient();
 
-        $primaryEntries = $redis->hGetAll($this->anyModeTagKey(self::PRIMARY_TAG));
-        $dynamicEntries = $redis->hGetAll($this->anyModeTagKey('scope:a'));
+        $primaryEntries = $redis->hGetAll($this->tagKey(self::PRIMARY_TAG));
+        $dynamicEntries = $redis->hGetAll($this->tagKey('scope:a'));
 
         $this->assertArrayHasKey($cacheKey, $primaryEntries);
         $this->assertArrayHasKey($cacheKey, $dynamicEntries);
@@ -235,7 +234,7 @@ class EloquentUserProviderCacheTagsTest extends TestCase
         $this->assertNotNull($cache->get($this->buildKey($first->getAuthIdentifier())));
         $this->assertNotNull($cache->get($this->buildKey($second->getAuthIdentifier())));
 
-        $cache->tags(['scope:a'])->flush();
+        $cache->invalidateTags(['scope:a']);
 
         $this->assertNull($cache->get($this->buildKey($first->getAuthIdentifier())));
         $this->assertNotNull($cache->get($this->buildKey($second->getAuthIdentifier())));
@@ -261,11 +260,8 @@ class EloquentUserProviderCacheTagsTest extends TestCase
         return self::DEFAULT_KEY_PREFIX . ':' . User::class . ':' . $identifier;
     }
 
-    /**
-     * Any-mode tag hash key: "{storePrefix}_any:tag:{tagName}:entries".
-     */
-    protected function anyModeTagKey(string $tagName): string
+    protected function tagKey(string $tagName): string
     {
-        return self::STORE_PREFIX . '_any:tag:' . $tagName . ':entries';
+        return self::STORE_PREFIX . '_tagged:f:' . $tagName;
     }
 }

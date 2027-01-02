@@ -11,11 +11,10 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\FailureReporter;
 use stdClass;
-use Throwable;
 
 use function array_key_exists;
 
@@ -52,7 +51,7 @@ class PassportCache
             'tokens',
             $id,
             static fn (): Token => new $model,
-            static fn (): ?Token => $model::query()->useWritePdo()->find($id)?->unsetRelations(),
+            static fn (): ?Token => $model::query()->requireWriter()->find($id)?->unsetRelations(),
         );
     }
 
@@ -81,7 +80,7 @@ class PassportCache
             'registrations',
             $id,
             Passport::client(...),
-            static fn (): ?Client => Passport::client()->newQuery()->useWritePdo()->where('registration_id', $id)->first(),
+            static fn (): ?Client => Passport::client()->newQuery()->requireWriter()->where('registration_id', $id)->first(),
             shared: false, // Shared entries are invalidated by client key, not registration ID.
         );
     }
@@ -199,7 +198,7 @@ class PassportCache
      *
      * @param array<int, int|string> $ids
      */
-    protected function forgetMany(string $type, array $ids, Connection $connection): void
+    protected function forgetMany(string $type, array $ids, ConnectionInterface $connection): void
     {
         $this->forgetMemo($type, $ids);
 
@@ -207,23 +206,12 @@ class PassportCache
             return;
         }
 
-        $cache = $this->getCache();
-        $connection->afterCommitOrNow(function () use ($cache, $type, $ids): void {
-            $exception = null;
-
-            // The commit is irreversible, so one failure must not discard other invalidations.
-            foreach ($ids as $id) {
-                try {
-                    $this->coordinator->invalidate($cache, $this->getCacheKey($type, (string) $id));
-                } catch (Throwable $throwable) {
-                    FailureReporter::captureOrThrowCancellation($exception, $throwable);
-                }
-            }
-
-            if ($exception !== null) {
-                throw $exception;
-            }
-        });
+        $this->coordinator->invalidateAfterCommit(
+            $connection,
+            $this->getCache(),
+            $ids,
+            fn (int|string $id): string => $this->getCacheKey($type, (string) $id),
+        );
     }
 
     /**
@@ -294,12 +282,10 @@ class PassportCache
             return $write($query);
         }
 
-        $connection = $model->getConnection();
-
         return $this->coordinator->mutate(
             $query,
             $write,
-            fn (array $ids) => $this->forgetMany($type, $ids, $connection),
+            fn (array $ids, ConnectionInterface $connection) => $this->forgetMany($type, $ids, $connection),
         );
     }
 

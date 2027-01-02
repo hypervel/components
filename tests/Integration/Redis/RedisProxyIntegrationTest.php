@@ -118,11 +118,10 @@ class RedisProxyIntegrationTest extends TestCase
             options: ['prefix' => ''],
             maxConnections: 1,
         );
-        $config = $this->app->make('config');
-        $connectionConfig = $config->array("database.redis.{$connectionName}");
-        $connectionConfig['events'] = true;
-        $connectionConfig['pool']['wait_timeout'] = 0.05;
-        $config->set("database.redis.{$connectionName}", $connectionConfig);
+        $connections = config()->array('database.redis');
+        $connections[$connectionName]['events'] = true;
+        $connections[$connectionName]['pool']['wait_timeout'] = 0.05;
+        config(['database.redis' => $connections]);
 
         $redis = Redis::connection($connectionName);
         $redis->flushdb();
@@ -146,7 +145,9 @@ class RedisProxyIntegrationTest extends TestCase
     public function testThrowingStartListenerPreservesAnAlreadyOpenPipeline(): void
     {
         $name = $this->createRedisConnectionWithPrefix('');
-        $this->app->make('config')->set("database.redis.{$name}.events", true);
+        $connections = config()->array('database.redis');
+        $connections[$name]['events'] = true;
+        config(['database.redis' => $connections]);
         $redis = Redis::connection($name);
         $redis->pipeline();
         $redis->set('pipeline:listener', 'kept');
@@ -629,7 +630,9 @@ class RedisProxyIntegrationTest extends TestCase
             options: ['prefix' => ''],
             maxConnections: 1,
         );
-        $this->app->make('config')->set("database.redis.{$name}.pool.events", [ConnectionReleasing::class]);
+        $connections = config()->array('database.redis');
+        $connections[$name]['pool']['events'] = [ConnectionReleasing::class];
+        config(['database.redis' => $connections]);
         $redis = Redis::connection($name);
         $primaryDatabase = $this->getParallelRedisDb();
         $secondaryDatabase = $this->getSecondaryRedisDb();

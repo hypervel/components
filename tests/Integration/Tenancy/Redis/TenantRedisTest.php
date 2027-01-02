@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Tenancy\Redis;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Exceptions\ValueTooLargeForColumnException;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
@@ -11,6 +12,7 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
+use Hypervel\Foundation\Testing\Concerns\RequiresHashFieldExpiration;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Support\Str;
@@ -33,6 +35,7 @@ class TenantRedisTest extends TestCase
 {
     use InteractsWithRedis;
     use RefreshDatabase;
+    use RequiresHashFieldExpiration;
     use VerifiesDoubles;
 
     /**
@@ -178,13 +181,56 @@ class TenantRedisTest extends TestCase
         $this->assertNull($this->app->make(CacheFactory::class)->store('tenancy-stack-redis')->get($cacheKey));
     }
 
+    public function testOneClusterReplicaReaderFollowsTheCurrentTenant(): void
+    {
+        if (! $this->usingRedisCluster()) {
+            $this->markTestSkipped('Cluster read routing requires Redis Cluster.');
+        }
+        $this->skipIfHashFieldExpirationUnsupported();
+        $readerName = $this->createRedisConnectionWithOptions('catalog_reader', [
+            'read_routing' => 'primary_and_replicas',
+        ]);
+        config([
+            'cache.stores.tenant-redis-backing.tags' => true,
+            'cache.stores.tenant-redis-backing.replica_connection' => $readerName,
+        ]);
+
+        $manager = $this->app->make(CacheManager::class);
+        $cache = $manager->store('tenant-redis');
+        $reader = $manager->replicaReader('tenant-redis');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+
+        $tenancy->setTenant($first);
+        $cache->put('item', 'first', null, tags: ['catalog']);
+        $this->assertSame('first', $reader->get('item'));
+        $tenancy->setTenant($second);
+        $this->assertNull($reader->get('item'));
+        $cache->put('item', 'second', null, tags: ['catalog']);
+        $this->assertSame(['item' => 'second', 'missing' => null], $reader->getMany(['item', 'missing']));
+        $cache->invalidateTags(['catalog']);
+
+        $tenancy->setTenant($first);
+        $this->assertSame(['item' => 'first'], $reader->getMany(['item']));
+        $this->assertSame('first', $cache->get('item'));
+    }
+
     /**
      * Assert purge removes only the target tenant's Redis state.
      */
     #[TestWith([true])]
     #[TestWith([false])]
-    public function testPurgeRemovesOnlyTheTargetTenantRedisNamespaces(bool $separateLocks): void
+    #[TestWith([true, true])]
+    public function testPurgeRemovesOnlyTheTargetTenantRedisNamespaces(bool $separateLocks, bool $indexed = false): void
     {
+        $tags = null;
+        if ($indexed) {
+            $this->skipIfHashFieldExpirationUnsupported();
+            config(['cache.stores.tenant-redis-backing.tags' => true]);
+            $tags = ['settings'];
+        }
+
         if ($separateLocks) {
             config(['cache.stores.tenant-redis-backing.lock_connection' => $this->createRedisConnectionWithOptions(
                 'tenant_locks',
@@ -202,7 +248,7 @@ class TenantRedisTest extends TestCase
         $this->assertTrue($cache->lock('work')->get());
         $cache->flush();
         $this->assertFalse($cache->lock('work')->get());
-        $cache->put('settings', 'first-cache', ttl: null);
+        $cache->put('settings', 'first-cache', ttl: null, tags: $tags);
         Redis::set(tenant_scoped_key('raw'), 'first-raw');
         $firstRawKey = tenant_scoped_key('raw');
         $generated = Redis::funnel(tenant_scoped_key('exports'))->limit(1)->releaseAfter(0)->acquire();
@@ -215,7 +261,7 @@ class TenantRedisTest extends TestCase
 
         $tenancy->setTenant($second);
         $this->assertTrue($cache->lock('work')->get());
-        $cache->put('settings', 'second-cache', ttl: null);
+        $cache->put('settings', 'second-cache', ttl: null, tags: $tags);
         Redis::set(tenant_scoped_key('raw'), 'second-raw');
         $secondRawKey = tenant_scoped_key('raw');
         $otherLease = Redis::funnel(tenant_scoped_key('exports'))->limit(1)->releaseAfter(0)->acquire();
@@ -240,6 +286,12 @@ class TenantRedisTest extends TestCase
         $this->assertSame('second-raw', Redis::get($secondRawKey));
         $this->assertSame('other-cache', Redis::get($otherCacheKey));
         $this->assertSame('other-raw', Redis::get($otherRawKey));
+        if ($indexed) {
+            $backing = $this->app->make(CacheFactory::class)->store('tenant-redis-backing')->getStore();
+            $this->assertSame(1, $backing->flushStaleTags()['hashes_scanned']);
+            $cache->invalidateTags(['settings']);
+            $this->assertNull($cache->get('settings'));
+        }
     }
 
     /**

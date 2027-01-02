@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Container\Container;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
@@ -14,7 +14,7 @@ return new class extends Migration {
      */
     public function __construct()
     {
-        $this->connection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY) === 'default-direct'
+        $this->connection = Container::getInstance()->make(ConnectionScope::class)->override() === 'default-direct'
             ? 'context-target'
             : 'wrong-target';
     }

@@ -13,9 +13,9 @@ use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-use function array_column;
 use function array_map;
 use function implode;
 use function sprintf;
@@ -119,8 +119,7 @@ class DatabaseEloquentBuilderCreateOrFirstTest extends TestCase
 
     public function testFirstOrCreateMethodRetrievesRecordCreatedJustNow(): void
     {
-        // The replica has not seen the record yet, so the insert collides and the writer is asked again...
-        $this->seedWriter(['attr' => 'foo', 'val' => 'bar']);
+        TestModel::creating(fn () => $this->seedWriter(['attr' => 'foo', 'val' => 'bar']));
 
         $result = $this->modelQuery('replicated')->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 
@@ -130,16 +129,26 @@ class DatabaseEloquentBuilderCreateOrFirstTest extends TestCase
         $this->assertSame(1, $this->rows('replicated'));
     }
 
-    public function testFirstOrCreateDoesNotTouchTheWriterWhenTheReplicaHasTheRecord(): void
+    public function testFirstOrCreateIgnoresADeletedReplicaRowAndLeavesOtherReadsOnTheReplica(): void
     {
         $this->seedReplica(['attr' => 'foo', 'val' => 'bar']);
         $queries = $this->recordQueries('replicated');
+        $query = $this->modelQuery('replicated');
 
-        $result = $this->modelQuery('replicated')->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
+        $result = $query->firstOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 
-        $this->assertFalse($result->wasRecentlyCreated);
-        $this->assertSame('bar', $result->val);
-        $this->assertNotContains('write', array_column($queries->getArrayCopy(), 1));
+        $this->assertTrue($result->wasRecentlyCreated);
+        $this->assertSame('baz', $result->val);
+        $this->assertSame('baz', $query->firstOrCreate(['attr' => 'foo'])->val);
+        $this->assertSame('bar', $query->firstOrFail()->val);
+        $this->assertSame([['select', 'write'], ['insert', 'write'], ['select', 'write'], ['select', 'read']], $queries->getArrayCopy());
+    }
+
+    public function testFirstOrCreateRejectsAReadAliasBeforeResolvingValues(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('replicated::read');
+        $this->modelQuery('replicated::read')->firstOrCreate(['attr' => 'foo'], fn () => $this->fail('Evaluated values.'));
     }
 
     public function testUpdateOrCreateLeavesOtherColumnsAndCreatedAtAlone(): void
@@ -185,7 +194,7 @@ class DatabaseEloquentBuilderCreateOrFirstTest extends TestCase
 
     public function testUpdateOrCreateMethodUpdatesRecordCreatedJustNow(): void
     {
-        $this->seedWriter(['attr' => 'foo', 'val' => 'bar']);
+        TestModel::creating(fn () => $this->seedWriter(['attr' => 'foo', 'val' => 'bar']));
 
         $result = $this->modelQuery('replicated')->updateOrCreate(['attr' => 'foo'], ['val' => 'baz']);
 
@@ -249,7 +258,7 @@ class DatabaseEloquentBuilderCreateOrFirstTest extends TestCase
 
     public function testIncrementOrCreateMethodRetrievesRecordCreatedJustNow(): void
     {
-        $this->seedWriter(['attr' => 'foo', 'count' => 1]);
+        TestModel::creating(fn () => $this->seedWriter(['attr' => 'foo', 'count' => 1]));
 
         $result = $this->modelQuery('replicated')->incrementOrCreate(['attr' => 'foo']);
 

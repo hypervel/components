@@ -6,17 +6,20 @@ namespace Hypervel\Tests\Jwt\Storage;
 
 use BadMethodCallException;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\Repository;
-use Hypervel\Cache\TaggableStore;
-use Hypervel\Cache\TaggedCache;
-use Hypervel\Cache\TagMode;
+use Hypervel\Cache\StackLayer;
+use Hypervel\Cache\StackStore;
+use Hypervel\Cache\WorkerArrayStore;
+use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Jwt\Blacklist;
 use Hypervel\Jwt\Storage\CacheStorage;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
-use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function hash;
@@ -27,138 +30,78 @@ class CacheStorageTest extends TestCase
 {
     use VerifiesDoubles;
 
-    protected Repository&DoubleInterface $cache;
-
-    protected CacheStorage $storage;
-
-    public function testAddTheItemToAllModeTaggedStorage(): void
+    public function testForcedRevocationBypassesAnotherWorkersMemoAndUpperLayer(): void
     {
-        $this->useStoreMode(TagMode::All);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(false);
+        $shared = new WorkerArrayStore;
+        $stack = static fn () => new Repository(new StackStore([new StackLayer(new WorkerArrayStore, 60), $shared]));
+        $first = $stack();
+        $memo = new Repository(new MemoizedStore('jwt', $first));
+        $blacklist = new Blacklist(new CacheStorage($memo), refreshTTL: null, gracePeriod: 300);
+        $other = new Blacklist(new CacheStorage($stack()), refreshTTL: null);
+        $payload = ['jti' => 'foo'];
+        $key = $this->storageKey('foo');
 
-        $this->assertFalse($this->storage->add('foo', 'bar', 10));
+        $this->assertTrue($blacklist->add($payload));
+        $this->assertFalse($blacklist->has($payload));
+        $grace = $memo->get($key);
+        $this->assertIsInt($grace['valid_until']);
+
+        $this->assertTrue($other->addForever($payload));
+        $this->assertSame($grace, $memo->get($key));
+        $this->assertSame($grace, $first->get($key));
+        $this->assertTrue($blacklist->has($payload));
+        $this->assertTrue($blacklist->add($payload));
+
+        $other->remove($payload);
+        $this->assertFalse($blacklist->has($payload));
     }
 
-    public function testAddTheItemToAnyModeTaggedStorage(): void
+    #[TestWith([null])]
+    #[TestWith([['valid_until' => 'invalid']])]
+    #[TestWith([[]])]
+    public function testRefusalWithoutAConfirmedRecordIsNotSuccess(?array $existing): void
     {
-        $this->useStoreMode(TagMode::Any);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('supportsTags')->returns(false);
+        $key = $this->storageKey('foo');
+        $entry = ['valid_until' => 100];
+        $cache->expects('add')->with($key, $entry, 60, null)->returns(false);
+        $cache->expects('get')->with($key)->returns($existing);
+        $cache->expects('tryPut')->with($key, 'forever', null, null)->returns(false);
 
-        $this->assertTrue($this->storage->add('foo', 'bar', 10));
+        $storage = new CacheStorage($cache);
+        $this->assertFalse($storage->add('foo', $entry, 60));
+        $this->assertFalse($storage->forever('foo', 'forever'));
     }
 
-    public function testAddTheItemToUntaggedStorage(): void
+    public function testIndividualRevocationsWorkWithoutTags(): void
     {
-        $this->useUntaggedStore();
-        $this->cache->expects('tags')->never();
-        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('supportsTags')->returns(false);
+        $key = $this->storageKey('foo');
+        $entry = ['valid_until' => 100];
+        $cache->expects('add')->with($key, $entry, 60, null)->returns(true);
+        $cache->expects('get')->with($key)->returns($entry);
+        $cache->expects('forget')->with($key)->throws(new RuntimeException('Deletion failed.'));
 
-        $this->assertTrue($this->storage->add('foo', 'bar', 10));
-    }
-
-    public function testAddTheItemToAllModeTaggedStorageForever(): void
-    {
-        $this->useStoreMode(TagMode::All);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', null)->returns(false);
-
-        $this->assertFalse($this->storage->forever('foo', 'bar'));
-    }
-
-    public function testAddTheItemToAnyModeTaggedStorageForever(): void
-    {
-        $this->useStoreMode(TagMode::Any);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', null)->returns(true);
-
-        $this->assertTrue($this->storage->forever('foo', 'bar'));
-    }
-
-    public function testAddTheItemToUntaggedStorageForever(): void
-    {
-        $this->useUntaggedStore();
-        $this->cache->expects('tags')->never();
-        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', null)->returns(true);
-
-        $this->assertTrue($this->storage->forever('foo', 'bar'));
-    }
-
-    public function testGetAnItemFromAllModeTaggedStorage(): void
-    {
-        $this->useStoreMode(TagMode::All);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('get')->with($this->storageKey('foo'))->returns(['foo' => 'bar']);
-
-        $this->assertSame(['foo' => 'bar'], $this->storage->get('foo'));
-    }
-
-    public function testGetAnItemFromAnyModeStorageUsesPlainKey(): void
-    {
-        $this->useStoreMode(TagMode::Any);
-        $this->cache->expects('tags')->never();
-        $this->cache->expects('get')->with($this->storageKey('foo'))->returns(['foo' => 'bar']);
-
-        $this->assertSame(['foo' => 'bar'], $this->storage->get('foo'));
-    }
-
-    public function testGetAnItemFromUntaggedStorage(): void
-    {
-        $this->useUntaggedStore();
-        $this->cache->expects('tags')->never();
-        $this->cache->expects('get')->with($this->storageKey('foo'))->returns(['foo' => 'bar']);
-
-        $this->assertSame(['foo' => 'bar'], $this->storage->get('foo'));
-    }
-
-    public function testRemoveTheItemFromAllModeTaggedStorage(): void
-    {
-        $this->useStoreMode(TagMode::All);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('forget')->with($this->storageKey('foo'));
-
-        $this->storage->destroy('foo');
-    }
-
-    public function testRemoveTheItemFromAnyModeStorageUsesPlainKey(): void
-    {
-        $this->useStoreMode(TagMode::Any);
-        $this->cache->expects('tags')->never();
-        $this->cache->expects('forget')->with($this->storageKey('foo'));
-
-        $this->storage->destroy('foo');
-    }
-
-    public function testRemoveTheItemFromUntaggedStorage(): void
-    {
-        $this->useUntaggedStore();
-        $this->cache->expects('tags')->never();
-        $this->cache->expects('forget')->with($this->storageKey('foo'))->throws(new RuntimeException('Deletion failed.'));
+        $storage = new CacheStorage($cache);
+        $this->assertTrue($storage->add('foo', $entry, 60));
+        $this->assertSame($entry, $storage->get('foo'));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Deletion failed.');
-        $this->storage->destroy('foo');
+        $storage->destroy('foo');
     }
 
-    public function testRemoveAllAllModeTaggedItemsFromStorage(): void
+    public function testFailedBlacklistInvalidationPropagates(): void
     {
-        $this->useStoreMode(TagMode::All);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('flush')->with()->throws(new RuntimeException('Deletion failed.'));
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('supportsTags')->returns(true);
+        $cache->expects('invalidateTags')->with(['jwt_blacklist'])->throws(new RuntimeException('Deletion failed.'));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Deletion failed.');
-        $this->storage->flush();
-    }
-
-    public function testRemoveAllAnyModeTaggedItemsFromStorage(): void
-    {
-        $this->useStoreMode(TagMode::Any);
-        $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('flush')->with();
-
-        $this->storage->flush();
+        (new CacheStorage($cache))->flush();
     }
 
     public function testRemoveAllItemsKeepsUnrelatedCacheEntries(): void
@@ -167,10 +110,13 @@ class CacheStorageTest extends TestCase
         $storage = new CacheStorage($cache);
 
         $cache->put('foo', 'unrelated', ttl: null);
-        $storage->forever('foo', 'forever');
+        $this->assertTrue($storage->forever('foo', 'forever'));
+        $this->assertTrue($storage->add('other', ['valid_until' => 100], 60));
+        $this->assertSame('forever', $storage->get('foo'));
 
         $storage->flush();
         $this->assertNull($storage->get('foo'));
+        $this->assertNull($storage->get('other'));
         $this->assertSame('unrelated', $cache->get('foo'));
     }
 
@@ -181,35 +127,18 @@ class CacheStorageTest extends TestCase
         $storage = new CacheStorage(new Repository($store));
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIs('This cache store does not support tagging.');
+        $this->expectExceptionMessage('This cache store does not support tags.');
 
         $storage->flush();
     }
 
-    public function testStoreWithTagsDisabledUsesPlainKeysWithoutReadingTagMode(): void
-    {
-        $cache = Double::for(Repository::class)->strict();
-        $store = Double::for(TaggableStore::class)->strict();
-
-        $store->expects('supportsTags')->returns(false);
-        $store->expects('getTagMode')->never();
-        $cache->expects('getStore')->returns($store);
-        $cache->expects('tags')->never();
-        $cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
-        $cache->expects('get')->with($this->storageKey('foo'))->returns('bar');
-
-        $storage = new CacheStorage($cache);
-
-        $this->assertTrue($storage->add('foo', 'bar', 10));
-        $this->assertSame('bar', $storage->get('foo'));
-    }
-
     public function testLongIdentifiersFitLimitedKeyColumns(): void
     {
-        $this->useUntaggedStore();
-        $this->cache->expects('tryPut')->with(Argument::capture($key), 'forever', null)->returns(true);
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('supportsTags')->returns(false);
+        $cache->expects('tryPut')->with(Argument::capture($key), 'forever', null, null)->returns(true);
 
-        $this->assertTrue($this->storage->forever(str_repeat('a', 1000), 'forever'));
+        $this->assertTrue((new CacheStorage($cache))->forever(str_repeat('a', 1000), 'forever'));
         $this->assertLessThanOrEqual(255, strlen($key));
     }
 
@@ -224,38 +153,7 @@ class CacheStorageTest extends TestCase
         $this->assertNull($storage->get($prefix . '2'));
     }
 
-    /**
-     * Use a mocked repository whose store supports tags in the given mode.
-     */
-    protected function useStoreMode(TagMode $mode): void
-    {
-        $cache = Double::for(TaggedCache::class)->strict();
-        $store = Double::for(TaggableStore::class)->strict();
-
-        $store->expects('supportsTags')->returns(true);
-        $store->expects('getTagMode')->returns($mode);
-        $cache->expects('getStore')->returns($store);
-
-        $this->cache = $cache;
-        $this->storage = new CacheStorage($this->cache);
-    }
-
-    /**
-     * Use a mocked repository whose store has no tag support.
-     */
-    protected function useUntaggedStore(): void
-    {
-        $cache = Double::for(Repository::class)->strict();
-        $cache->expects('getStore')->returns(Double::for(Store::class)->strict());
-
-        $this->cache = $cache;
-        $this->storage = new CacheStorage($this->cache);
-    }
-
-    /**
-     * Get the cache key that stores the given blacklist key.
-     */
-    protected function storageKey(string $key): string
+    private function storageKey(string $key): string
     {
         return 'jwt_blacklist:' . hash('sha256', $key);
     }

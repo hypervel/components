@@ -10,6 +10,7 @@ use Hypervel\Contracts\ConnectionPool\ConnectionPool;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
+use Hypervel\Redis\Pool\RedisPool;
 use Hypervel\Support\Str;
 use Redis;
 use RedisException;
@@ -49,6 +50,7 @@ class PhpRedisConnection extends RedisConnection
     {
         try {
             $database = $this->selectedDatabase();
+            $generation = $this->prepareConnectionAttempt();
 
             try {
                 $redis = $this->connectClient($database);
@@ -69,16 +71,24 @@ class PhpRedisConnection extends RedisConnection
                     throw $exception;
                 }
 
+                $generation = $this->prepareConnectionAttempt();
                 $redis = $this->connectClient($database);
             }
-
-            $this->connection = $redis;
-            $this->database = $database;
-            $this->markReconnected();
 
             if ($this->config['events'] && $this->container->bound('events')) {
                 $this->eventDispatcher = $this->container->make('events');
             }
+
+            if ($this->pool instanceof RedisPool && $generation !== $this->pool->primaryGeneration) {
+                $this->closeClient($redis);
+
+                throw new ConnectionException('The Redis primary changed while opening the connection.');
+            }
+
+            $this->primaryGeneration = $generation;
+            $this->connection = $redis;
+            $this->database = $database;
+            $this->markReconnected();
 
             return true;
         } catch (Throwable $exception) {
@@ -91,6 +101,16 @@ class PhpRedisConnection extends RedisConnection
 
             throw $exception;
         }
+    }
+
+    private function prepareConnectionAttempt(): ?int
+    {
+        $generation = $this->pool instanceof RedisPool ? $this->pool->primaryGeneration : null;
+        if ($generation !== $this->primaryGeneration && isset($this->connection)) {
+            $this->close();
+        }
+
+        return $generation;
     }
 
     /**
@@ -143,12 +163,15 @@ class PhpRedisConnection extends RedisConnection
     {
         swoole_clear_error();
 
-        $sentinel = $this->config['sentinel']['enabled'] ?? false;
+        if ($this->config['sentinel']['enabled'] ?? false) {
+            return $this->createRedisSentinel($database);
+        }
 
-        $redis = $sentinel
-            ? $this->createRedisSentinel()
-            : $this->createRedis($this->config);
+        return $this->configureClient($this->createRedis($this->config), $database);
+    }
 
+    private function configureClient(Redis $redis, int $database): Redis
+    {
         try {
             $this->setOptions($redis);
 
@@ -253,21 +276,16 @@ class PhpRedisConnection extends RedisConnection
      *
      * @throws ConnectionException
      */
-    protected function createRedisSentinel(): Redis
+    protected function createRedisSentinel(int $database): Redis
     {
         try {
-            [$host, $port] = $this->container
-                ->make(RedisSentinelFactory::class)
-                ->resolveMaster($this->config);
-
-            $redis = $this->createRedis([
-                'scheme' => $this->config['scheme'],
-                'host' => $host,
-                'port' => $port,
-                'timeout' => $this->config['timeout'],
-                'options' => $this->config['options'],
-                'context' => $this->config['context'],
-            ]);
+            return $this->container->make(RedisSentinelFactory::class)->connectToMaster(
+                $this->config,
+                fn (string $host, int $port): Redis => $this->configureClient(
+                    $this->createRedis(['host' => $host, 'port' => $port] + $this->config),
+                    $database,
+                ),
+            );
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,
@@ -281,7 +299,5 @@ class PhpRedisConnection extends RedisConnection
                 previous: $exception,
             );
         }
-
-        return $redis;
     }
 }

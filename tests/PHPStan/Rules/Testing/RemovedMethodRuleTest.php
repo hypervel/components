@@ -19,33 +19,44 @@ class RemovedMethodRuleTest extends RuleTestCase
         return new RemovedMethodRule(self::getContainer()->getByType(ReflectionProvider::class));
     }
 
+    public function testPointsQueueListenersToTheirEventClasses(): void
+    {
+        $this->analyse([__DIR__ . '/data/queue-monitor.php'], [
+            ['before() was removed. Listen for JobProcessing on the event dispatcher.', 12],
+            ['exceptionOccurred() was removed. Listen for JobExceptionOccurred on the event dispatcher.', 13],
+            ['stopping() was removed. Listen for WorkerStopping on the event dispatcher.', 14],
+            ['starting() was removed. Listen for WorkerStarting on the event dispatcher.', 15],
+        ]);
+    }
+
     public function testSuggestsReplacementsOnlyForRemovedConsoleCalls(): void
     {
         $replacement = 'Use $this->artisan() on the test case. It runs immediately and returns a CommandResult.';
         $client = 'Register a client resolver with DatabaseCliManager::extend() during boot.';
 
         $this->analyse([__DIR__ . '/data/console-results.php'], [
-            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 21],
-            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 22],
-            ['mockArtisan() was removed. ' . $replacement, 23],
-            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 24],
-            ['assertOk() was removed. Use assertSuccessful().', 25],
-            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 29],
-            ['getCommand() was removed. ' . $client, 39],
-            ['commandArguments() was removed. ' . $client, 40],
-            ['commandEnvironment() was removed. ' . $client, 41],
-            ['starting() was removed. Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.', 46],
-            ['discoveredCommands() was removed. Read the registered commands with all().', 47],
-            ['beforeLoadingRoutes() was removed. Inject Routing and call beforeLoadingRoutes().', 48],
-            ['flushState() was removed. Create a fresh application. Bootstrap settings belong to the application.', 50],
-            ['setRootControllerNamespace() was removed. Use a fully qualified controller class in action().', 51],
-            ['explicitApplicationBasePath() was removed. Testbench reads APP_BASE_PATH at startup. Use $app->basePath() for the active directory.', 52],
-            ['alreadyExists() was removed. Use queueFile() to check for collisions before writing.', 57],
-            ['resolveStubPath() was removed. Pass the shipped file to $paths->stub().', 58],
-            ['pathsToPublish() was removed. Inject ProviderRegistrations and call pathsToPublish().', 63],
-            ['dontUpdateMigrationDates() was removed. Set database.migrations.update_date_on_publish to false before providers boot.', 65],
-            ['resolveEventsUsing() was removed. Bind the events dispatcher on the test application.', 66],
-            ['publishableMigrationPaths() was removed. Use ProviderRegistrations::updatesMigrationDates($source).', 67],
+            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 22],
+            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 23],
+            ['mockArtisan() was removed. ' . $replacement, 24],
+            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 25],
+            ['assertOk() was removed. Use assertSuccessful().', 26],
+            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 30],
+            ['getCommand() was removed. ' . $client, 40],
+            ['commandArguments() was removed. ' . $client, 41],
+            ['commandEnvironment() was removed. ' . $client, 42],
+            ['resolveMigrationConnectionName() was removed. Inject MigrationTarget and call resolve() to get the migration connection name.', 43],
+            ['starting() was removed. Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.', 48],
+            ['discoveredCommands() was removed. Read the registered commands with all().', 49],
+            ['beforeLoadingRoutes() was removed. Inject Routing and call beforeLoadingRoutes().', 50],
+            ['flushState() was removed. Create a fresh application. Bootstrap settings belong to the application.', 52],
+            ['setRootControllerNamespace() was removed. Use a fully qualified controller class in action().', 53],
+            ['explicitApplicationBasePath() was removed. Testbench reads APP_BASE_PATH at startup. Use $app->basePath() for the active directory.', 54],
+            ['alreadyExists() was removed. Use queueFile() to check for collisions before writing.', 59],
+            ['resolveStubPath() was removed. Pass the shipped file to $paths->stub().', 60],
+            ['pathsToPublish() was removed. Inject ProviderRegistrations and call pathsToPublish().', 65],
+            ['dontUpdateMigrationDates() was removed. Set database.migrations.update_date_on_publish to false before providers boot.', 67],
+            ['resolveEventsUsing() was removed. Bind the events dispatcher on the test application.', 68],
+            ['publishableMigrationPaths() was removed. Use ProviderRegistrations::updatesMigrationDates($source).', 69],
         ]);
     }
 
@@ -122,6 +133,10 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['driver() was removed. Use store().', 16],
             ['forever() was removed. Use put() with ttl: null.', 17],
             ['setDefaultCacheTime() was removed. Use an explicit lifetime on each write.', 18],
+            ['tags() was removed. Pass tags: [...] when writing, read by key and use invalidateTags([...]) to invalidate.', 21],
+            ['decrement() was removed. Pass a negative amount to increment().', 22],
+            ['setStore() was removed. Create a repository for the new store with CacheManager::repository().', 23],
+            ['resolve() was removed. Use store() for a named cache store.', 26],
         ]);
     }
 

@@ -24,6 +24,6 @@ class StartTimingJob
      */
     public function handle(JobReserved $event): void
     {
-        $this->watch->start($event->payload->id());
+        $this->watch->start($event->job);
     }
 }

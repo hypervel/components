@@ -12,7 +12,6 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as Cache;
-use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
@@ -221,35 +220,29 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire();
         StoreOverlappingTestJob::$handled = false;
 
-        $job = Double::for(Job::class)->strict();
-
-        $job->expects('hasFailed')->returns(false);
-        $job->expects('isReleased')->times(2)->returns(false);
-        $job->expects('isDeletedOrReleased')->returns(false);
-        $job->expects('delete');
+        $job = new FakeJob;
 
         $instance->call($job, [
             'command' => serialize($command),
         ]);
 
         $this->assertTrue(StoreOverlappingTestJob::$handled);
+        $this->assertTrue($job->isDeleted());
+        $this->assertFalse($job->isReleased());
 
         // The same lock held on the named store releases the job.
         $this->app->get(CacheFactory::class)->store('overlaps')->lock($lockKey, 10)->acquire();
         StoreOverlappingTestJob::$handled = false;
 
-        $job = Double::for(Job::class)->strict();
-
-        $job->expects('release');
-        $job->expects('hasFailed')->returns(false);
-        $job->expects('isReleased')->times(2)->returns(true);
-        $job->expects('isDeletedOrReleased')->returns(true);
+        $job = new FakeJob;
 
         $instance->call($job, [
             'command' => serialize($command),
         ]);
 
         $this->assertFalse(StoreOverlappingTestJob::$handled);
+        $this->assertTrue($job->isReleased());
+        $this->assertFalse($job->isDeleted());
     }
 
     public function testGetLock(): void

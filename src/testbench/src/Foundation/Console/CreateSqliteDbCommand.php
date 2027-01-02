@@ -8,10 +8,12 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Foundation\Console\Actions\GeneratesFile;
+use InvalidArgumentException;
 
 use function Hypervel\Filesystem\join_paths;
+use function is_string;
 use function realpath;
-use function sprintf;
+use function trim;
 
 class CreateSqliteDbCommand extends Command
 {
@@ -31,6 +33,7 @@ class CreateSqliteDbCommand extends Command
     public function handle(Filesystem $filesystem): int
     {
         $databasePath = $this->hypervel->databasePath();
+        $to = join_paths($databasePath, $this->databaseName());
 
         /** @var bool $force */
         $force = $this->option('force');
@@ -45,8 +48,6 @@ class CreateSqliteDbCommand extends Command
         $from = $filesystem->exists(join_paths($databasePath, 'database.sqlite.example'))
             ? join_paths($databasePath, 'database.sqlite.example')
             : (string) realpath(join_paths(__DIR__, 'Fixtures', 'database.sqlite.example'));
-
-        $to = join_paths($databasePath, $this->databaseName());
 
         (new GeneratesFile(
             filesystem: $filesystem,
@@ -63,13 +64,12 @@ class CreateSqliteDbCommand extends Command
      */
     protected function databaseName(): string
     {
-        /** @var null|string $database */
         $database = $this->option('database');
-
-        if ($database === null || $database === '') {
-            $database = 'database';
+        $name = is_string($database) ? Str::chopEnd($database, '.sqlite') : '';
+        if (trim($name) === '') {
+            throw new InvalidArgumentException('Supply a SQLite filename for --database or omit the option.');
         }
 
-        return sprintf('%s.sqlite', Str::before((string) $database, '.sqlite'));
+        return $name . '.sqlite';
     }
 }

@@ -11,6 +11,7 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Events\MigrationEnded;
 use Hypervel\Database\Events\MigrationsEnded;
 use Hypervel\Database\Events\MigrationsStarted;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Tenancy\Models\Tenant;
 
@@ -27,6 +28,7 @@ class WarnOnUnclassifiedTablesAfterMigrate
         protected TenantTableGraph $graph,
         protected Repository $config,
         protected Migrator $migrator,
+        private readonly MigrationTarget $migrationTarget,
     ) {
     }
 
@@ -95,11 +97,8 @@ class WarnOnUnclassifiedTablesAfterMigrate
         $tenant = new $tenantClass;
 
         $rawTenantConnection = $tenant->getConnectionName() ?? $this->config->string('database.default');
-        $tenantConnection = Migrator::resolveMigrationConnectionName($rawTenantConnection, $this->config);
-        $batchConnection = Migrator::resolveMigrationConnectionName(
-            $this->migrator->getConnection(),
-            $this->config,
-        );
+        $tenantConnection = $this->migrationTarget->resolve($rawTenantConnection);
+        $batchConnection = $this->migrationTarget->resolve($this->migrator->getConnection());
         $normalizedBatch = ConnectionName::withoutWriteType($batchConnection);
 
         return $normalizedBatch === ConnectionName::withoutWriteType($tenantConnection)

@@ -63,22 +63,23 @@ class CacheArrayStoreCoroutineIsolationTest extends TestCase
 
         $results = parallel([
             'first' => function () use ($store) {
-                $store->tags('tenant')->put('key', 'first', 60);
+                $store->put('key', 'first', 60, tags: ['tenant']);
                 usleep(1000);
 
-                return $store->tags('tenant')->get('key');
+                return $store->get('key');
             },
             'second' => function () use ($store) {
-                $store->tags('tenant')->put('key', 'second', 60);
+                $store->invalidateTags(['tenant']);
+                $store->put('key', 'second', 60, tags: ['tenant']);
                 usleep(1000);
 
-                return $store->tags('tenant')->get('key');
+                return $store->get('key');
             },
         ]);
 
         $this->assertSame('first', $results['first']);
         $this->assertSame('second', $results['second']);
-        $this->assertNull($store->tags('tenant')->get('key'));
+        $this->assertNull($store->get('key'));
     }
 
     public function testCopiedCoroutineContextCopiesArrayCacheValuesWithoutSharingFutureWrites(): void

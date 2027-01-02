@@ -11,12 +11,14 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Http\Response;
 use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 
 class DeferredCallbacksTest extends TestCase
@@ -116,6 +118,7 @@ class DeferredCallbacksTest extends TestCase
 
         $job = Double::for(Job::class)->strict();
         $job->allows('hasFailed')->returns(false);
+        $job->allows('hasLostReservation')->returns(false);
 
         $this->app->make(Dispatcher::class)->dispatch(
             new JobAttempted('database', $job, null)
@@ -162,6 +165,7 @@ class DeferredCallbacksTest extends TestCase
 
         $job = Double::for(Job::class)->strict();
         $job->allows('hasFailed')->returns(false);
+        $job->allows('hasLostReservation')->returns(false);
 
         $this->app->make(Dispatcher::class)->dispatch(
             new JobAttempted($connection, $job, null)
@@ -178,12 +182,15 @@ class DeferredCallbacksTest extends TestCase
     {
         return [
             'persistent' => ['database'],
+            'named sync with a persistent driver' => ['sync'],
             'deferred' => ['deferred'],
             'background' => ['background'],
         ];
     }
 
-    public function testJobAttemptedSkipsFailedJobsAndSyncConnectionsUnlessAlwaysTrue(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedAndLostAttemptsRunOnlyAlwaysCallbacks(bool $lost): void
     {
         defer(function (): void {
             DeferredCallbacksTestState::record('normal');
@@ -194,25 +201,26 @@ class DeferredCallbacksTest extends TestCase
         }, always: true);
 
         $failedJob = Double::for(Job::class)->strict();
-        $failedJob->allows('hasFailed')->returns(true);
+        $failedJob->allows('hasFailed')->returns(! $lost);
+        $failedJob->allows('hasLostReservation')->returns($lost);
 
         $this->app->make(Dispatcher::class)->dispatch(
             new JobAttempted('database', $failedJob, null)
         );
 
         $this->assertSame(['always'], DeferredCallbacksTestState::$calls);
+    }
 
-        DeferredCallbacksTestState::reset();
-
+    public function testInlineJobsLeaveDeferredCallbacksToTheirCaller(): void
+    {
         defer(function (): void {
             DeferredCallbacksTestState::record('sync');
         });
 
-        $syncJob = Double::for(Job::class)->strict();
-        $syncJob->expects('hasFailed')->never();
+        $syncJob = new SyncJob($this->app, '{}', 'custom-inline', 'default');
 
         $this->app->make(Dispatcher::class)->dispatch(
-            new JobAttempted('sync', $syncJob, null)
+            new JobAttempted('custom-inline', $syncJob)
         );
 
         $this->assertSame([], DeferredCallbacksTestState::$calls);

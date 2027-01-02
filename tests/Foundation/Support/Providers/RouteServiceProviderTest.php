@@ -6,8 +6,6 @@ namespace Hypervel\Tests\Foundation\Support\Providers;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
 use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Route;
@@ -50,10 +48,6 @@ class RouteServiceProviderTest extends TestCase
                 });
 
                 Route::any('{path}', fn () => 'application')->where('path', '.*');
-            })
-            ->withMiddleware(function (Middleware $middleware): void {
-            })
-            ->withExceptions(function (Exceptions $exceptions): void {
             })
             ->create();
     }

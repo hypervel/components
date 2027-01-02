@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Auth;
 
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\Events\Verified;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Foundation\Http\FormRequest;
 use RuntimeException;
 
-use function assert;
 use function hash_equals;
 use function sha1;
 
@@ -52,8 +52,7 @@ class EmailVerificationRequest extends FormRequest
      */
     public function fulfill(): void
     {
-        $user = $this->user();
-        assert($user !== null);
+        $user = $this->user() ?? throw new AuthenticationException;
 
         if ($user->hasVerifiedEmail()) {
             return;

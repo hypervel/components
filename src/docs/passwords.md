@@ -47,7 +47,7 @@ The password reset driver defines where password reset data will be stored. Hype
 
 </div>
 
-A database broker requires its driver, provider, and table settings. The optional `expire` and `throttle` settings default to 60 minutes and zero seconds when omitted. The example below explicitly limits token generation to once per minute. You may also define a `connection` to store password reset tokens on a specific database connection. If this option is omitted or `null`, Hypervel uses the default database connection:
+A database broker requires its driver, provider and table settings. Set `connection` to a [writable database connection](/docs/{{version}}/database#services-that-require-a-writer) or omit it to use the default. An explicit `null` also selects the default. The optional `expire` and `throttle` settings default to 60 minutes and zero seconds. This example limits token generation to once per minute.
 
 ```php
 'passwords' => [

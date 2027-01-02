@@ -41,6 +41,7 @@ class RefreshCommand extends Command
      */
     public function handle(): int
     {
+        $database = $this->optionString('database');
         $path = $this->optionStrings('path');
 
         // A step that cannot be read must stop the command. Treating it as absent would reset every migration.
@@ -53,14 +54,6 @@ class RefreshCommand extends Command
             return self::FAILURE;
         }
 
-        // Next we'll gather some of the options so that we can have the right options
-        // to pass to the commands. This includes options such as which database to
-        // use and the path to use for the migration. Then we'll run the command.
-        $database = $this->input->getOption('database');
-
-        // If the "step" option is specified it means we only want to rollback a small
-        // number of migrations before migrating again. For example, the user might
-        // only rollback and remigrate the latest four migrations instead of all.
         if ($step !== null) {
             $this->runRollback($database, $path, $step);
         } else {

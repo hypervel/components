@@ -155,6 +155,24 @@ class InteractsWithParallelDatabaseTest extends TestCase
         ];
     }
 
+    public function testParallelDatabaseUsesTheLiteralConnectionAndPreservesItsSibling(): void
+    {
+        $config = $this->app->make('config');
+        $sibling = ['read' => ['driver' => 'mysql', 'database' => 'other']];
+        $config->set('database.default', 'primary.read::write');
+        $config->set('database.connections', [
+            'primary' => $sibling,
+            'primary.read' => ['driver' => 'mysql', 'database' => 'reports'],
+        ]);
+
+        $this->withParallelEnvironment('7', false, function () use ($config, $sibling): void {
+            $this->configureParallelDatabaseName($this->app);
+            $connections = $config->array('database.connections');
+            $this->assertSame('reports_test_7', $connections['primary.read']['database']);
+            $this->assertSame($sibling, $connections['primary']);
+        });
+    }
+
     public function testARelativeSqliteFilenameIsRejectedBeforeAWorkerDatabaseIsNamed(): void
     {
         $config = $this->app->make('config');

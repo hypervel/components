@@ -13,6 +13,7 @@ use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Concerns\BuildsQueries;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Concerns\QueriesRelationships;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
@@ -74,6 +75,7 @@ use function is_string;
 use function method_exists;
 use function preg_match;
 use function str_contains;
+use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -95,6 +97,7 @@ use function substr;
  * @method $this withCan(UnitEnum|string|list<UnitEnum|string> $abilities, mixed $user = null)
  * @method $this fetchUsing(mixed ...$fetchUsing)
  * @method $this useWritePdo()
+ * @method $this requireWriter()
  *
  * @mixin QueryBuilder<int, TModel>
  */
@@ -187,6 +190,18 @@ class Builder implements BuilderContract
      */
     protected array $propertyPassthru = [
         'from',
+    ];
+
+    protected const array FORWARDED_QUERY_MUTATIONS = [
+        'insert' => true,
+        'insertorignore' => true,
+        'insertorignorereturning' => true,
+        'insertreturning' => true,
+        'insertgetid' => true,
+        'insertusing' => true,
+        'insertorignoreusing' => true,
+        'updateorinsert' => true,
+        'truncate' => true,
     ];
 
     /**
@@ -595,7 +610,7 @@ class Builder implements BuilderContract
             $instance = $this->model;
             $connection = $this->query->getConnection()->getWritableName();
         } else {
-            $instance = $this->newModelInstance();
+            $instance = $this->newHydrationInstance();
             $connection = null;
         }
 
@@ -629,6 +644,8 @@ class Builder implements BuilderContract
      */
     public function fillAndInsert(array $values): bool
     {
+        $this->ensureWritableConnection();
+
         return $this->insert($this->fillForInsert($values));
     }
 
@@ -639,6 +656,8 @@ class Builder implements BuilderContract
      */
     public function fillAndInsertOrIgnore(array $values): int
     {
+        $this->ensureWritableConnection();
+
         return $this->insertOrIgnore($this->fillForInsert($values));
     }
 
@@ -649,6 +668,8 @@ class Builder implements BuilderContract
      */
     public function fillAndInsertGetId(array $values): int|string
     {
+        $this->ensureWritableConnection();
+
         $values = $this->fillForInsert([$values])[0];
         $keyName = $this->model->hasPrimaryKey() ? $this->model->getKeyName() : null;
         // SQLite and MySQL report a rowid or zero for keys assigned by the model.
@@ -898,7 +919,7 @@ class Builder implements BuilderContract
     {
         $this->ensureCanCreateOrFirst();
 
-        if (! is_null($instance = (clone $this)->where($attributes)->first())) {
+        if (! is_null($instance = (clone $this)->useWritePdo()->where($attributes)->first())) {
             return $instance;
         }
 
@@ -921,7 +942,7 @@ class Builder implements BuilderContract
         try {
             return $this->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
-            return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
+            return (clone $this)->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
     }
 
@@ -932,6 +953,12 @@ class Builder implements BuilderContract
      */
     public function ensureCanCreateOrFirst(): void
     {
+        $this->ensureWritableConnection();
+    }
+
+    protected function ensureWritableConnection(): void
+    {
+        ConnectionName::requireWritable($this->query->getConnection()->getNameWithReadWriteType());
     }
 
     /**
@@ -944,7 +971,7 @@ class Builder implements BuilderContract
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
     {
         return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values) {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values))->save();
             }
         });
@@ -960,7 +987,7 @@ class Builder implements BuilderContract
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
         return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
         });
@@ -1494,7 +1521,7 @@ class Builder implements BuilderContract
     {
         $builder = $this->applyScopes();
         // Scopes can replace the model when adding query-time casts.
-        $instance = $builder->newModelInstance();
+        $instance = $builder->newHydrationInstance();
         $preventsLazyLoading = Model::preventsLazyLoading();
         $records = $builder->query->cursor();
 
@@ -1721,6 +1748,8 @@ class Builder implements BuilderContract
      */
     public function create(array $attributes = []): Model
     {
+        $this->ensureWritableConnection();
+
         return tap($this->newModelInstance($attributes), function ($instance) {
             $instance->save();
         });
@@ -1768,6 +1797,8 @@ class Builder implements BuilderContract
      */
     public function update(array $values): int
     {
+        $this->ensureWritableConnection();
+
         $builder = $this->applyScopes()->withoutGlobalScopes();
 
         return $builder->toBase()->update($builder->addUpdatedAtColumn($values));
@@ -1780,6 +1811,8 @@ class Builder implements BuilderContract
      */
     public function updateFrom(array $values): int
     {
+        $this->ensureWritableConnection();
+
         return $this->toBase()->updateFrom($this->addUpdatedAtColumn($values));
     }
 
@@ -1792,6 +1825,8 @@ class Builder implements BuilderContract
      */
     public function upsert(array $values, array|string $uniqueBy, ?array $update = null): int
     {
+        $this->ensureWritableConnection();
+
         if (empty($values)) {
             return 0;
         }
@@ -1816,6 +1851,8 @@ class Builder implements BuilderContract
      */
     public function touch(array|string|null $column = null): false|int
     {
+        $this->ensureWritableConnection();
+
         $time = $this->model->freshTimestamp();
 
         if ($column !== null && $column !== '' && $column !== []) {
@@ -1850,6 +1887,8 @@ class Builder implements BuilderContract
      */
     public function increment(string $column, mixed $amount = 1, array $extra = []): int
     {
+        $this->ensureWritableConnection();
+
         $builder = $this->applyScopes()->withoutGlobalScopes();
 
         return $builder->toBase()->increment(
@@ -1866,6 +1905,8 @@ class Builder implements BuilderContract
      */
     public function decrement(string $column, mixed $amount = 1, array $extra = []): int
     {
+        $this->ensureWritableConnection();
+
         $builder = $this->applyScopes()->withoutGlobalScopes();
 
         return $builder->toBase()->decrement(
@@ -1883,6 +1924,8 @@ class Builder implements BuilderContract
      */
     public function incrementEach(array $columns, array $extra = []): int
     {
+        $this->ensureWritableConnection();
+
         $builder = $this->applyScopes()->withoutGlobalScopes();
 
         return $builder->toBase()->incrementEach(
@@ -1899,6 +1942,8 @@ class Builder implements BuilderContract
      */
     public function decrementEach(array $columns, array $extra = []): int
     {
+        $this->ensureWritableConnection();
+
         $builder = $this->applyScopes()->withoutGlobalScopes();
 
         return $builder->toBase()->decrementEach(
@@ -2056,6 +2101,8 @@ class Builder implements BuilderContract
      */
     public function delete(): mixed
     {
+        $this->ensureWritableConnection();
+
         if (isset($this->onDelete)) {
             return call_user_func($this->onDelete, $this);
         }
@@ -2070,6 +2117,8 @@ class Builder implements BuilderContract
      */
     public function forceDelete(): mixed
     {
+        $this->ensureWritableConnection();
+
         return $this->query->delete();
     }
 
@@ -2425,8 +2474,24 @@ class Builder implements BuilderContract
         }
 
         return $this->model->newInstance($attributes)->setConnection(
-            $this->query->getConnection()->getWritableName()
+            $this->query->getConnection()->getNameWithReadWriteType()
         );
+    }
+
+    /**
+     * Only retrieved rows may drop the reader role for a subsequent save.
+     *
+     * @return TModel
+     */
+    protected function newHydrationInstance(): Model
+    {
+        $instance = $this->newModelInstance();
+        $name = $instance->getConnectionName();
+        if ($name !== null && str_ends_with($name, '::' . ConnectionName::READ)) {
+            $instance->setConnection(ConnectionName::parse($name)->base);
+        }
+
+        return $instance;
     }
 
     /**
@@ -2980,7 +3045,12 @@ class Builder implements BuilderContract
             return $this->callNamedScope($method, $parameters);
         }
 
-        if (in_array(strtolower($method), $this->passthru)) {
+        $name = strtolower($method);
+        if (isset(self::FORWARDED_QUERY_MUTATIONS[$name])) {
+            $this->ensureWritableConnection();
+        }
+
+        if (in_array($name, $this->passthru, true)) {
             return $this->toBase()->{$method}(...$parameters);
         }
 

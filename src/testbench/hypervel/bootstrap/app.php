@@ -3,18 +3,12 @@
 declare(strict_types=1);
 
 use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
 use Hypervel\Testbench\Foundation\Bootstrap\SyncTestbenchCachedRoutes;
 
 use function Hypervel\Testbench\default_skeleton_path;
 
 $app = Application::configure(basePath: $APP_BASE_PATH ?? default_skeleton_path())
     ->withProviders()
-    ->withMiddleware(function (Middleware $middleware): void {
-    })
-    ->withExceptions(function (Exceptions $exceptions): void {
-    })
     ->create();
 
 // Deferred until after boot because this skeleton uses Application::configure()

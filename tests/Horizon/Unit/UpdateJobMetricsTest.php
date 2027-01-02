@@ -12,6 +12,7 @@ use Hypervel\Horizon\Stopwatch;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Tests\Horizon\UnitTestCase;
 use JMac\Testing\Double;
+use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
 use function json_encode;
@@ -25,12 +26,13 @@ class UpdateJobMetricsTest extends UnitTestCase
         $metrics->expects('incrementQueue')->with('critical', 1.5)->throws($exception);
         $metrics->expects('incrementJob')->never();
 
+        $event = $this->event();
         $watch = Double::for(Stopwatch::class)->strict();
-        $watch->expects('check')->with('job-id')->returns(1.5);
-        $watch->expects('forget')->with('job-id');
+        $watch->expects('check')->with(Argument::same($event->job))->returns(1.5);
+        $watch->expects('forget')->with(Argument::same($event->job));
 
         try {
-            (new UpdateJobMetrics($metrics, $watch))->handle($this->event());
+            (new UpdateJobMetrics($metrics, $watch))->handle($event);
             $this->fail('Expected the metrics failure to propagate.');
         } catch (RuntimeException $thrown) {
             $this->assertSame($exception, $thrown);
@@ -44,12 +46,13 @@ class UpdateJobMetricsTest extends UnitTestCase
         $metrics->expects('incrementQueue')->with('critical', 1.5);
         $metrics->expects('incrementJob')->with('ExampleJob', 1.5)->throws($exception);
 
+        $event = $this->event();
         $watch = Double::for(Stopwatch::class)->strict();
-        $watch->expects('check')->with('job-id')->returns(1.5);
-        $watch->expects('forget')->with('job-id');
+        $watch->expects('check')->with(Argument::same($event->job))->returns(1.5);
+        $watch->expects('forget')->with(Argument::same($event->job));
 
         try {
-            (new UpdateJobMetrics($metrics, $watch))->handle($this->event());
+            (new UpdateJobMetrics($metrics, $watch))->handle($event);
             $this->fail('Expected the metrics failure to propagate.');
         } catch (RuntimeException $thrown) {
             $this->assertSame($exception, $thrown);

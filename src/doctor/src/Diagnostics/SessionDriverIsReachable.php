@@ -6,6 +6,7 @@ namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Doctor\Attributes\DiagnosticMetadata;
@@ -128,7 +129,9 @@ final class SessionDriverIsReachable extends Diagnostic
      */
     private function schema(): Builder
     {
-        return $this->database->connection($this->config->nullableString('session.connection'))->getSchemaBuilder();
+        $connection = $this->config->nullableString('session.connection') ?? $this->database->getDefaultConnection();
+
+        return $this->database->connection(ConnectionName::requireWritable($connection))->getSchemaBuilder();
     }
 
     /**

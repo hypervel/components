@@ -7,6 +7,7 @@ namespace Hypervel\Queue\Jobs;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\RedisQueue;
+use Throwable;
 
 use function is_string;
 
@@ -23,6 +24,7 @@ class RedisJob extends Job
         protected string $connectionName,
         protected string $queue,
         protected ?int $attempts,
+        public readonly ?string $reservationToken,
     ) {
         // The $job variable is the original job JSON as it existed in the ready queue while
         // the $reserved variable is the raw JSON in the reserved queue. The exact format
@@ -42,9 +44,20 @@ class RedisJob extends Job
      */
     public function delete(): void
     {
+        if ($this->isDeletedOrReleased()) {
+            $this->rethrowReservationFailure();
+
+            return;
+        }
+
         parent::delete();
 
-        $this->redis->deleteReserved($this->queue, $this);
+        try {
+            $this->reservationResult = $this->redis->deleteReserved($this->queue, $this);
+        } catch (Throwable $exception) {
+            $this->reservationResult = $exception;
+            throw $exception;
+        }
     }
 
     /**
@@ -52,9 +65,20 @@ class RedisJob extends Job
      */
     public function release(int $delay = 0): void
     {
+        if ($this->isDeletedOrReleased()) {
+            $this->rethrowReservationFailure();
+
+            return;
+        }
+
         parent::release($delay);
 
-        $this->redis->deleteAndRelease($this->queue, $this, $delay);
+        try {
+            $this->reservationResult = $this->redis->deleteAndRelease($this->queue, $this, $delay);
+        } catch (Throwable $exception) {
+            $this->reservationResult = $exception;
+            throw $exception;
+        }
     }
 
     /**

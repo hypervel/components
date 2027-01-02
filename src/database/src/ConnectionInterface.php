@@ -219,6 +219,18 @@ interface ConnectionInterface
     public function getWritableName(): ?string;
 
     /**
+     * Whether this connection can route reads separately from writes.
+     */
+    public function hasReadEndpoint(): bool;
+
+    /**
+     * @template TReturn
+     * @param Closure($this): TReturn $callback
+     * @return TReturn
+     */
+    public function usingReadPdo(Closure $callback): mixed;
+
+    /**
      * Get the database driver name (e.g. "mysql", "pgsql", "sqlite").
      */
     public function getDriverName(): string;

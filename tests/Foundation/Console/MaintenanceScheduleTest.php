@@ -13,6 +13,8 @@ use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_keys;
 use function explode;
@@ -35,7 +37,10 @@ class MaintenanceScheduleTest extends TestCase
             'cache.default' => 'nested',
             'cache.stores.nested' => ['driver' => 'stack', 'stores' => ['database', 'stack']],
             'cache.stores.stack.stores' => ['redis' => ['ttl' => 3], 'database', 'other'],
-            'cache.stores.other.driver' => 'redis',
+            'cache.stores.redis.tags' => true,
+            'cache.stores.other' => ['driver' => 'redis', 'tags' => true],
+            'cache.stores.plain' => ['driver' => 'redis', 'tags' => false],
+            'cache.stores.catalog' => ['driver' => 'redis', 'tags' => true],
             'rate-limiter.default' => 'database',
             'session.driver' => 'database',
             'telescope.pruning.keep_exceptions' => true,
@@ -63,13 +68,25 @@ class MaintenanceScheduleTest extends TestCase
             $this->assertTrue($events[$command]->withoutOverlapping, $command);
         }
 
-        $this->assertSame("cache:prune-stale-tags 'redis' 'other'", $events['cache:prune-stale-tags']->command);
+        $this->assertSame("cache:prune-stale-tags 'redis' 'other' 'catalog'", $events['cache:prune-stale-tags']->command);
         $this->assertSame("cache:prune-db-expired 'database'", $events['cache:prune-db-expired']->command);
         $this->assertStringContainsString('--keep-exceptions', $events['telescope:prune']->command);
         $this->assertStringContainsString('--hours=48', $events['sanctum:prune-expired']->command);
         $this->assertSame('*/5 * * * *', $events['horizon:snapshot']->expression);
         $this->assertTrue($events['horizon:snapshot']->runInBackground);
         $this->assertArrayNotHasKey('queue:prune-failed', $events);
+    }
+
+    #[TestWith(['database', ['database', ' ']])]
+    #[TestWith(['stale_tags', ['0', 0]])]
+    public function testInvalidPruningTargetsFailBeforeDeduplication(string $task, array $stores): void
+    {
+        $key = "cache.pruning.{$task}.stores";
+        config([$key => $stores]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($key);
+        $this->commands();
     }
 
     public function testDatabaseCoordinationIsPrunedWithARedisDataCache(): void

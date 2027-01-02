@@ -14,6 +14,7 @@ use Hypervel\Contracts\Queue\PublishesOutboxMessages;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\DetectsConcurrencyErrors;
@@ -71,6 +72,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
         protected int $retryAfter = self::DEFAULT_RETRY_AFTER,
         protected bool $dispatchAfterCommit = false
     ) {
+        ConnectionName::requireWritable($connection);
     }
 
     /**
@@ -727,26 +729,32 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
      *
      * @throws Throwable
      */
-    public function deleteReserved(string $queue, DatabaseJob $job): void
+    public function deleteReserved(string $queue, DatabaseJob $job): bool
     {
-        $this->getDatabase()->transaction(function () use ($job) {
-            if ($this->lockReservation($job)) {
-                $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
-            }
-        });
+        return $this->removeReservation($queue, $job, null);
     }
 
     /**
      * Delete a reserved job from the reserved queue and release it.
      */
-    public function deleteAndRelease(string $queue, DatabaseJob $job, int $delay): void
+    public function deleteAndRelease(string $queue, DatabaseJob $job, int $delay): bool
     {
-        $this->getDatabase()->transaction(function () use ($queue, $job, $delay) {
-            if ($this->lockReservation($job)) {
-                $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
+        return $this->removeReservation($queue, $job, $delay);
+    }
 
+    private function removeReservation(string $queue, DatabaseJob $job, ?int $delay): bool
+    {
+        return $this->getDatabase()->transaction(function () use ($queue, $job, $delay): bool {
+            if (! $this->lockReservation($job)) {
+                return false;
+            }
+
+            $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
+            if ($delay !== null) {
                 $this->release($queue, $job->getJobRecord(), $delay);
             }
+
+            return true;
         });
     }
 
@@ -894,6 +902,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
      */
     public function getDatabase(): Connection
     {
-        return $this->resolver->connection($this->connection);
+        return $this->resolver->connection(
+            $this->connection ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection())
+        );
     }
 }

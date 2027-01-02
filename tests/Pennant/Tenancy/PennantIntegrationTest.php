@@ -8,6 +8,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Doctor\Support\RedisConnections;
@@ -783,7 +784,7 @@ class PennantIntegrationTest extends TestCase
         $first = $this->tenant('conflict-a');
         $second = $this->tenant('conflict-b');
 
-        $earlyIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+        $earlyIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy, $this->app->make(MigrationTarget::class));
         $earlyManager = new FeatureManager($this->app);
         $earlyIntegration->register($earlyManager);
 
@@ -807,7 +808,7 @@ class PennantIntegrationTest extends TestCase
                 ],
             ]);
 
-            $isolatedIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+            $isolatedIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy, $this->app->make(MigrationTarget::class));
             $isolatedManager = new FeatureManager($this->app);
             $isolatedIntegration->register($isolatedManager);
 
@@ -1108,7 +1109,7 @@ class PennantIntegrationTest extends TestCase
                 ],
             ]);
 
-            $integration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+            $integration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy, $this->app->make(MigrationTarget::class));
             $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
 
             $initException = null;
@@ -1143,7 +1144,7 @@ class PennantIntegrationTest extends TestCase
         ]);
         $registrar = new TenantTablePolicyRegistrar($this->app->make('config'));
         $this->app->instance(TenantTablePolicyRegistrar::class, $registrar);
-        $integration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+        $integration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy, $this->app->make(MigrationTarget::class));
         $integration->initialize();
         $this->assertArrayHasKey('TenantFlags', $registrar->policies());
         $this->assertContains('GlobalFlags', $registrar->globalTables());
@@ -1289,7 +1290,7 @@ class FlakyPennantCacheStore extends ArrayStore
 {
     public bool $failOnce = false;
 
-    public function putMany(array $values, int $seconds): bool
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
     {
         if ($this->failOnce) {
             $this->failOnce = false;
@@ -1297,7 +1298,7 @@ class FlakyPennantCacheStore extends ArrayStore
             throw new FlakyPennantCacheOutageException('Transient Pennant cache outage.');
         }
 
-        return parent::putMany($values, $seconds);
+        return parent::putMany($values, $seconds, $tags);
     }
 }
 

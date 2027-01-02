@@ -37,6 +37,8 @@ use Hypervel\Ai\Support\ConversationPartition;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Pagination\CursorPaginator;
+use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Support\Arr;
@@ -78,8 +80,9 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Create a new conversation store instance.
      */
-    public function __construct(protected ?string $connection = null)
+    public function __construct(protected readonly ?string $connection = null)
     {
+        ConnectionName::requireWritable($connection);
     }
 
     /**
@@ -90,6 +93,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     public function latestConversationId(string $participantType, string|int $participantId, string $agent): ?string
     {
         return $this->table($this->messagesTable())
+            ->useWritePdo()
             ->where('participant_type', $participantType)
             ->where('participant_id', $participantId)
             ->where('agent', $agent)
@@ -107,6 +111,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
         }
 
         $conversation = $this->table($this->conversationsTable())
+            ->useWritePdo()
             ->where('id', $conversationId)
             ->first(['participant_type', 'participant_id']);
 
@@ -233,7 +238,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
         return $this->currentTurn($conversationId) !== null
             ? $persist()
-            : DB::connection($this->connection)->transaction($persist);
+            : $this->database()->transaction($persist);
     }
 
     /**
@@ -243,7 +248,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     {
         $this->guardWriteAllowed();
 
-        return DB::connection($this->connection)->transaction(function () use ($conversationId, $newConversationTitle, $participantType, $participantId, $prompt, $response, $exception): StoredTurn {
+        return $this->database()->transaction(function () use ($conversationId, $newConversationTitle, $participantType, $participantId, $prompt, $response, $exception): StoredTurn {
             $previous = CoroutineContext::get(self::TURN_CONTEXT_KEY);
             $turn = new ConversationTurnState($this, $conversationId);
             CoroutineContext::set(self::TURN_CONTEXT_KEY, $turn);
@@ -666,6 +671,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     public function getLatestConversationMessages(string $conversationId, int $limit): Collection
     {
         $records = $this->table($this->messagesTable())
+            ->useWritePdo()
             ->where('conversation_id', $conversationId)
             ->orderByDesc('id')
             ->limit($limit)
@@ -795,6 +801,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     public function pendingApprovalsFor(string $conversationId): array
     {
         $newest = $this->table($this->messagesTable())
+            ->useWritePdo()
             ->where('conversation_id', $conversationId)
             ->orderByDesc('id')
             ->first(['role', 'steps', 'status', 'approval_claim']);
@@ -864,7 +871,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             return null;
         }
 
-        return DB::connection($this->connection)->transaction(function () use ($candidate, $toolCallIds): ?ApprovalClaim {
+        return $this->database()->transaction(function () use ($candidate, $toolCallIds): ?ApprovalClaim {
             $record = $this->table($this->messagesTable())
                 ->where('id', $candidate->id)
                 ->lockForUpdate()
@@ -903,7 +910,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     {
         $this->guardWriteAllowed();
 
-        DB::connection($this->connection)->transaction(function () use ($claim, $result): void {
+        $this->database()->transaction(function () use ($claim, $result): void {
             $record = $this->table($this->messagesTable())
                 ->where('id', $claim->messageId)
                 ->where('approval_claim', $claim->token)
@@ -950,7 +957,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                 return array_intersect($this->pausedCallIds($record), $resultIds) !== [];
             });
 
-        DB::connection($this->connection)->transaction(function () use ($candidate, $newest, $toolResults, $resultIds): void {
+        $this->database()->transaction(function () use ($candidate, $newest, $toolResults, $resultIds): void {
             $row = $candidate === null ? null : $this->table($this->messagesTable())
                 ->where('id', $candidate->id)
                 ->where('status', MessageStatus::Paused)
@@ -1006,6 +1013,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     protected function assistantRows(string $conversationId): Builder
     {
         return $this->table($this->messagesTable())
+            ->useWritePdo()
             ->where('conversation_id', $conversationId)
             ->where('role', 'assistant')
             ->orderByDesc('id');
@@ -1016,10 +1024,15 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     protected function table(string $table): Builder
     {
-        $query = DB::connection($this->connection)->table($table);
+        $query = $this->database()->table($table);
         $partition = ConversationPartition::current();
 
         return $partition === null ? $query : $query->where($partition->column, $partition->value);
+    }
+
+    private function database(): Connection
+    {
+        return DB::connection($this->connection ?? ConnectionName::requireWritable(DB::getDefaultConnection()));
     }
 
     /**

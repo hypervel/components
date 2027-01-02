@@ -98,10 +98,8 @@ abstract class BaseCommand extends Command
     /**
      * Get the default path to the stored schema for the given migration connection.
      */
-    protected function defaultSchemaPath(?string $database): string
+    protected function defaultSchemaPath(string $name): string
     {
-        $name = Migrator::resolveMigrationConnectionName($database, $this->hypervel->make('config'));
-
         // Use the name schema:dump writes, even when a migration resolver returns a differently named connection.
         $connection = ConnectionName::parse($name)->base;
 

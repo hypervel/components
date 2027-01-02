@@ -130,6 +130,19 @@ class RelationConnectionsTest extends TestCase
         $this->assertSame($personal->id, $clients->findActive($personal->id)->id);
     }
 
+    public function testClientOwnerUsesTheDefaultWhenTheClientHasItsOwnDatabase(): void
+    {
+        DB::connection()->getSchemaBuilder()->create('users', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+        $user = User::create(['name' => 'Owner']);
+        $client = new PassportConnectionClient(['owner_type' => $user->getMorphClass(), 'owner_id' => $user->getKey()]);
+
+        $this->assertTrue($user->is($client->owner));
+    }
+
     public function testTokenClientRelationKeepsItsForeignKeyWithACustomClientPrimaryKey(): void
     {
         Passport::useClientModel(PassportCustomKeyClient::class);

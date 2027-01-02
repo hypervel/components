@@ -62,9 +62,8 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         ]));
 
         $resolver = $this->app->make('db');
-        $connection = $this->app->make('db')->connection();
-        $handler = new DatabaseSessionHandler($resolver, null, 'sessions', 1);
-        $handler->setContainer($this->app);
+        $connection = $resolver->connection();
+        $handler = new DatabaseSessionHandler($resolver, null, 'sessions', 1, $this->app);
 
         // read non-existing session id:
         $this->assertSame('', $handler->read('invalid_session_id'));

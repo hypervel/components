@@ -27,14 +27,6 @@ use function Hypervel\Support\enum_value;
 class ConnectionResolver implements ConnectionResolverInterface
 {
     /**
-     * Context key for per-coroutine default connection override.
-     *
-     * Shared with DatabaseManager::usingConnection() to ensure all access
-     * paths respect the override.
-     */
-    public const string DEFAULT_CONNECTION_CONTEXT_KEY = '__database.default_connection';
-
-    /**
      * The config-derived default connection name, captured at construction.
      *
      * Serves as the fallback for getDefaultConnection() when no coroutine
@@ -43,12 +35,14 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     protected readonly string $default;
 
+    private readonly ConnectionScope $scope;
+
     protected PoolManager $poolManager;
 
     /**
      * Pooled wrappers retained by non-coroutine task execution.
      *
-     * @var array<array-key, ConnectionLease|PooledConnection>
+     * @var array<string, ConnectionLease|PooledConnection>
      */
     protected array $nonCoroutineConnections = [];
 
@@ -59,6 +53,7 @@ class ConnectionResolver implements ConnectionResolverInterface
         protected Container $container
     ) {
         $this->poolManager = $container->make(PoolManager::class);
+        $this->scope = $container->make(ConnectionScope::class);
         $this->default = $container->make('config')->string('database.default');
     }
 
@@ -71,7 +66,7 @@ class ConnectionResolver implements ConnectionResolverInterface
     public function connection(UnitEnum|string|null $name = null): Connection
     {
         $connectionOwnerName = $this->connectionName($name);
-        $contextKey = $this->getContextKey($connectionOwnerName);
+        $contextKey = $this->scope->connectionKey($connectionOwnerName);
 
         // Read the coroutine context container once so initial lookup, storage, and deferred cleanup avoid repeated lookups.
         $context = CoroutineContext::getContainer();
@@ -88,8 +83,7 @@ class ConnectionResolver implements ConnectionResolverInterface
         $sharedInMemorySqlite = $pool->getSharedInMemorySqlitePdo() !== null;
 
         if ($sharedInMemorySqlite) {
-            $connectionOwnerName = $pool->getName();
-            $contextKey = $this->getContextKey($connectionOwnerName);
+            $contextKey = $this->scope->connectionKey($pool->getName());
 
             $connection = $context instanceof ArrayObject
                 ? ($context[$contextKey] ?? null)
@@ -104,11 +98,11 @@ class ConnectionResolver implements ConnectionResolverInterface
             }
         }
 
-        if (isset($this->nonCoroutineConnections[$connectionOwnerName]) && ! $context instanceof ArrayObject) {
+        if (isset($this->nonCoroutineConnections[$contextKey]) && ! $context instanceof ArrayObject) {
             // A purge can remove the context entry before the task ends.
-            $previous = $this->nonCoroutineConnections[$connectionOwnerName];
-            unset($this->nonCoroutineConnections[$connectionOwnerName]);
-            $this->forgetLease($connectionOwnerName, $previous);
+            $previous = $this->nonCoroutineConnections[$contextKey];
+            unset($this->nonCoroutineConnections[$contextKey]);
+            $this->forgetLease($contextKey, $previous);
             $previous->discard();
         }
 
@@ -144,7 +138,7 @@ class ConnectionResolver implements ConnectionResolverInterface
                         $context[ConnectionLeaseState::CONTEXT_KEY] = $leaseState;
                     }
 
-                    $leaseState->leases[$connectionOwnerName] = $owner;
+                    $leaseState->leases[$contextKey] = $owner;
                 }
             } else {
                 CoroutineContext::set($contextKey, $connection);
@@ -157,7 +151,7 @@ class ConnectionResolver implements ConnectionResolverInterface
                         CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
                     }
 
-                    $leaseState->leases[$connectionOwnerName] = $owner;
+                    $leaseState->leases[$contextKey] = $owner;
                 }
             }
 
@@ -169,19 +163,19 @@ class ConnectionResolver implements ConnectionResolverInterface
             $pooledConnection->recordDateFormat();
 
             if ($context instanceof ArrayObject) {
-                Coroutine::defer(static function () use ($owner, $context, $contextKey, $leaseState, $connectionOwnerName): void {
+                Coroutine::defer(static function () use ($owner, $context, $contextKey, $leaseState): void {
                     try {
                         $owner->release();
                     } finally {
                         unset($context[$contextKey]);
 
                         if ($leaseState !== null) {
-                            unset($leaseState->leases[$connectionOwnerName]);
+                            unset($leaseState->leases[$contextKey]);
                         }
                     }
                 });
             } else {
-                $this->nonCoroutineConnections[$connectionOwnerName] = $owner;
+                $this->nonCoroutineConnections[$contextKey] = $owner;
             }
         } catch (Throwable $exception) {
             if ($connection instanceof Connection && CoroutineContext::get($contextKey) === $connection) {
@@ -189,7 +183,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             }
 
             $failedOwner = $owner ?? $pooledConnection;
-            $this->forgetLease($connectionOwnerName, $failedOwner);
+            $this->forgetLease($contextKey, $failedOwner);
             $this->discardFailedConnection($failedOwner, $exception);
 
             throw $exception;
@@ -211,7 +205,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     private function getContextConnection(string $name): ?Connection
     {
-        $held = CoroutineContext::get($this->getContextKey($name));
+        $held = CoroutineContext::get($this->scope->connectionKey($name));
 
         if ($held instanceof Connection) {
             return $held;
@@ -222,7 +216,7 @@ class ConnectionResolver implements ConnectionResolverInterface
 
         // In-memory SQLite role aliases share the pool's sole logical owner.
         if ($pool?->getSharedInMemorySqlitePdo() !== null) {
-            $held = CoroutineContext::get($this->getContextKey($pool->getName()));
+            $held = CoroutineContext::get($this->scope->connectionKey($pool->getName()));
 
             if ($held instanceof Connection) {
                 return $held;
@@ -253,7 +247,7 @@ class ConnectionResolver implements ConnectionResolverInterface
     public function connectionDateFormat(UnitEnum|string|null $name = null): string
     {
         $name = $this->connectionName($name);
-        $held = CoroutineContext::get($this->getContextKey($name));
+        $held = CoroutineContext::get($this->scope->connectionKey($name));
 
         if ($held instanceof Connection) {
             return $held->getQueryGrammar()->getDateFormat();
@@ -263,7 +257,7 @@ class ConnectionResolver implements ConnectionResolverInterface
 
         if ($pool !== null) {
             // Role aliases of a shared in-memory PDO are held under the pool's own name.
-            $held = $pool->getSharedInMemorySqlitePdo() === null ? null : CoroutineContext::get($this->getContextKey($pool->getName()));
+            $held = $pool->getSharedInMemorySqlitePdo() === null ? null : CoroutineContext::get($this->scope->connectionKey($pool->getName()));
 
             if ($held instanceof Connection) {
                 return $held->getQueryGrammar()->getDateFormat();
@@ -282,7 +276,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             $pool = $this->poolManager->existing($name);
             $owner = $pool?->getSharedInMemorySqlitePdo() !== null ? $pool->getName() : $name;
             $leaseState = CoroutineContext::get(ConnectionLeaseState::CONTEXT_KEY);
-            $lease = $leaseState instanceof ConnectionLeaseState ? ($leaseState->leases[$owner] ?? null) : null;
+            $lease = $leaseState instanceof ConnectionLeaseState ? ($leaseState->leases[$this->scope->connectionKey($owner)] ?? null) : null;
 
             $lease?->releaseIfIdle();
         }
@@ -358,7 +352,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     public function getDefaultConnection(): string
     {
-        return CoroutineContext::get(self::DEFAULT_CONNECTION_CONTEXT_KEY) ?? $this->default;
+        return $this->scope->override() ?? $this->default;
     }
 
     /**
@@ -374,11 +368,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             $name = (string) enum_value($name);
         }
 
-        if ($name === null) {
-            CoroutineContext::forget(self::DEFAULT_CONNECTION_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(self::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
-        }
+        $this->scope->setOverride($name);
     }
 
     /**
@@ -391,14 +381,6 @@ class ConnectionResolver implements ConnectionResolverInterface
         }
 
         return $name === null || $name === '' ? $this->getDefaultConnection() : $name;
-    }
-
-    /**
-     * Get the context key for storing a connection.
-     */
-    protected function getContextKey(string $name): string
-    {
-        return '__database.connection.' . $name;
     }
 
     /**
@@ -420,7 +402,7 @@ class ConnectionResolver implements ConnectionResolverInterface
     /**
      * Remove a lease from the current execution's lease state when it still matches the given owner.
      */
-    private function forgetLease(string $name, ConnectionLease|PooledConnection $owner): void
+    private function forgetLease(string $contextKey, ConnectionLease|PooledConnection $owner): void
     {
         if (! $owner instanceof ConnectionLease) {
             return;
@@ -428,8 +410,8 @@ class ConnectionResolver implements ConnectionResolverInterface
 
         $leaseState = CoroutineContext::get(ConnectionLeaseState::CONTEXT_KEY);
 
-        if ($leaseState instanceof ConnectionLeaseState && ($leaseState->leases[$name] ?? null) === $owner) {
-            unset($leaseState->leases[$name]);
+        if ($leaseState instanceof ConnectionLeaseState && ($leaseState->leases[$contextKey] ?? null) === $owner) {
+            unset($leaseState->leases[$contextKey]);
 
             if ($leaseState->leases === []) {
                 CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
@@ -448,23 +430,21 @@ class ConnectionResolver implements ConnectionResolverInterface
         $exception = null;
 
         try {
-            foreach ($connections as $name => $connection) {
-                $name = (string) $name;
-
+            foreach ($connections as $contextKey => $connection) {
                 try {
                     $terminate($connection);
                 } catch (Throwable $throwable) {
                     $exception = Coroutine::preferCancellation($exception, $throwable);
                 } finally {
-                    if (! isset($this->nonCoroutineConnections[$name])) {
-                        CoroutineContext::forget($this->getContextKey($name));
+                    if (! isset($this->nonCoroutineConnections[$contextKey])) {
+                        CoroutineContext::forget($contextKey);
                     }
 
-                    $this->forgetLease($name, $connection);
+                    $this->forgetLease($contextKey, $connection);
                 }
             }
         } finally {
-            CoroutineContext::forget(self::DEFAULT_CONNECTION_CONTEXT_KEY);
+            $this->scope->setOverride(null);
         }
 
         if ($exception !== null) {

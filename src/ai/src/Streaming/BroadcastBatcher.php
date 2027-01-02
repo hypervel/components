@@ -66,7 +66,7 @@ class BroadcastBatcher
                 // Wake a producer blocked on a full channel if the sender fails.
                 $this->channel->close();
             }
-        }, [ContextRepository::CONTEXT_KEY, ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY]);
+        }, [ContextRepository::CONTEXT_KEY]);
     }
 
     /**

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database\Postgres;
 
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Migrations\Migration;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
@@ -18,15 +20,18 @@ use RuntimeException;
 class MigrationConnectionTest extends PostgresTestCase
 {
     #[DataProvider('connectionModes')]
-    public function testMigrationUsesItsResolvedConnectionForTheTransaction(bool $pooled, bool $customResolver): void
+    public function testMigrationUsesItsResolvedConnectionForTheTransaction(bool $pooled, bool $customResolver, bool $redirect = false): void
     {
         $configuration = DB::connection()->getConfig();
         unset($configuration['name']);
         $configuration['pool']['testing_enabled'] = $pooled;
-        config(['database.connections.migration_role' => $configuration]);
+        config(['database.connections.migration_role' => $redirect
+            ? ['migrations_connection' => 'migration_alternate', ...$configuration]
+            : $configuration]);
         config(['database.connections.migration_alternate' => $configuration]);
 
-        $connection = DB::connection($customResolver ? 'migration_alternate::write' : 'migration_role::write');
+        $name = $customResolver || $redirect ? 'migration_alternate::write' : 'migration_role::write';
+        $connection = DB::connection($name);
 
         if ($customResolver) {
             Migrator::resolveConnectionsUsing(static fn (): Connection => $connection);
@@ -63,7 +68,9 @@ class MigrationConnectionTest extends PostgresTestCase
             $this->app->make('migration.repository'),
             $this->app->make('db'),
             new Filesystem,
-            $this->app->make('config'),
+            $this->app->make(MigrationTarget::class),
+            $this->app->make(ConnectionScope::class),
+            fn () => $this->app->make('events'),
         );
         $defaultConnection = DB::getDefaultConnection();
 
@@ -82,7 +89,6 @@ class MigrationConnectionTest extends PostgresTestCase
             if (! $pooled) {
                 DatabaseConnectionResolver::resetCachedConnections();
 
-                $name = $customResolver ? 'migration_alternate::write' : 'migration_role::write';
                 $this->assertSame($connection, DB::connection($name));
                 $this->assertSame($name, $connection->getNameWithReadWriteType());
             }
@@ -98,6 +104,7 @@ class MigrationConnectionTest extends PostgresTestCase
     {
         return [
             'pooled alias' => [true, false],
+            'redirected writer' => [true, false, true],
             'pooled custom resolver' => [true, true],
             'cached alias' => [false, false],
             'cached custom resolver' => [false, true],

@@ -33,6 +33,7 @@ use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use Hypervel\Tests\Queue\Fixtures\UnitQueueName;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
+use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +45,8 @@ use Throwable;
 
 use function array_column;
 use function array_map;
+use function array_pop;
+use function is_string;
 use function json_decode;
 use function json_encode;
 
@@ -58,7 +61,7 @@ class QueueRedisQueueTest extends TestCase
         $routes->forward('emails', 'reports:high');
         Container::getInstance()->instance('queue.routes', $routes);
         $pinned = false;
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->primaryRedisProxy();
         $connection->expects('withPinnedConnection')->resolves(function (callable $callback) use (&$pinned): int {
             $pinned = true;
 
@@ -392,7 +395,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setContainer($container->instance());
         $queue->setConnectionName('default');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redisProxy->expects('evalWithShaCache')->with(LuaScripts::push(), ['queues:default', 'queues:default:notify'], [json_encode(['uuid' => $uuid, 'displayName' => 'foo', 'job' => 'foo', 'stringJob' => true, 'maxTries' => null, 'maxExceptions' => null, 'failOnTimeout' => false, 'backoff' => null, 'timeout' => null, 'data' => ['data'], 'createdAt' => $now->getTimestamp(), 'id' => 'foo', 'attempts' => 0, 'delay' => null])]);
         $redis->expects('connection')->times(2)->returns($redisProxy);
@@ -441,7 +444,7 @@ class QueueRedisQueueTest extends TestCase
             $events[] = $event;
         });
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redisProxy->expects('evalWithShaCache')->with(Argument::all(
             static fn (string $script, array $keys, array $arguments): bool => $script === LuaScripts::push()
@@ -512,7 +515,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setContainer($container->instance());
         $queue->setConnectionName('default');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redisProxy->expects('evalWithShaCache')->throws($exception);
         $redis->expects('connection')->times(2)->returns($redisProxy);
@@ -565,7 +568,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setConnectionName('default');
         $queue->expects($this->once())->method('getRandomId')->willReturn('foo');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::later(),
@@ -593,7 +596,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setConnectionName('default');
         $queue->expects($this->once())->method('getRandomId')->willReturn('foo');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::later(),
@@ -619,7 +622,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setConnectionName('default');
         $queue->expects($this->once())->method('getRandomId')->willReturn('foo');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::later(),
@@ -662,7 +665,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(false);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -676,7 +679,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -690,7 +693,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, '{default}', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -702,7 +705,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -714,7 +717,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -726,7 +729,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -738,7 +741,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -750,7 +753,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -775,7 +778,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setContainer($container->instance());
         $queue->setConnectionName('default');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::push(),
@@ -803,7 +806,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setContainer(new Container);
         $queue->setConnectionName('default');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('evalWithShaCache')->returns(null);
         $redis->expects('connection')->times(2)->returns($redisProxy);
@@ -841,7 +844,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->expects($this->once())->method('getRandomId')->willReturn('foo');
         $queue->expects($this->once())->method('availableAt')->with(1)->willReturn(2);
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::later(),
@@ -883,7 +886,8 @@ class QueueRedisQueueTest extends TestCase
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::migrateAndPop(),
             ['queues:{default}', 'queues:{default}:reserved', 'queues:{default}:notify', 'queues:{default}:delayed'],
-            [1061, 1000, -1, 1, 0],
+            Argument::satisfies(static fn (array $arguments): bool => is_string(array_pop($arguments))
+                && $arguments === [1061, 1000, -1, 1, 0]),
         )->returns([false, false, false]);
         $redis->expects('connection')->times(2)->returns($redisProxy);
 
@@ -908,7 +912,7 @@ class QueueRedisQueueTest extends TestCase
             $queue->setConnectionName('redis');
             $queue->expects($this->once())->method('getQueueRedisKey')->with($requested)->willReturn("queues:{$expected}");
             $queue->expects($this->once())->method('migrate')->with("queues:{$expected}");
-            $queue->expects($this->once())->method('retrieveNextJob')->with("queues:{$expected}", true)->willReturn([$payload, $payload, 1]);
+            $queue->expects($this->once())->method('retrieveNextJob')->with("queues:{$expected}", true)->willReturn([$payload, $payload, 1, 'token']);
 
             $job = $queue->pop($requested);
 
@@ -927,7 +931,7 @@ class QueueRedisQueueTest extends TestCase
         $queue->setConnectionName('redis');
         $queue->expects($this->once())->method('getQueueRedisKey')->with(null)->willReturn('queues:default');
         $queue->expects($this->once())->method('migrate')->with('queues:default');
-        $queue->expects($this->once())->method('retrieveNextJob')->with('queues:default', true)->willReturn(['0', '0', false]);
+        $queue->expects($this->once())->method('retrieveNextJob')->with('queues:default', true)->willReturn(['0', '0', false, null]);
 
         $job = $queue->pop();
 
@@ -936,18 +940,25 @@ class QueueRedisQueueTest extends TestCase
         $this->assertSame(1, $job->attempts());
     }
 
-    public function testDeleteReservedUsesClusterSafeRedisKey(): void
+    #[TestWith([1])]
+    #[TestWith([false])]
+    public function testDeleteReservedRequiresConfirmationOnTheClusterSafeKey(int|false $removed): void
     {
         $queue = new RedisQueue($redis = Double::for(Redis::class)->strict(), 'default', 'default');
         $job = Double::for(RedisJob::class)->strict();
         $job->expects('getReservedJob')->returns('reserved-payload');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->idleRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
-        $redisProxy->expects('zrem')->with('queues:{emails}:reserved', 'reserved-payload')->returns(1);
+        $redisProxy->expects('zrem')->with('queues:{emails}:reserved', 'reserved-payload')->returns($removed);
         $redis->expects('connection')->times(2)->returns($redisProxy);
 
-        $queue->deleteReserved('emails', $job);
+        if ($removed === false) {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Redis did not confirm removal');
+        }
+
+        $this->assertTrue($queue->deleteReserved('emails', $job));
     }
 
     public function testDeleteAndReleaseUsesClusterSafeRedisKeys(): void
@@ -959,16 +970,16 @@ class QueueRedisQueueTest extends TestCase
         $job = Double::for(RedisJob::class)->strict();
         $job->expects('getReservedJob')->returns('reserved-payload');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->idleRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::release(),
             ['queues:{emails}:delayed', 'queues:{emails}:reserved'],
             ['reserved-payload', 1031]
-        );
+        )->returns(1);
         $redis->expects('connection')->times(2)->returns($redisProxy);
 
-        $queue->deleteAndRelease('emails', $job, 30);
+        $this->assertTrue($queue->deleteAndRelease('emails', $job, 30));
     }
 
     public function testClearUsesGetRedisKeyOnCluster(): void
@@ -994,7 +1005,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new TestableRedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->primaryRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redis->expects('connection')->returns($redisProxy);
 
@@ -1021,12 +1032,20 @@ class QueueRedisQueueTest extends TestCase
         $this->assertSame(5, $queue->size(RedisQueueName::Emails));
     }
 
+    private function primaryRedisProxy(): QueueRedisProxy&DoubleInterface
+    {
+        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection->allows('ensurePrimaryReads');
+
+        return $connection;
+    }
+
     /**
      * Create a Redis connection that can execute commands immediately.
      */
-    private function idleRedisProxy(): QueueRedisProxy
+    private function idleRedisProxy(): QueueRedisProxy&DoubleInterface
     {
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->primaryRedisProxy();
         $connection->allows('ensureNotQueueing');
 
         return $connection;
@@ -1115,5 +1134,5 @@ abstract class QueueRedisProxy extends RedisProxy
     /**
      * Remove a sorted-set member.
      */
-    abstract public function zrem(string $key, string $member): int;
+    abstract public function zrem(string $key, string $member): int|false;
 }

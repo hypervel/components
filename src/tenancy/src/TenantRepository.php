@@ -91,7 +91,7 @@ class TenantRepository
             return null;
         }
 
-        return $this->newTenantQuery()->useWritePdo()->whereKey($key)->first();
+        return $this->newTenantQuery()->requireWriter()->whereKey($key)->first();
     }
 
     /**
@@ -144,7 +144,7 @@ class TenantRepository
      */
     protected function findFreshByColumn(string $field, string $value): (TenantContract&Model)|null
     {
-        $tenant = $this->newTenantQuery()->useWritePdo()->where($field, $value)->first();
+        $tenant = $this->newTenantQuery()->requireWriter()->where($field, $value)->first();
 
         return $tenant !== null && $this->bindingFields->format($tenant, $field) === $value
             ? $tenant : null;
@@ -172,7 +172,7 @@ class TenantRepository
         $read = function () use ($hostname): ?array {
             $row = $this->database->connection($this->tenantModel()->getConnectionName())
                 ->table('tenant_domains')
-                ->useWritePdo()
+                ->requireWriter()
                 ->where('domain', $hostname)
                 ->where('is_verified', true)
                 ->where('is_validated', true)
@@ -215,7 +215,7 @@ class TenantRepository
         $occupied = $this->database
             ->connection($this->tenantModel()->getConnectionName())
             ->table('tenant_domains')
-            ->useWritePdo()
+            ->requireWriter()
             ->where('registrable_domain', $registrableDomain)
             ->exists();
 
@@ -246,7 +246,7 @@ class TenantRepository
         $hostname = $this->database
             ->connection($this->tenantModel()->getConnectionName())
             ->table('tenant_domains')
-            ->useWritePdo()
+            ->requireWriter()
             ->where('tenant_id', $tenantKey)
             ->where('type', $type)
             ->where('is_primary', true)

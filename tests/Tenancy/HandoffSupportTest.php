@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Auth\AuthManager;
+use Hypervel\Config\Repository;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\UserProvider;
-use Hypervel\Contracts\Config\Repository;
 use Hypervel\Tenancy\Support\RelativePathValidator;
 use Hypervel\Tenancy\Support\StatefulGuardResolver;
 use Hypervel\Tests\TestCase;
@@ -25,10 +25,7 @@ class HandoffSupportTest extends TestCase
      */
     public function testResolvesStatefulGuardAndProvider(): void
     {
-        $config = Double::for(Repository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('auth.guards.web', null)
-            ->returns(['driver' => 'session', 'provider' => 'users']);
+        $config = new Repository(['auth' => ['guards' => ['web' => ['driver' => 'session', 'provider' => 'users']]]]);
         $guard = Double::for(StatefulGuard::class)->strict();
         $users = Double::for(UserProvider::class)->strict();
         $auth = Double::for(AuthManager::class)->strict();
@@ -55,10 +52,7 @@ class HandoffSupportTest extends TestCase
      */
     public function testRejectsUnexpectedProviderWithoutResolvingGuard(): void
     {
-        $config = Double::for(Repository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('auth.guards.web', null)
-            ->returns(['driver' => 'session', 'provider' => 'members']);
+        $config = new Repository(['auth' => ['guards' => ['web' => ['driver' => 'session', 'provider' => 'members']]]]);
         $auth = Double::for(AuthManager::class)->strict();
         $auth->expects('guard')->never();
         $auth->expects('createUserProvider')->never();
@@ -76,10 +70,7 @@ class HandoffSupportTest extends TestCase
      */
     public function testRejectsMissingGuardDriverWithoutResolvingGuard(): void
     {
-        $config = Double::for(Repository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('auth.guards.web', null)
-            ->returns(['provider' => 'users']);
+        $config = new Repository(['auth' => ['guards' => ['web' => ['provider' => 'users']]]]);
         $auth = Double::for(AuthManager::class)->strict();
         $auth->expects('guard')->never();
         $auth->expects('createUserProvider')->never();

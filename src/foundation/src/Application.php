@@ -1652,7 +1652,6 @@ class Application extends Container implements ApplicationContract
             'queue' => [
                 \Hypervel\Queue\QueueManager::class,
                 \Hypervel\Contracts\Queue\Factory::class,
-                \Hypervel\Contracts\Queue\Monitor::class,
             ],
             'queue.connection' => [\Hypervel\Contracts\Queue\Queue::class],
             'queue.failer' => [\Hypervel\Queue\Failed\FailedJobProviderInterface::class],

@@ -181,6 +181,10 @@ If one of your application's database connections should use a different connect
 
 The migration connection must be a terminal target. The target connection may omit `migrations_connection` or point to itself, but connection chains such as `primary` to `schema` to `admin` are not supported.
 
+Hypervel looks up connection names literally, including dots. If `primary` routes migrations to `schema`, selecting `primary::write` runs the migration and its repository on `schema::write`. Inject `Hypervel\Database\Migrations\MigrationTarget` and call `resolve($name)` to inspect that choice without connecting.
+
+Omit `--database` to use the current default. A bare option, a blank name or a `::read` alias is invalid for migrations, wiping and seeding. With `migrate --seed`, only the migration uses the redirect. The seeder runs on the application connection you selected.
+
 Hypervel records migration history in the migrations table on the connection resolved by the command, even when individual migrations run on another connection.
 
 <a name="skipping-migrations"></a>
@@ -251,7 +255,7 @@ To load the schema dump into an empty database without running any outstanding m
 php artisan migrate --schema-only
 ```
 
-If you would like the `migrate` command to return a successful exit code when a migration fails, you may provide the `--graceful` option. It reports any error raised while migrating or seeding as a warning, including declining to create a missing database. A blank `--path`, `--schema-path` or `--seeder`, a declined production confirmation and a run stopped by coroutine cancellation still fail:
+Use `--graceful` to report migration and seeding errors as warnings and return a successful exit code. This includes declining to create a missing database. The command still fails if you leave `--database`, `--path`, `--schema-path` or `--seeder` blank, decline the production confirmation, or cancel the coroutine.
 
 ```shell
 php artisan migrate --graceful

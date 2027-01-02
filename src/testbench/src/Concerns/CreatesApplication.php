@@ -275,7 +275,6 @@ trait CreatesApplication
     {
         $app = (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
             ->withProviders()
-            ->withMiddleware()
             ->withCommands()
             ->create();
 
@@ -577,6 +576,11 @@ trait CreatesApplication
             default: fn () => $this->defineEnvironment($app),
             attribute: fn () => $this->parseTestMethodAttributes($app, DefineEnvironment::class), /* @phpstan-ignore method.notFound (provided by HandlesAttributes, which TestingFeature::run() checks) */
         );
+
+        // Environment hooks can replace the directory selected before providers registered.
+        if ($this instanceof FoundationTestCase) {
+            $app->make(ParallelTesting::class)->configureCompiledViews();
+        }
 
         $this->resolveApplicationRateLimiting($app);
 

@@ -132,8 +132,35 @@ class DatabaseConversationStoreTest extends TestCase
         $store = new DatabaseConversationStore('secondary');
         $conversationId = $store->storeConversation('user', 1, 'Hello');
 
-        $this->assertTrue(DB::connection('secondary')->table('agent_conversations')->where('id', $conversationId)->exists());
+        $connection = DB::connection('secondary');
+        $this->assertTrue($connection->table('agent_conversations')->where('id', $conversationId)->exists());
         $this->assertFalse(DB::table('agent_conversations')->where('id', $conversationId)->exists());
+
+        $connection->table('agent_conversation_messages')->insert(storedConversationMessageAttributes('001', $conversationId, 'Hello'));
+        $connection->setReadPdo(DB::connection()->getPdo());
+        try {
+            $this->assertTrue($store->conversationBelongsTo($conversationId, 'user', 1));
+            $this->assertSame($conversationId, $store->latestConversationId('user', 1, ToolUsingAgent::class));
+            $this->assertCount(1, $store->getLatestConversationMessages($conversationId, 10));
+            DB::usingConnection('secondary', static fn () => insertPausedConversationTurn($conversationId, '002', [
+                ['id' => 'call-1', 'name' => 'SendEmail', 'arguments' => []],
+            ], ['call-1' => null]));
+            $this->assertSame(['call-1'], array_column($store->pendingApprovalsFor($conversationId), 'id'));
+            $this->assertEmpty($store->paginateConversationMessages($conversationId)->items());
+        } finally {
+            $connection->setReadPdo(null);
+        }
+    }
+
+    public function testConversationStoreRejectsExplicitAndScopedReaders(): void
+    {
+        $this->assertThrows(static fn () => new DatabaseConversationStore('testing::read'), InvalidArgumentException::class, 'testing::read');
+        $store = new DatabaseConversationStore;
+        $this->assertThrows(
+            static fn () => DB::usingConnection('testing::read', fn () => $store->storeConversation('user', 1, 'Hello')),
+            InvalidArgumentException::class,
+            'testing::read',
+        );
     }
 
     public function testItPaginatesConversationMessagesNewestFirstScopedToTheConversation(): void

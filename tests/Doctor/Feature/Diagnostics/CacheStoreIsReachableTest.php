@@ -255,9 +255,9 @@ class DoctorProbeStore extends ArrayStore
     /**
      * Store the value unless the write is rejected.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        return $this->mode !== 'false-write' && parent::put($key, $value, $seconds);
+        return $this->mode !== 'false-write' && parent::put($key, $value, $seconds, $tags);
     }
 
     /**

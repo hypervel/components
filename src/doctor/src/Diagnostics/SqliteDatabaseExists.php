@@ -19,6 +19,7 @@ use Hypervel\Filesystem\Filesystem;
 use InvalidArgumentException;
 
 use function dirname;
+use function is_array;
 use function is_file;
 use function is_string;
 use function str_starts_with;
@@ -64,9 +65,9 @@ final class SqliteDatabaseExists extends Diagnostic implements Fixable
     {
         $connection = $this->configured->string('database.default');
         $name = $connection === null ? null : ConnectionName::parse($connection);
-        $configuration = $name === null ? null : $this->configured->array("database.connections.{$name->base}");
+        $configuration = $name === null ? null : $this->configured->array('database.connections')[$name->base] ?? null;
 
-        if ($configuration === null) {
+        if (! is_array($configuration)) {
             return $this->skip('not-sqlite');
         }
 

@@ -15,6 +15,7 @@ use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
+use Hypervel\Foundation\Testing\ParallelDatabaseConfiguration;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Env;
@@ -195,7 +196,11 @@ trait HandlesDatabases
 
         $connection ??= $config->nullableString('database.default', null);
 
-        $configuration = $config->nullableArray("database.connections.{$connection}", null);
+        if ($connection === null) {
+            return false;
+        }
+
+        $configuration = $config->array('database.connections', [])[ConnectionName::parse($connection)->base] ?? null;
 
         return $configuration !== null
             && SQLiteDatabase::isInMemoryConfiguration($configuration);
@@ -233,10 +238,8 @@ trait HandlesDatabases
             return;
         }
 
-        $connection = ConnectionName::parse($connection)->base;
-
-        $configurationPath = "database.connections.{$connection}";
-        $declaredConfiguration = $config->nullableArray($configurationPath, null);
+        $base = ConnectionName::parse($connection)->base;
+        $declaredConfiguration = $config->array('database.connections', [])[$base] ?? null;
 
         if ($declaredConfiguration === null) {
             return;
@@ -256,9 +259,9 @@ trait HandlesDatabases
         $databaseManager = $app->make('db');
 
         // Preserve any worker database managed through the default connection without dropping it.
-        if ($this->matchesDefaultParallelDatabase($config, $defaultBase, $connection, $targetConfiguration, $identity)) {
+        if ($this->matchesDefaultParallelDatabase($config, $defaultBase, $base, $targetConfiguration, $identity)) {
             if ($targetConfiguration !== $declaredConfiguration) {
-                $config->set($configurationPath, $targetConfiguration);
+                ParallelDatabaseConfiguration::replaceConnection($config, $base, $targetConfiguration);
                 $databaseManager->purge($connection);
             }
 
@@ -278,7 +281,7 @@ trait HandlesDatabases
             if (! isset(static::$parallelTestingDatabases[$identity])) {
                 if ($baseConfiguration !== $declaredConfiguration) {
                     $configUpdated = true;
-                    $config->set($configurationPath, $baseConfiguration);
+                    ParallelDatabaseConfiguration::replaceConnection($config, $base, $baseConfiguration);
                     $databaseManager->purge($connection);
                 }
 
@@ -290,7 +293,7 @@ trait HandlesDatabases
             }
         } finally {
             if ($configUpdated || $targetConfiguration !== $declaredConfiguration) {
-                $config->set($configurationPath, $targetConfiguration);
+                ParallelDatabaseConfiguration::replaceConnection($config, $base, $targetConfiguration);
                 $databaseManager->purge($connection);
             }
         }
@@ -323,9 +326,9 @@ trait HandlesDatabases
 
         /** @var Repository $config */
         $config = $app->make('config');
-        $requestedPath = "database.connections.{$requestedBase}";
-        $declaredRequested = $config->nullableArray($requestedPath, null);
-        $declaredMigration = $config->nullableArray("database.connections.{$migrationBase}", null);
+        $connections = $config->array('database.connections', []);
+        $declaredRequested = $connections[$requestedBase] ?? null;
+        $declaredMigration = $connections[$migrationBase] ?? null;
 
         if ($declaredRequested === null || $declaredMigration === null) {
             return;
@@ -350,7 +353,7 @@ trait HandlesDatabases
         $targetConfiguration = [...$requestedConfiguration, 'database' => $targetDatabase];
 
         if ($targetConfiguration !== $declaredRequested) {
-            $config->set($requestedPath, $targetConfiguration);
+            ParallelDatabaseConfiguration::replaceConnection($config, $requestedBase, $targetConfiguration);
             $app->make('db')->purge($requestedBase);
         }
     }
@@ -392,7 +395,7 @@ trait HandlesDatabases
             return false;
         }
 
-        $declaredDefault = $config->nullableArray("database.connections.{$defaultBase}", null);
+        $declaredDefault = $config->array('database.connections', [])[$defaultBase] ?? null;
 
         if ($declaredDefault === null) {
             return false;

@@ -108,25 +108,25 @@ class ClearCommandTest extends TestCase
     #[TestWith(['0', ['0']])]
     public function testClearWithTagsOption(string $option, array $tags): void
     {
-        $this->cacheRepository->tags($tags)->put('tagged', 'value', ttl: null);
+        $this->cacheRepository->put('tagged', 'value', ttl: null, tags: $tags);
         $this->cacheRepository->put('untagged', 'value', ttl: null);
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['--tags' => $option]);
 
-        $this->assertNull($this->cacheRepository->tags($tags)->get('tagged'));
+        $this->assertNull($this->cacheRepository->get('tagged'));
         $this->assertSame('value', $this->cacheRepository->get('untagged'));
     }
 
     public function testClearWithStoreArgumentAndTagsOption(): void
     {
-        $this->cacheRepository->tags(['foo'])->put('tagged', 'value', ttl: null);
+        $this->cacheRepository->put('tagged', 'value', ttl: null, tags: ['foo']);
         $this->cacheRepository->put('untagged', 'value', ttl: null);
         $this->cacheManager->expects('store')->with('redis')->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['store' => 'redis', '--tags' => 'foo']);
 
-        $this->assertNull($this->cacheRepository->tags(['foo'])->get('tagged'));
+        $this->assertNull($this->cacheRepository->get('tagged'));
         $this->assertSame('value', $this->cacheRepository->get('untagged'));
     }
 

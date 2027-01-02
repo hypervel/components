@@ -188,7 +188,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         $registrar = $this->app->make(PermissionRegistrar::class);
 
         $tenantConnection->table($tenantsTable)
-            ->useWritePdo()
+            ->requireWriter()
             ->select($tenantKeyColumn)
             ->chunkById(500, static function ($tenants) use ($registrar, $tenantKeyColumn): void {
                 $partitions = [];

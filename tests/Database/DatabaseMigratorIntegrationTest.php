@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Console\OutputStyle;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConnectionScope;
+use Hypervel\Database\Events\NoPendingMigrations;
 use Hypervel\Database\Migrations\DatabaseMigrationRepository;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -68,7 +72,9 @@ class DatabaseMigratorIntegrationTest extends TestCase
             $repository = new DatabaseMigrationRepository($databaseManager, 'migrations'),
             $databaseManager,
             new Filesystem,
-            $this->app->make('config'),
+            $this->app->make(MigrationTarget::class),
+            $this->app->make(ConnectionScope::class),
+            fn () => $this->app->make('events'),
         );
 
         $output = Double::for(OutputStyle::class)->strict();
@@ -98,6 +104,27 @@ class DatabaseMigratorIntegrationTest extends TestCase
         }
     }
 
+    public function testMigratorUsesItsOwnApplicationsCurrentDispatcher(): void
+    {
+        $migrator = $this->app->make('migrator');
+        $events = new Dispatcher;
+        $this->app->instance('events', $events);
+        $method = null;
+        $events->listen(NoPendingMigrations::class, static function (NoPendingMigrations $event) use (&$method): void {
+            $method = $event->method;
+        });
+
+        $previous = Container::getInstance();
+        Container::setInstance(new Container);
+        try {
+            $migrator->runPending([]);
+        } finally {
+            Container::setInstance($previous);
+        }
+
+        $this->assertSame('up', $method);
+    }
+
     public function testBasicMigrationOfSingleFolder(): void
     {
         $ran = $this->migrator->run([__DIR__ . '/Fixtures/migrations/one']);
@@ -125,10 +152,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
 
     public function testRefreshRejectsAnEmptyConnectionName(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Migration connection name cannot be empty.');
-
-        (void) $this->artisan('migrate:refresh', ['--database' => '']);
+        $this->artisan('migrate:refresh', ['--database' => ''])->assertOutputContains('The --database option requires a value.')->assertFailed();
     }
 
     public function testMigrationsDefaultConnectionCanBeChanged(): void

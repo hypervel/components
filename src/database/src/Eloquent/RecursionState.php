@@ -24,6 +24,12 @@ class RecursionState implements NonCopyableContext
      */
     public WeakMap $cache;
 
+    /** @var array<string, true> */
+    public array $touchingRows = [];
+
+    /** @var array<int, true> */
+    public array $pendingInsertTouches = [];
+
     /**
      * Create the recursion state of one coroutine.
      */

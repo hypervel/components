@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passport\Integrations\Tenancy;
 
 use Closure;
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
@@ -89,6 +90,7 @@ use Hypervel\Tenancy\Resolution\TokenTenantBinding;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
+use InvalidArgumentException;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -368,11 +370,18 @@ class TenancyIntegration
             return;
         }
 
-        $model = $this->config->nullableString('auth.providers.' . $event->token->provider . '.model', null);
+        $provider = $event->token->provider;
+        $model = $provider === null ? null : AuthConfig::providerModel($this->config, $provider);
 
         if ($model !== null && isset(class_uses_recursive($model)[TenantScoped::class])) {
             throw InvalidClientMetadataException::invalidClientMetadata('Register with this user through a tenant-resolved endpoint.');
         }
+    }
+
+    private function guardDriver(string $guard): string
+    {
+        return AuthConfig::guardString($this->config, $guard, 'driver')
+            ?? throw new InvalidArgumentException("Configure a driver for auth guard [{$guard}].");
     }
 
     /**
@@ -470,7 +479,7 @@ class TenancyIntegration
 
         foreach ($this->app->make(DomainRoleRegistry::class)->all() as $role) {
             if ($role->resolver === 'token'
-                && $this->config->string('auth.guards.' . $role->guard . '.driver') === 'passport') {
+                && $this->guardDriver($role->guard) === 'passport') {
                 throw MisconfigurationException::because("Passport role [{$role->name}] must resolve its tenant before token validation when passport.tenancy.servers=tenant. Use a domain, path or trusted header resolver.");
             }
         }
@@ -667,7 +676,7 @@ class TenancyIntegration
             && RequestContext::getOrNull()?->attributes->get(AllowCredentialTenant::ATTRIBUTE) === true;
 
         if (! $central && ($role?->resolver !== 'token'
-            || $this->config->string('auth.guards.' . $role->guard . '.driver') !== 'passport')) {
+            || $this->guardDriver($role->guard) !== 'passport')) {
             return false;
         }
 
@@ -719,7 +728,7 @@ class TenancyIntegration
 
         return $this->userCacheScope(
             $role?->resolver === 'token'
-                && $this->config->string('auth.guards.' . $role->guard . '.driver') === 'passport'
+                && $this->guardDriver($role->guard) === 'passport'
                 ? $role->guard
                 : '',
             $request,
@@ -758,7 +767,7 @@ class TenancyIntegration
             if ($role->guard !== $guardName) {
                 return null;
             }
-        } elseif ($this->config->string('auth.guards.' . $role->guard . '.driver') !== 'passport') {
+        } elseif ($this->guardDriver($role->guard) !== 'passport') {
             return null;
         }
 

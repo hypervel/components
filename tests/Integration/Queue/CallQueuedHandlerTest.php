@@ -24,8 +24,10 @@ use Hypervel\Events\CallQueuedListener;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
 use Hypervel\Queue\CallQueuedHandler;
+use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobDebounced;
 use Hypervel\Queue\Events\JobFailed;
+use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\Jobs\Job as BaseJob;
@@ -188,7 +190,7 @@ class CallQueuedHandlerTest extends TestCase
         $job->expects('delete');
         $job->expects('fail')->never();
         $job->expects('uuid')->times($position === null ? 1 : 0)->returns('job-uuid');
-        $job->expects('payload')->times($position === null ? 3 : 2)->returns([
+        $job->expects('payload')->times($position === null ? 2 : 1)->returns([
             'deleteWhenMissingModels' => true,
             'data' => [
                 'batchId' => 'test-batch-id',
@@ -229,6 +231,39 @@ class CallQueuedHandlerTest extends TestCase
             'batchPositionId' => $position,
             'command' => serialize((new CallQueuedHandlerBatchableExceptionThrower)->withBatchId('test-batch-id')),
         ], $exception, 'job-uuid', $originalId === null ? null : new FakeJob(['batchJobId' => $originalId]));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testListenerDeletionCompletesFromMetadataWhenRestorationIsImpossible(bool $missingClass): void
+    {
+        $cache = $this->app->make(CacheManager::class)->store('worker-array');
+        $lock = $cache->lock('hypervel:queue:unique:TestJob:42', 60);
+        $this->assertTrue($lock->get());
+        $batch = Double::for(Batch::class)->strict();
+        $batch->expects('recordSuccessfulJob')->with('position');
+        $repository = Double::for(BatchRepository::class)->strict();
+        $repository->expects('find')->with('batch')->returns($batch);
+        $this->app->instance(BatchRepository::class, $repository);
+
+        $payload = $this->missingModelPayload(CallQueuedHandlerBatchableExceptionThrower::class, $this->uniqueLockMetadata($lock->owner(), 'worker-array'));
+        $payload['data']['batchId'] = 'batch';
+        $payload['data']['batchPositionId'] = 'position';
+        $payload['data']['command'] = serialize(new CallQueuedHandlerBatchableExceptionThrower);
+        if ($missingClass) {
+            $payload['data']['commandName'] = 'App\MissingJob';
+            $payload['data']['command'] = 'O:14:"App\MissingJob":0:{}';
+        }
+
+        Event::listen(JobProcessing::class, static fn (JobProcessing $event) => $event->job->delete());
+        $successful = null;
+        Event::listen(JobAttempted::class, static function (JobAttempted $event) use (&$successful): void {
+            $successful = $event->successful();
+        });
+        $this->app->make('queue')->connection('sync')->pushRaw(json_encode($payload, JSON_THROW_ON_ERROR));
+
+        $this->assertTrue($successful);
+        $this->assertFalse($lock->isOwnedByCurrentProcess());
     }
 
     public function testUniqueJobLockIsReleasedFromPayloadWhenDeletedForMissingModel(): void
@@ -423,6 +458,7 @@ class CallQueuedHandlerTest extends TestCase
 
         $job = Double::for(Job::class)->strict();
         $job->expects('getConnectionName')->never();
+        $job->allows('hasLostReservation')->returns(false);
         $job->expects('delete');
 
         $handler = new TestableCallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -452,17 +488,25 @@ class CallQueuedHandlerTest extends TestCase
         $this->assertTrue($handler->shouldDebounce($command));
     }
 
-    public function testDebouncedJobEventRemainsVisibleToEventFake(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testDebouncedJobEventRequiresConfirmedDeletion(bool $lostReservation): void
     {
         Event::fake([JobDebounced::class]);
 
         $job = Double::for(Job::class)->strict();
-        $job->expects('getConnectionName')->returns('database');
+        $job->allows('hasLostReservation')->returns($lostReservation);
+        $job->expects('getConnectionName')->times($lostReservation ? 0 : 1)->returns('database');
         $job->expects('delete');
 
         $command = new stdClass;
         $handler = new TestableCallQueuedHandler(new Dispatcher($this->app), $this->app);
         $handler->deleteDebounced($job, $command);
+
+        if ($lostReservation) {
+            Event::assertNotDispatched(JobDebounced::class);
+            return;
+        }
 
         Event::assertDispatched(JobDebounced::class, function (JobDebounced $event) use ($job, $command): bool {
             return $event->connectionName === 'database'

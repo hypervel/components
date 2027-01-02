@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Auth\Passwords;
 
 use Hypervel\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
+use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Support\CarbonImmutable;
@@ -52,16 +53,26 @@ class CacheTokenRepository implements TokenRepositoryInterface
         return $token;
     }
 
+    /** @return null|array{string, string} */
+    private function readToken(CanResetPasswordContract $user): ?array
+    {
+        $key = $this->cacheKey($user);
+
+        return $this->cache instanceof AuthoritativeRawReadable
+            ? $this->cache->getAuthoritativeRaw($key)
+            : $this->cache->get($key);
+    }
+
     /**
      * Determine if a token record exists and is valid.
      */
     public function exists(CanResetPasswordContract $user, #[SensitiveParameter] string $token): bool
     {
-        [$record, $createdAt] = $this->cache->get($this->cacheKey($user));
+        $record = $this->readToken($user);
 
-        return $record
-            && ! $this->tokenExpired($createdAt)
-            && $this->hasher->check($token, $record);
+        return $record !== null
+            && ! $this->tokenExpired($record[1])
+            && $this->hasher->check($token, $record[0]);
     }
 
     /**
@@ -78,9 +89,9 @@ class CacheTokenRepository implements TokenRepositoryInterface
      */
     public function recentlyCreatedToken(CanResetPasswordContract $user): bool
     {
-        [$record, $createdAt] = $this->cache->get($this->cacheKey($user));
+        $record = $this->readToken($user);
 
-        return $record && $this->tokenRecentlyCreated($createdAt);
+        return $record !== null && $this->tokenRecentlyCreated($record[1]);
     }
 
     /**

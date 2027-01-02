@@ -214,7 +214,7 @@ class EloquentUpdateTest extends DatabaseTestCase
             'counter' => 0,
         ])->delete();
 
-        TestUpdateModel3::increment('counter');
+        TestUpdateModel3::query()->increment('counter');
 
         $models = TestUpdateModel3::withoutGlobalScopes()->orderBy('id')->get();
         $this->assertEquals(1, $models[0]->counter);
@@ -428,6 +428,27 @@ class EloquentUpdateTest extends DatabaseTestCase
         $this->assertSame(['title' => $updatedState['stored']], $updatedState['changes']);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSavingInUpdatedDoesNotOverwriteAConcurrentIncrement(bool $multiple): void
+    {
+        $post = TestUpdateModel4::create(['views' => 5]);
+        TestUpdateModel4::whereKey($post->id)->increment('views', 95);
+        TestUpdateModel4::updated(static function (TestUpdateModel4 $model): void {
+            if ($model->name === null) {
+                $model->update(['name' => 'Published']);
+            }
+        });
+
+        if ($multiple) {
+            $post->incrementEach(['views' => 1]);
+        } else {
+            $post->increment('views');
+        }
+
+        $this->assertDatabaseHas('test_model4', ['id' => $post->id, 'views' => 101, 'name' => 'Published']);
+    }
+
     public function testIncrementSyncsPrevious(): void
     {
         $model = TestUpdateModel3::create([
@@ -511,7 +532,7 @@ class EloquentUpdateTest extends DatabaseTestCase
         TestUpdateModel4::create(['views' => 10, 'likes' => 5]);
         TestUpdateModel4::create(['views' => 50, 'likes' => 20]);
 
-        TestUpdateModel4::incrementEach(['views' => 1]);
+        TestUpdateModel4::query()->incrementEach(['views' => 1]);
 
         $models = TestUpdateModel4::orderBy('id')->get();
         $this->assertEquals(11, $models[0]->views);
@@ -638,6 +659,24 @@ class EloquentUpdateTest extends DatabaseTestCase
             'increment with refresh and pending object edit' => ['increment', true, true],
             'incrementEach with refresh and pending object edit' => ['incrementEach', true, true],
         ];
+    }
+
+    public function testCounterOverriddenByAnExtraValueKeepsItsOriginalDuringUpdated(): void
+    {
+        $post = TestUpdateModel4::create(['views' => 5]);
+        TestUpdateModel4::updating(static function (TestUpdateModel4 $model): void {
+            $model->views = 500;
+        });
+        $observed = null;
+        TestUpdateModel4::updated(static function (TestUpdateModel4 $model) use (&$observed): void {
+            $observed = [$model->getRawOriginal('views'), $model->isDirty('views')];
+        });
+
+        $post->increment('views', 1, ['views' => 99]);
+
+        $this->assertSame([5, true], $observed);
+        $this->assertSame(99, $post->getRawOriginal('views'));
+        $this->assertSame(['views' => 500], $post->getDirty());
     }
 
     #[DataProvider('incrementObserverCases')]

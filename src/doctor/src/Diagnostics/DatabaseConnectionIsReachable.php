@@ -68,9 +68,9 @@ final class DatabaseConnectionIsReachable extends Diagnostic
         }
 
         $name = ConnectionName::parse($connection);
-        $configuration = $this->configured->array("database.connections.{$name->base}");
+        $configuration = $this->configured->array('database.connections')[$name->base] ?? null;
 
-        if ($configuration === null) {
+        if (! is_array($configuration)) {
             // The database manager rejects an undefined default connection.
             return $this->fail('connection-missing', ['connection' => $connection]);
         }
