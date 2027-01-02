@@ -464,7 +464,7 @@ class CacheManager implements FactoryContract
                 $options = [];
             }
 
-            $stores[] = new StackStoreProxy($this->store($name)->getStore(), $options['ttl'] ?? null);
+            $stores[] = new StackLayer($this->store($name)->getStore(), $options['ttl'] ?? null);
         }
 
         return $this->repository(new StackStore($stores), $config);

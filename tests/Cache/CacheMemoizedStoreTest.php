@@ -13,8 +13,8 @@ use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\StoredValue;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
@@ -476,8 +476,8 @@ class CacheMemoizedStoreTest extends TestCase
     protected function createStackRepository(): Repository
     {
         return new Repository(new StackStore([
-            new StackStoreProxy(new ArrayStore(serializesValues: true), 3),
-            new StackStoreProxy(new ArrayStore(serializesValues: true)),
+            new StackLayer(new ArrayStore(serializesValues: true), 3),
+            new ArrayStore(serializesValues: true),
         ]));
     }
 }

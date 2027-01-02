@@ -8,8 +8,8 @@ use BadMethodCallException;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Cache\Store;
@@ -33,7 +33,7 @@ class CacheStorageTest extends TestCase
     public function testForcedRevocationBypassesAnotherWorkersMemoAndUpperLayer(): void
     {
         $shared = new WorkerArrayStore;
-        $stack = static fn () => new Repository(new StackStore([new StackStoreProxy(new WorkerArrayStore, 60), $shared]));
+        $stack = static fn () => new Repository(new StackStore([new StackLayer(new WorkerArrayStore, 60), $shared]));
         $first = $stack();
         $memo = new Repository(new MemoizedStore('jwt', $first));
         $blacklist = new Blacklist(new CacheStorage($memo), refreshTTL: null, gracePeriod: 300);

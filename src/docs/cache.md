@@ -284,7 +284,9 @@ Hypervel provides a multi-tier caching architecture. The `stack` driver allows y
 ],
 ```
 
-This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
+This stack writes to Swoole and Redis in sequence. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
+
+Give each layer distinct storage, including within nested stacks. Hypervel rejects a repeated store object when it builds a stack. If two Redis stores use the same database and key layout, give them different prefixes so clearing one cannot delete the other's entries. Separate stacks can share a bottom store.
 
 Reads stop at the first hit and copy it to the layers that missed, subject to the [tagged backfill rules](#tagged-cache-stacks). If it expires before a copy, the read still returns that value and leaves the destination untouched. A concurrent update can race a live copy and leave stale data indefinitely for permanent entries without a layer TTL.
 
@@ -555,7 +557,7 @@ Use `add()` to create a value only if the key is absent or expired. It returns `
 
 Redis, database, Swoole and file stores use conditional creation for both timed and permanent writes. Pass `ttl: null` for the store's permanent lifetime. Database stores use ten years. File stores need shared locks across all writers. Session stores only check the current session snapshot. Concurrent session saves can overwrite each other.
 
-On a stack the bottom layer decides the winner. Only a winner populates upper layers. An upper-layer failure can leave the new bottom entry in place.
+On a stack, the bottom layer decides whether `add()` succeeds. A successful insert clears upper copies so a delayed reply cannot overwrite a newer value. The next ordinary read fetches the current entry from the bottom and refills the upper layers. A failed clear is reported and can leave a stale copy. It does not roll back the insert. A losing add leaves every layer untouched.
 
 ```php
 Cache::add('key', 'value', $seconds);
@@ -564,7 +566,9 @@ Cache::add('key', 'value', $seconds);
 <a name="extending-item-lifetime"></a>
 ### Extending Item Lifetime
 
-`touch()` sets a live entry’s expiry without changing its value, including null. It succeeds even if the expiry stays the same. A positive lifetime returns `false` for a missing or expired key.
+Use a single store to change a live entry’s expiry with `touch()`. It preserves the value, including null, and succeeds even if the expiry stays the same. A positive lifetime returns `false` for a missing or expired key.
+
+Stacks reject positive lifetimes for `touch()` with `NotSupportedException`. Rewriting the entry to change its expiry could overwrite a concurrent update or restore a deleted value. An elapsed deadline still deletes the key from every layer.
 
 ```php
 Cache::touch('key', 3600);
@@ -667,7 +671,7 @@ Use a nonempty list of nonempty strings or backed enum cases. Hypervel converts 
 | `remember()`, `rememberWithWarmth()`, `rememberNullable()` | The fill sets tags. A hit leaves them alone. |
 | `staleWhileRevalidate()`, `staleWhileRevalidateNullable()` | Pass `tags:` on each call so a refresh stores the intended tags. A replacement or invalidation before the refresh starts cancels that refresh. |
 | `increment()` | Preserve the current tags unless a list is supplied. A new counter starts with only the supplied tags. |
-| `touch()` | Preserve tags and update their deadlines. |
+| `touch()` | On a single store, preserve tags and update their deadlines. |
 | `forget()`, `forgetMany()`, `pull()` | Remove by key. An old tag cannot invalidate a replacement that no longer carries it. |
 
 Use `supportsTags()` to check a repository. The `array` and `worker-array` stores scan their local entries once per invalidation. Redis requires [indexing](#redis-tag-index). Memoized and tenant stores follow their backing store. The `null` store has nothing to invalidate. Database, file, session and Swoole stores reject tags.

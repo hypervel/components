@@ -13,8 +13,8 @@ use Hypervel\Cache\NullStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Config\Repository as ConfigRepository;
@@ -66,7 +66,7 @@ class ModelCacheStoreValidatorTest extends TestCase
     public function testAcceptsIndexedTagsThroughAValidStack(): void
     {
         $store = new StackStore([
-            new StackStoreProxy(Double::for(FileStore::class)->strict(), 3),
+            new StackLayer(Double::for(FileStore::class)->strict(), 3),
             $this->redisStore(tags: true),
         ]);
 

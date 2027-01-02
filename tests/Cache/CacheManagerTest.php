@@ -284,36 +284,25 @@ class CacheManagerTest extends TestCase
         ];
     }
 
-    #[DataProvider('acyclicStores')]
-    public function testNestedAndSharedStoresRemainUsable(array $stores): void
+    public function testNestedStacksCanShareABottomStoreAcrossSeparateRootsOnly(): void
     {
-        $app = $this->getApp(['cache' => ['stores' => $stores]]);
+        $app = $this->getApp(['cache' => ['stores' => [
+            'main' => ['driver' => 'stack', 'stores' => ['first', 'second']],
+            'first' => ['driver' => 'stack', 'stores' => ['nested']],
+            'nested' => ['driver' => 'stack', 'stores' => ['leaf' => ['ttl' => 60]]],
+            'second' => ['driver' => 'stack', 'stores' => ['other']],
+            'other' => ['driver' => 'stack', 'stores' => ['leaf']],
+            'leaf' => ['driver' => 'array'],
+        ]]]);
         $app->instance(Dispatcher::class, new Event);
         $manager = new CacheManager($app);
-        $repository = $manager->store('main');
 
-        $this->assertTrue($repository->tryPut('key', 'value', 60));
-        $this->assertSame('value', $repository->get('key'));
-    }
+        $this->assertTrue($manager->store('first')->tryPut('key', 'value', 60));
+        $this->assertSame('value', $manager->store('second')->get('key'));
 
-    /**
-     * Provide valid nested and shared store definitions.
-     */
-    public static function acyclicStores(): array
-    {
-        return [
-            'nested' => [[
-                'main' => ['driver' => 'stack', 'stores' => ['nested']],
-                'nested' => ['driver' => 'stack', 'stores' => ['leaf' => ['ttl' => 60]]],
-                'leaf' => ['driver' => 'array'],
-            ]],
-            'shared child' => [[
-                'main' => ['driver' => 'stack', 'stores' => ['first', 'second']],
-                'first' => ['driver' => 'stack', 'stores' => ['leaf']],
-                'second' => ['driver' => 'stack', 'stores' => ['leaf']],
-                'leaf' => ['driver' => 'array'],
-            ]],
-        ];
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('distinct');
+        $manager->store('main');
     }
 
     public function testOnDemandWrapperNameCanMatchItsChild(): void

@@ -7,10 +7,11 @@ namespace Hypervel\Tests\Cache;
 use Closure;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Exceptions\NotSupportedException;
+use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Support\CarbonImmutable;
@@ -155,10 +156,9 @@ class CacheStackStoreTest extends TestCase
         $this->createStores();
 
         $this->swoole->expects('get')->with('foo')->returns(null);
-        $this->redis->expects('get')->with('foo')->times(3)->returns(['expiration' => PHP_INT_MAX]);
+        $this->redis->expects('get')->with('foo')->times(2)->returns(['expiration' => PHP_INT_MAX]);
 
         $this->assertNull($this->store->get('foo'));
-        $this->assertFalse($this->store->touch('foo', 60));
         $this->assertNull($this->store->getAuthoritativeRaw('foo'));
     }
 
@@ -202,7 +202,7 @@ class CacheStackStoreTest extends TestCase
     public function testLayerLifetimeMustBePositive(int $seconds): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new StackStoreProxy(new ArrayStore, $seconds);
+        new StackLayer(new ArrayStore, $seconds);
     }
 
     public function testConstructorRequiresAtLeastOneStore(): void
@@ -211,6 +211,14 @@ class CacheStackStoreTest extends TestCase
         $this->expectExceptionMessageIs('A cache stack requires at least one store layer.');
 
         new StackStore([]);
+    }
+
+    public function testMemoizedLayerCannotWrapAnotherLayerInTheSameStack(): void
+    {
+        $store = new ArrayStore;
+
+        $this->expectException(InvalidArgumentException::class);
+        new StackStore([new MemoizedStore('array', new Repository($store)), $store]);
     }
 
     public function testPutWithCorrectTTL(): void
@@ -290,10 +298,12 @@ class CacheStackStoreTest extends TestCase
     {
         $upper = new ArrayStore;
         $bottom = new ArrayStore;
-        $stack = new StackStore([new StackStoreProxy($upper, 2), $bottom]);
+        $stack = new StackStore([new StackLayer($upper, 2), $bottom]);
         $upper->forever('key', ['value' => 'stale']);
 
         $this->assertTrue($stack->add('key', 'winner', null));
+        $this->assertNull($upper->get('key'));
+        $this->assertSame('winner', $stack->get('key'));
         $this->assertSame(['value' => 'winner'], $upper->get('key'));
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(2));
         $this->assertFalse($stack->add('key', 'loser', 60));
@@ -301,18 +311,34 @@ class CacheStackStoreTest extends TestCase
         $this->assertSame('winner', $stack->get('key'));
     }
 
+    public function testDelayedAddReplyCannotPublishAnOlderValueOverANewerWrite(): void
+    {
+        $bottom = new class extends ArrayStore {
+            public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
+            {
+                $inserted = parent::add($key, $value, $seconds, $tags);
+                (new StackStore([$this]))->put($key, 'newer', 60);
+
+                return $inserted;
+            }
+        };
+        $stack = new StackStore([new ArrayStore, $bottom]);
+
+        $this->assertTrue($stack->add('key', 'older', 60));
+        $this->assertSame('newer', $stack->get('key'));
+    }
+
     #[TestWith([false])]
     #[TestWith([true])]
-    public function testFailedAddBackfillClearsStaleLayersAndPreservesTheWinner(bool $canceled): void
+    public function testWinningAddContinuesClearingAfterAnUpperLayerFails(bool $canceled): void
     {
         $upper = new ArrayStore;
         $middle = Double::for(ArrayStore::class)->strict();
         $bottom = new ArrayStore;
         $stack = new StackStore([$upper, $middle, $bottom]);
         $upper->forever('key', ['value' => 'stale']);
-        $failure = $canceled ? new CanceledException : $this->expectReportedFailure('write failed');
-        $middle->expects('put')->throws($failure);
-        $middle->expects('forget')->with('key')->returns(true);
+        $failure = $canceled ? new CanceledException : $this->expectReportedFailure('clear failed');
+        $middle->expects('forget')->with('key')->throws($failure);
 
         try {
             $this->assertTrue($stack->add('key', 'winner', 60));
@@ -924,18 +950,18 @@ class CacheStackStoreTest extends TestCase
         $this->assertSame(['bottom:first', 'bottom:second', 'top:first', 'top:second', 'top:third'], $sequence);
     }
 
-    #[DataProvider('proxyPutManyTtlProvider')]
-    public function testProxyPutManyAppliesLayerTtl(?int $layerTtl, int $requestedTtl, int $expectedTtl): void
+    #[DataProvider('layerPutManyTtlProvider')]
+    public function testPutManyAppliesLayerTtl(?int $layerTtl, int $requestedTtl, int $expectedTtl): void
     {
         $store = Double::for(ArrayStore::class)->strict();
         $store->expects('putMany')->with(['key' => 'value'], $expectedTtl)->returns(true);
 
-        $proxy = new StackStoreProxy($store, $layerTtl);
+        $layer = new StackLayer($store, $layerTtl);
 
-        $this->assertTrue($proxy->putMany(['key' => 'value'], $requestedTtl));
+        $this->assertTrue($layer->putMany(['key' => 'value'], $requestedTtl));
     }
 
-    public static function proxyPutManyTtlProvider(): array
+    public static function layerPutManyTtlProvider(): array
     {
         return [
             'no cap' => [null, 90, 90],
@@ -945,12 +971,12 @@ class CacheStackStoreTest extends TestCase
         ];
     }
 
-    public function testProxyPutManyReturnsUnderlyingResult(): void
+    public function testLayerPutManyReturnsUnderlyingResult(): void
     {
         $store = Double::for(ArrayStore::class)->strict();
         $store->expects('putMany')->with(['key' => 'value'], 60)->returns(false);
 
-        $this->assertFalse((new StackStoreProxy($store, 60))->putMany(['key' => 'value'], 90));
+        $this->assertFalse((new StackLayer($store, 60))->putMany(['key' => 'value'], 90));
     }
 
     #[TestWith([null, 1])]
@@ -1151,7 +1177,7 @@ class CacheStackStoreTest extends TestCase
         $this->assertNull($this->store->get($key));
     }
 
-    public function testProxyMaxTTL(): void
+    public function testLayerCapsWriteLifetime(): void
     {
         $swoole = Double::for(SwooleStore::class)->strict();
         $redis = Double::for(RedisStore::class)->strict();
@@ -1164,8 +1190,8 @@ class CacheStackStoreTest extends TestCase
         $record = compact('value', 'expiration');
 
         $store = new StackStore([
-            new StackStoreProxy($swoole, $maxTTL),
-            new StackStoreProxy($redis),
+            new StackLayer($swoole, $maxTTL),
+            $redis,
         ]);
 
         $swoole->expects('put')->with($key, $record, $maxTTL)->returns(true);
@@ -1174,7 +1200,7 @@ class CacheStackStoreTest extends TestCase
         $this->assertTrue($store->put($key, $value, $ttl));
     }
 
-    public function testProxyMaxTTLWithForever(): void
+    public function testLayerCapsPermanentWrites(): void
     {
         $swoole = Double::for(SwooleStore::class)->strict();
         $redis = Double::for(RedisStore::class)->strict();
@@ -1185,8 +1211,8 @@ class CacheStackStoreTest extends TestCase
         $record = compact('value');
 
         $store = new StackStore([
-            new StackStoreProxy($swoole, $maxTTL),
-            new StackStoreProxy($redis),
+            new StackLayer($swoole, $maxTTL),
+            $redis,
         ]);
 
         $swoole->expects('put')->with($key, $record, $maxTTL)->returns(true);
@@ -1195,56 +1221,22 @@ class CacheStackStoreTest extends TestCase
         $this->assertTrue($store->forever($key, $value));
     }
 
-    public function testTouchPropagatesThroughAllLayers(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::now());
-        $this->createStores();
-
-        $key = 'foo';
-        $value = 'bar';
-        $record = ['value' => $value, 'ttl' => 30];
-
-        $this->redis->expects('get')->with($key)->returns($record);
-        $this->swoole->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), 60)->returns(true);
-        $this->redis->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), 60)->returns(true);
-
-        $this->assertTrue($this->store->touch($key, 60));
-    }
-
-    public function testTouchOfMissingKeyOnlySucceedsForDeletion(): void
+    public function testPositiveTouchRejectsStacksBeforeAccessingAnyLayer(): void
     {
         $this->createStores();
 
-        $this->redis->expects('get')->with('nonexistent')->returns(null);
-        $this->redis->expects('forget')->with('nonexistent')->returns(true);
-        $this->swoole->expects('forget')->with('nonexistent')->returns(true);
-
-        $this->assertFalse($this->store->touch('nonexistent', 60));
-        $this->assertTrue($this->store->touch('nonexistent', 0));
+        $this->expectException(NotSupportedException::class);
+        $this->expectExceptionMessage('single cache store');
+        $this->store->touch('key', 60);
     }
 
-    public function testTouchProxyCapsMaxTTL(): void
+    public function testElapsedTouchDeletesFromEveryLayer(): void
     {
-        CarbonImmutable::setTestNow(CarbonImmutable::now());
+        $this->createStores();
+        $this->redis->expects('forget')->with('key')->returns(true);
+        $this->swoole->expects('forget')->with('key')->returns(true);
 
-        $swoole = Double::for(SwooleStore::class)->strict();
-        $redis = Double::for(RedisStore::class)->strict();
-
-        $key = 'foo';
-        $value = 'bar';
-        $maxTTL = 3;
-        $record = ['value' => $value, 'ttl' => 30];
-
-        $store = new StackStore([
-            new StackStoreProxy($swoole, $maxTTL),
-            new StackStoreProxy($redis),
-        ]);
-
-        $redis->expects('get')->with($key)->returns($record);
-        $swoole->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), $maxTTL)->returns(true);
-        $redis->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), 60)->returns(true);
-
-        $this->assertTrue($store->touch($key, 60));
+        $this->assertTrue($this->store->touch('key', 0));
     }
 
     /**

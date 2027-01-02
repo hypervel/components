@@ -36,6 +36,7 @@ use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
 use function serialize;
+use function spl_object_id;
 use function sprintf;
 
 /** @phpstan-type StackRecord array{value: mixed, expiration?: int, tags?: non-empty-list<non-empty-string>} */
@@ -44,9 +45,9 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
     /**
      * The ordered store layers.
      *
-     * @var non-empty-list<StackStoreProxy>
+     * @var non-empty-list<StackLayer>
      */
-    protected array $stores;
+    protected array $layers;
 
     /**
      * Memoized tag-composition validation error.
@@ -57,9 +58,9 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
     protected false|string|null $tagCompositionError = false;
 
     /**
-     * @param array<array-key, StackStoreProxy|Store> $stores
+     * @param array<array-key, StackLayer|Store> $stores
      *
-     * @throws InvalidArgumentException when no layers are given
+     * @throws InvalidArgumentException when the stack is empty or repeats a backing store
      */
     public function __construct(array $stores)
     {
@@ -67,10 +68,40 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
             throw new InvalidArgumentException('A cache stack requires at least one store layer.');
         }
 
-        $this->stores = array_map(
-            static fn (Store $store) => $store instanceof StackStoreProxy ? $store : new StackStoreProxy($store),
+        $this->layers = array_map(
+            static fn (StackLayer|Store $store): StackLayer => $store instanceof StackLayer ? $store : new StackLayer($store),
             array_values($stores)
         );
+
+        $seen = [];
+        $this->ensureDistinctStores($seen);
+    }
+
+    /** @param array<int, true> $seen */
+    private function ensureDistinctStores(array &$seen): void
+    {
+        foreach ($this->layers as $layer) {
+            $store = $layer->store;
+            while ($store instanceof MemoizedStore) {
+                $store = $store->getInnerStore();
+            }
+
+            if ($store instanceof self) {
+                $store->ensureDistinctStores($seen);
+
+                continue;
+            }
+
+            $id = spl_object_id($store);
+            if (isset($seen[$id])) {
+                throw new InvalidArgumentException(sprintf(
+                    'Cache stack layers require distinct stores. The same [%s] instance appears more than once.',
+                    $store::class
+                ));
+            }
+
+            $seen[$id] = true;
+        }
     }
 
     public function get(string $key): mixed
@@ -87,12 +118,6 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
-        return $this->bottomRecord($key)['value'] ?? null;
-    }
-
-    /** @return null|array<array-key, mixed> */
-    private function bottomRecord(string $key): ?array
-    {
         $store = $this->bottomStore();
 
         $record = match (true) {
@@ -101,7 +126,7 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
             default => $store->get($key),
         };
 
-        return is_array($record) && array_key_exists('value', $record) ? $record : null;
+        return is_array($record) ? ($record['value'] ?? null) : null;
     }
 
     /**
@@ -114,12 +139,12 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
         $requested = array_combine($keys, $keys);
         $missing = array_values($requested);
 
-        foreach ($this->stores as $index => $store) {
+        foreach ($this->layers as $index => $layer) {
             if ($missing === []) {
                 break;
             }
 
-            $results = $store->many($missing);
+            $results = $layer->store->many($missing);
             $remaining = [];
 
             foreach ($missing as $key) {
@@ -154,8 +179,8 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
         }
 
         return $this->callStores(
-            fn (StackStoreProxy $store) => $store->put($key, $this->record($value, $seconds, $tags), $seconds, $tags),
-            fn (StackStoreProxy $store) => $store->forget($key),
+            fn (StackLayer $layer) => $layer->put($key, $this->record($value, $seconds, $tags), $seconds, $tags),
+            static fn (StackLayer $layer) => $layer->store->forget($key),
         );
     }
 
@@ -199,13 +224,13 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
 
         return $this->callStores(
             // Like put(), each layer's expiration starts when that layer is written, matching its TTL.
-            fn (StackStoreProxy $store): bool => $store->putMany($this->wrapManyValues($values, $seconds, $tags), $seconds, $tags),
-            static function (StackStoreProxy $store) use ($values): void {
+            fn (StackLayer $layer): bool => $layer->putMany($this->wrapManyValues($values, $seconds, $tags), $seconds, $tags),
+            static function (StackLayer $layer) use ($values): void {
                 $cancellation = null;
 
                 foreach (array_keys($values) as $key) {
                     try {
-                        $store->forget((string) $key);
+                        $layer->store->forget((string) $key);
                     } catch (Throwable $exception) {
                         if (Coroutine::causedByCancellation($exception)) {
                             // Finish this layer's cleanup, as callStores() does across layers.
@@ -248,32 +273,26 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
             throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
         }
 
-        $bottom = array_key_last($this->stores);
+        $bottom = array_key_last($this->layers);
         $record = $this->record($value, $seconds, $tags);
 
-        if (! $this->stores[$bottom]->add($key, $record, $seconds, $tags)) {
+        if (! $this->layers[$bottom]->add($key, $record, $seconds, $tags)) {
             return false;
         }
 
-        // The bottom insert has committed. A failed backfill can only clear stale copies above it.
-        $index = $bottom - 1;
-        try {
-            for (; $index >= 0; --$index) {
-                if (! $this->putToStore($this->stores[$index], $key, $record)) {
-                    throw new RuntimeException("Cache stack layer [{$index}] rejected the added value.");
+        // Publishing our value here could overwrite a newer write made while the insert was in flight.
+        $failure = null;
+        for ($index = $bottom - 1; $index >= 0; --$index) {
+            try {
+                if (! $this->layers[$index]->store->forget($key)) {
+                    throw new RuntimeException("Cache stack layer [{$index}] failed to clear the stale value.");
                 }
+            } catch (Throwable $exception) {
+                $failure = FailureReporter::preferCancellation($failure, $exception);
             }
-        } catch (Throwable $failure) {
-            for (; $index >= 0; --$index) {
-                try {
-                    if (! $this->stores[$index]->forget($key)) {
-                        throw new RuntimeException("Cache stack layer [{$index}] failed to clear the stale value.");
-                    }
-                } catch (Throwable $cleanup) {
-                    $failure = FailureReporter::preferCancellation($failure, $cleanup);
-                }
-            }
+        }
 
+        if ($failure !== null) {
             FailureReporter::reportUnlessCanceled($failure);
         }
 
@@ -291,32 +310,23 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
         return $this->put($key, $value, null);
     }
 
-    /**
-     * Adjust the expiration time of a cached item.
-     */
     public function touch(string $key, int $seconds): bool
     {
         if ($seconds <= 0) {
             return $this->forget($key);
         }
 
-        $record = $this->bottomRecord($key);
-
-        if ($record === null || (isset($record['expiration']) && $record['expiration'] <= CarbonImmutable::now()->getTimestamp())) {
-            return false;
-        }
-
-        return $this->put($key, $record['value'], $seconds, $record['tags'] ?? null);
+        throw new NotSupportedException('Use a single cache store to change the lifetime of an entry with touch().');
     }
 
     public function forget(string $key): bool
     {
-        return $this->callAllStores(fn (StackStoreProxy $store) => $store->forget($key));
+        return $this->callAllStores(static fn (StackLayer $layer) => $layer->store->forget($key));
     }
 
     public function flush(): bool
     {
-        return $this->callAllStores(static fn (StackStoreProxy $store) => $store->flush());
+        return $this->callAllStores(static fn (StackLayer $layer) => $layer->store->flush());
     }
 
     public function supportsLocks(): bool
@@ -345,9 +355,9 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
      */
     public function supportsCoordinatedFills(): bool
     {
-        foreach (array_slice($this->stores, 0, -1) as $layer) {
-            $store = $layer->getStore();
-            if (($layer->getTtl() ?? 0) <= 0 || $store instanceof MemoizedStore
+        foreach (array_slice($this->layers, 0, -1) as $layer) {
+            $store = $layer->store;
+            if ($layer->ttl === null || $store instanceof MemoizedStore
                 || ($store instanceof self && $store->containsMemoizedStore())) {
                 return false;
             }
@@ -365,8 +375,8 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
      */
     protected function containsMemoizedStore(): bool
     {
-        foreach ($this->stores as $layer) {
-            $store = $layer->getStore();
+        foreach ($this->layers as $layer) {
+            $store = $layer->store;
             if ($store instanceof MemoizedStore || ($store instanceof self && $store->containsMemoizedStore())) {
                 return true;
             }
@@ -423,7 +433,7 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
     {
         $this->ensureTagCompositionIsValid();
 
-        return $this->callAllStores(static fn (StackStoreProxy $layer): bool => $layer->taggableStore()?->invalidateTags($tags) ?? true);
+        return $this->callAllStores(static fn (StackLayer $layer): bool => $layer->taggableStore()?->invalidateTags($tags) ?? true);
     }
 
     public function getPrefix(): string
@@ -434,12 +444,12 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
     /**
      * Retrieve a record from the first layer that holds it, backfilling upper layers.
      *
-     * @return null|array<array-key, mixed>
+     * @return null|StackRecord
      */
     protected function getOrRestoreRecord(string $key): ?array
     {
-        foreach ($this->stores as $index => $store) {
-            $record = $store->get($key);
+        foreach ($this->layers as $index => $layer) {
+            $record = $layer->store->get($key);
             if ($record === null) {
                 continue;
             }
@@ -447,9 +457,15 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
                 return null;
             }
 
+            /** @var StackRecord $record The layer stores the envelope produced by record(). */
             if ($index > 0 && (! isset($record['tags']) || $this->supportsTags())) {
                 while ($index > 0) {
-                    $this->putToStore($this->stores[--$index], $key, $record);
+                    $ttl = isset($record['expiration']) ? $record['expiration'] - CarbonImmutable::now()->getTimestamp() : null;
+                    if ($ttl !== null && $ttl <= 0) {
+                        break;
+                    }
+
+                    $this->layers[--$index]->put($key, $record, $ttl, $record['tags'] ?? null);
                 }
             }
 
@@ -485,7 +501,7 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
         }
 
         $pending = [];
-        for ($index = count($this->stores) - 2; $index >= 0; --$index) {
+        for ($index = count($this->layers) - 2; $index >= 0; --$index) {
             foreach ($groups[$index + 1] ?? [] as $group => $hits) {
                 $pending[$group] = isset($pending[$group]) ? $hits + $pending[$group] : $hits;
             }
@@ -499,18 +515,9 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
                     continue;
                 }
 
-                $this->stores[$index]->putMany($hits, $ttl, $first['tags'] ?? null);
+                $this->layers[$index]->putMany($hits, $ttl, $first['tags'] ?? null);
             }
         }
-    }
-
-    /** @param StackRecord $record */
-    private function putToStore(StackStoreProxy $store, string $key, array $record): bool
-    {
-        $ttl = isset($record['expiration']) ? $record['expiration'] - CarbonImmutable::now()->getTimestamp() : null;
-
-        // A concurrent fill may already own the key when our snapshot expires.
-        return ($ttl !== null && $ttl <= 0) || $store->put($key, $record, $ttl, $record['tags'] ?? null);
     }
 
     /**
@@ -537,16 +544,16 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
     private function validateTagComposition(): ?string
     {
         $indexed = false;
-        $bottom = array_key_last($this->stores);
+        $bottom = array_key_last($this->layers);
 
-        foreach ($this->stores as $index => $layer) {
+        foreach ($this->layers as $index => $layer) {
             $store = $layer->taggableStore();
             if ($store === null && $indexed) {
                 return "Stack layer [{$index}] must support tags because an earlier layer indexes tags.";
             }
 
             $indexed = $store !== null;
-            if ($index !== $bottom && $layer->getTtl() === null && ($store === null || $store instanceof WorkerArrayStore
+            if ($index !== $bottom && $layer->ttl === null && ($store === null || $store instanceof WorkerArrayStore
                 || ($store instanceof self && $store->needsUpperLifetime()))) {
                 return "Set a finite TTL on stack layer [{$index}]. Invalidation cannot reach every copy.";
             }
@@ -557,8 +564,8 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
 
     private function needsUpperLifetime(): bool
     {
-        foreach ($this->stores as $layer) {
-            if ($layer->getTtl() !== null) {
+        foreach ($this->layers as $layer) {
+            if ($layer->ttl !== null) {
                 continue;
             }
 
@@ -576,7 +583,7 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
      */
     protected function bottomStore(): Store
     {
-        return $this->stores[array_key_last($this->stores)]->getStore();
+        return $this->layers[array_key_last($this->layers)]->store;
     }
 
     /**
@@ -607,21 +614,21 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
         $result = true;
         $exception = null;
 
-        foreach ($this->stores as $store) {
+        foreach ($this->layers as $layer) {
             try {
-                if (! $handler($store)) {
+                if (! $handler($layer)) {
                     $result = false;
 
                     if ($rollbackFailedStore) {
-                        $completed[] = $store;
+                        $completed[] = $layer;
                     }
 
                     break;
                 }
 
-                $completed[] = $store;
+                $completed[] = $layer;
             } catch (Throwable $throwable) {
-                $completed[] = $store;
+                $completed[] = $layer;
                 $exception = $throwable;
 
                 break;
@@ -636,9 +643,9 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
 
         if ($rollback !== null) {
             // Clear deepest-first so a concurrent read cannot back-fill a cleared upper layer.
-            foreach (array_reverse($completed) as $store) {
+            foreach (array_reverse($completed) as $layer) {
                 try {
-                    $rollback($store);
+                    $rollback($layer);
                 } catch (Throwable $cleanupException) {
                     // Preserve the write failure unless cleanup was canceled.
                     if (Coroutine::causedByCancellation($cleanupException)) {
@@ -665,9 +672,9 @@ class StackStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvide
         $exception = null;
 
         // A read can refill a cleared upper layer while a lower layer still holds the entry.
-        for ($index = array_key_last($this->stores); $index >= 0; --$index) {
+        for ($index = array_key_last($this->layers); $index >= 0; --$index) {
             try {
-                if (! $handler($this->stores[$index])) {
+                if (! $handler($this->layers[$index])) {
                     $result = false;
                 }
             } catch (Throwable $throwable) {

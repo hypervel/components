@@ -6,8 +6,8 @@ namespace Hypervel\Tests\Auth;
 
 use Hypervel\Auth\Passwords\CacheTokenRepository;
 use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Auth\CanResetPassword;
 use Hypervel\Contracts\Cache\Repository;
@@ -58,7 +58,7 @@ class CacheTokenRepositoryTest extends TestCase
     {
         $shared = new WorkerArrayStore;
         $makeRepository = static fn () => new CacheTokenRepository(
-            new CacheRepository(new StackStore([new StackStoreProxy(new WorkerArrayStore, 60), $shared])),
+            new CacheRepository(new StackStore([new StackLayer(new WorkerArrayStore, 60), $shared])),
             new BcryptHasher(['rounds' => 4]),
             'key',
         );

@@ -18,8 +18,8 @@ use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\ModelCacheFill;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
@@ -671,7 +671,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $contention = new Channel(1);
         $store = new ContendedCoordinatorWorkerArrayStore($contention);
         $node = static fn (): Repository => new Repository($stacked
-            ? new StackStore([new StackStoreProxy(new WorkerArrayStore, 3), $store])
+            ? new StackStore([new StackLayer(new WorkerArrayStore, 3), $store])
             : $store);
         $repository = $node();
         $other = $node();
@@ -813,8 +813,8 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container, allowStackStores: true);
         foreach ([
             new StackStore([new ArrayStore, new ArrayStore]),
-            new StackStore([new StackStoreProxy(new StackStore([new MemoizedStore('array', new Repository(new ArrayStore))]), 3), new ArrayStore]),
-            new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(Store::class)->strict()])]),
+            new StackStore([new StackLayer(new StackStore([new MemoizedStore('array', new Repository(new ArrayStore))]), 3), new ArrayStore]),
+            new StackStore([new StackLayer(new ArrayStore, 3), new StackStore([Double::for(Store::class)->strict()])]),
         ] as $store) {
             try {
                 $coordinator->invalidate(new Repository($store), 'key');

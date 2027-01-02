@@ -8,8 +8,8 @@ use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 
@@ -70,10 +70,7 @@ final class StackTaggedCacheIntegrationTest extends IndexedRedisCacheTestCase
 
     public function testNonTaggableLayerBelowRedisWouldResurrectFlushedValues(): void
     {
-        $stack = new StackStore([
-            new StackStoreProxy($this->store()),
-            new StackStoreProxy($this->fileStore()),
-        ]);
+        $stack = new StackStore([$this->store(), $this->fileStore()]);
 
         $this->expectException(NotSupportedException::class);
 
@@ -134,8 +131,8 @@ final class StackTaggedCacheIntegrationTest extends IndexedRedisCacheTestCase
     private function stackCache(?FileStore $file = null, int $l1Ttl = 1): CacheRepository
     {
         return new CacheRepository(new StackStore([
-            new StackStoreProxy($file ?? $this->fileStore(), $l1Ttl),
-            new StackStoreProxy($this->store()),
+            new StackLayer($file ?? $this->fileStore(), $l1Ttl),
+            $this->store(),
         ]));
     }
 

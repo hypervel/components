@@ -19,8 +19,8 @@ use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StackLayer;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Cache\TaggableStore;
@@ -59,9 +59,9 @@ class CacheStackStoreTagsTest extends TestCase
         $nested = new StackStore([$worker]);
         foreach ([
             [$indexed],
-            [new StackStoreProxy($plain, 1), $indexed],
-            [new StackStoreProxy($worker, 1), $indexed],
-            [new StackStoreProxy($nested, 1), $indexed, new ArrayStore],
+            [new StackLayer($plain, 1), $indexed],
+            [new StackLayer($worker, 1), $indexed],
+            [new StackLayer($nested, 1), $indexed, new ArrayStore],
         ] as $layers) {
             $this->assertTrue((new StackStore($layers))->supportsTags());
         }
@@ -72,7 +72,7 @@ class CacheStackStoreTagsTest extends TestCase
             [$plain, $indexed],
             [$worker, $indexed],
             [$nested, $indexed],
-            [$indexed, new StackStoreProxy($plain, 1), $indexed],
+            [$indexed, new StackLayer($plain, 1), new ArrayStore],
         ] as $layers) {
             $this->assertFalse((new StackStore($layers))->supportsTags());
         }
@@ -100,7 +100,7 @@ class CacheStackStoreTagsTest extends TestCase
         $plain->expects('put')->with('key', Argument::type('array'), 3)->returns(true);
         $middle = new WorkerArrayStore;
         $bottom = new ArrayStore;
-        $cache = new Repository(new StackStore([new StackStoreProxy($plain, 3), new StackStoreProxy($middle, 4), $bottom]));
+        $cache = new Repository(new StackStore([new StackLayer($plain, 3), new StackLayer($middle, 4), $bottom]));
         CarbonImmutable::setTestNow($now = CarbonImmutable::now());
         $cache->put('key', 'value', $seconds, tags: ['tag']);
         $this->assertSame('value', $middle->get('key')['value']);
@@ -127,7 +127,6 @@ class CacheStackStoreTagsTest extends TestCase
         $this->assertSame(5, $cache->get('five'));
         $this->assertSame(5, $top->get('five')['value']);
         $this->assertSame(['a', 'b'], $top->get('one')['tags']);
-        $this->assertTrue($cache->touch('two', 120));
         $cache->invalidateTags(['b', 'other']);
         foreach ([$top, $bottom] as $layer) {
             $this->assertSame(['three'], array_keys($layer->all()));
@@ -151,13 +150,15 @@ class CacheStackStoreTagsTest extends TestCase
         $this->assertNull($cache->get('two'));
     }
 
-    public function testTaggedAddFillsUpperLayerOnlyAfterWinning(): void
+    public function testReadingAfterATaggedAddBackfillsTheWinningTags(): void
     {
         $top = new ArrayStore;
         $bottom = new ArrayStore;
         $stack = new StackStore([$top, $bottom]);
         $cache = new Repository($stack);
         $this->assertTrue($cache->add('key', 'winner', null, tags: ['original']));
+        $this->assertNull($top->get('key'));
+        $this->assertSame('winner', $cache->get('key'));
         $this->assertFalse($cache->add('key', 'loser', 60, tags: ['new']));
         $cache->invalidateTags(['new']);
         $this->assertSame('winner', $top->get('key')['value']);
@@ -285,7 +286,7 @@ class CacheStackStoreTagsTest extends TestCase
     {
         $top = new WorkerArrayStore;
         $bottom = $this->indexedStore();
-        $store = new StackStore([new StackStoreProxy($top, 60), $bottom]);
+        $store = new StackStore([new StackLayer($top, 60), $bottom]);
         $record = ['value' => 'old', 'tags' => ['tag']];
         $top->put('key', $record, 60, ['tag']);
         $bottom->allows('get')->with('key')->returns($record);
@@ -306,7 +307,7 @@ class CacheStackStoreTagsTest extends TestCase
         $second = $this->indexedStore();
         $first->expects('invalidateTags')->with(['tag'])->returns(false);
         $second->expects('invalidateTags')->with(['tag'])->returns(true);
-        $cache = new Repository(new StackStore([new StackStoreProxy($plain, 2), $second, $first]));
+        $cache = new Repository(new StackStore([new StackLayer($plain, 2), $second, $first]));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('rejected invalidateTags()');

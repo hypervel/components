@@ -8,19 +8,17 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Cache\TaggableStore;
 use InvalidArgumentException;
 
-use function is_null;
-
-final class StackStoreProxy implements Store
+final class StackLayer
 {
     private TaggableStore|false|null $index = null;
 
     /** @var null|positive-int */
-    private readonly ?int $ttl;
+    public readonly ?int $ttl;
 
     /**
      * Create a stack layer with an optional positive lifetime cap.
      */
-    public function __construct(private readonly Store $store, ?int $ttl = null)
+    public function __construct(public readonly Store $store, ?int $ttl = null)
     {
         if ($ttl !== null && $ttl <= 0) {
             throw new InvalidArgumentException('A cache stack layer TTL must be greater than zero.');
@@ -29,32 +27,7 @@ final class StackStoreProxy implements Store
         $this->ttl = $ttl;
     }
 
-    /**
-     * Get the wrapped store.
-     */
-    public function getStore(): Store
-    {
-        return $this->store;
-    }
-
-    /**
-     * Get the layer TTL override in seconds, if configured.
-     */
-    public function getTtl(): ?int
-    {
-        return $this->ttl;
-    }
-
-    public function get(string $key): mixed
-    {
-        return $this->store->get($key);
-    }
-
-    public function many(array $keys): array
-    {
-        return $this->store->many($keys);
-    }
-
+    /** @internal */
     public function taggableStore(): ?TaggableStore
     {
         $this->index ??= $this->store instanceof TaggableStore && $this->store->supportsTags()
@@ -64,10 +37,13 @@ final class StackStoreProxy implements Store
         return $this->index ?: null;
     }
 
-    /** @param null|non-empty-list<non-empty-string> $tags */
+    /**
+     * @internal
+     * @param null|non-empty-list<non-empty-string> $tags
+     */
     public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        $ttl = $seconds === null ? $this->ttl : $this->effectiveTtl($seconds);
+        $ttl = $this->effectiveTtl($seconds);
         if ($tags !== null && ($indexed = $this->taggableStore()) !== null) {
             return $indexed->put($key, $value, $ttl, $tags);
         }
@@ -75,10 +51,14 @@ final class StackStoreProxy implements Store
         return $ttl === null ? $this->store->forever($key, $value) : $this->store->put($key, $value, $ttl);
     }
 
-    /** @param null|non-empty-list<non-empty-string> $tags */
+    /**
+     * @internal
+     * @param array<array-key, mixed> $values
+     * @param null|non-empty-list<non-empty-string> $tags
+     */
     public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
     {
-        $ttl = $seconds === null ? $this->ttl : $this->effectiveTtl($seconds);
+        $ttl = $this->effectiveTtl($seconds);
         if ($tags !== null && ($indexed = $this->taggableStore()) !== null) {
             return $indexed->putMany($values, $ttl, $tags);
         }
@@ -96,12 +76,13 @@ final class StackStoreProxy implements Store
     }
 
     /**
+     * @internal
      * @param null|positive-int $seconds
      * @param null|non-empty-list<non-empty-string> $tags
      */
     public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        $ttl = $seconds === null ? $this->ttl : $this->effectiveTtl($seconds);
+        $ttl = $this->effectiveTtl($seconds);
         if ($tags !== null && ($indexed = $this->taggableStore()) !== null) {
             return $indexed->add($key, $value, $ttl, $tags);
         }
@@ -109,46 +90,11 @@ final class StackStoreProxy implements Store
         return $this->store->add($key, $value, $ttl);
     }
 
-    public function increment(string $key, int $value = 1): int|false
-    {
-        return $this->store->increment($key, $value);
-    }
-
-    public function forever(string $key, mixed $value): bool
-    {
-        return $this->put($key, $value, null);
-    }
-
     /**
-     * Adjust the expiration time of a cached item.
+     * @return ($seconds is null|positive-int ? null|positive-int : int)
      */
-    public function touch(string $key, int $seconds): bool
+    private function effectiveTtl(?int $seconds): ?int
     {
-        return $this->store->touch($key, $this->effectiveTtl($seconds));
-    }
-
-    /**
-     * Clamp a TTL to this layer's configured maximum lifetime.
-     *
-     * @return ($seconds is positive-int ? positive-int : int)
-     */
-    private function effectiveTtl(int $seconds): int
-    {
-        return is_null($this->ttl) || $seconds < $this->ttl ? $seconds : $this->ttl;
-    }
-
-    public function forget(string $key): bool
-    {
-        return $this->store->forget($key);
-    }
-
-    public function flush(): bool
-    {
-        return $this->store->flush();
-    }
-
-    public function getPrefix(): string
-    {
-        return $this->store->getPrefix();
+        return $seconds === null || ($this->ttl !== null && $seconds > $this->ttl) ? $this->ttl : $seconds;
     }
 }
