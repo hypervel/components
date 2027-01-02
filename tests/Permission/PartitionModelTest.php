@@ -253,7 +253,11 @@ class PartitionModelTest extends PartitionTestCase
         });
 
         $roleA = PartitionedRole::create(['name' => 'owner', 'counter' => 0]);
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->getRoles();
+        $this->assertTrue($registrar->getCacheRepository()->has($registrar->getCacheKey()));
         $roleA->increment('counter', 2);
+        $this->assertFalse($registrar->getCacheRepository()->has($registrar->getCacheKey()));
         $roleA->decrementQuietly('counter');
 
         $this->setPartition(self::PARTITION_B);

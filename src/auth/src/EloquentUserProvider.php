@@ -590,6 +590,7 @@ class EloquentUserProvider implements UserProvider
         };
 
         $modelClass::saved($invalidate);
+        $modelClass::counterUpdated($invalidate);
         $modelClass::deleted($invalidate);
     }
 

@@ -934,6 +934,23 @@ class PermissionCacheTransactionTest extends TestCase
         $this->assertSame(0, $permissionConnection->table('roles')->count());
     }
 
+    public function testRoleCounterRejectsAnotherConnectionBeforeWriting(): void
+    {
+        [, $connection] = $this->setUpAliasedPermissionStorage();
+        $connection->getSchemaBuilder()->table('roles', static function (Blueprint $table): void {
+            $table->integer('uses')->default(0);
+        });
+        [, $role] = $this->createAliasedPermissionFixtures();
+        $role->refresh()->setConnection(self::SUBJECT_CONNECTION);
+
+        $this->expectException(PermissionConnectionMismatch::class);
+        try {
+            $role->increment('uses');
+        } finally {
+            $this->assertSame(0, $connection->table('roles')->where('id', $role->getKey())->value('uses'));
+        }
+    }
+
     public function testSharedCacheFillsRequireRolesOnThePermissionConnection(): void
     {
         $this->setUpAliasedPermissionStorage();

@@ -247,6 +247,8 @@ $user->tokens()->where('name', 'Temporary')->delete();
 
 The relation deletes matching tokens in primary-key batches within a single transaction and invalidates each deleted token after commit. A matching token created while deletion is running may also be deleted. If your application already has a transaction open, invalidation waits for that outer transaction to commit. Rollbacks discard pending invalidations.
 
+Saving, deleting or [incrementing or decrementing a counter](/docs/{{version}}/eloquent#updates) on the token owner clears the cached owner after commit. Keep busy counters in a separate table to avoid reloading the owner on every request.
+
 Raw SQL, quiet or eventless model mutations, and arbitrary builder updates bypass automatic model events. Clear the affected entry explicitly after using one of these escape hatches:
 
 ```php

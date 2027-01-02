@@ -306,17 +306,7 @@ class PermissionRegistrar
             throw new LogicException('Permission row partitioning is not configured.');
         }
 
-        $original = $model->getRawOriginal();
-
-        if (array_key_exists($column, $original)) {
-            $value = $original[$column];
-        } elseif ($model->wasRecentlyCreated) {
-            // Eloquent fires "saved" before synchronizing a newly inserted model's original attributes.
-            $attributes = $model->getAttributes();
-            $value = array_key_exists($column, $attributes) ? $attributes[$column] : null;
-        } else {
-            $value = null;
-        }
+        $value = $model->getRawOriginal()[$column] ?? null;
 
         if (! is_int($value) && ! is_string($value)) {
             throw PermissionPartitionViolation::forMissingRecordPartition($model, $column, $value);

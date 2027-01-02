@@ -16,11 +16,13 @@ trait RefreshesPermissionCache
      */
     public static function bootRefreshesPermissionCache(): void
     {
-        static::saving(function (Model $model): void {
+        $checkConnection = static function (Model $model): void {
             Container::getInstance()
                 ->make(PermissionRegistrar::class)
                 ->ensureModelUsesPermissionConnection($model);
-        });
+        };
+        static::creating($checkConnection);
+        static::updating($checkConnection);
 
         static::deleting(function (Model $model): void {
             $registrar = Container::getInstance()->make(PermissionRegistrar::class);
@@ -38,21 +40,16 @@ trait RefreshesPermissionCache
             }
         });
 
-        static::saved(function (Model $model): void {
+        $invalidate = static function (Model $model): void {
             $registrar = Container::getInstance()->make(PermissionRegistrar::class);
 
             $registrar->invalidatePermissionCatalogAfterMutation(
                 static::permissionPartitionForLifecycle($model, $registrar),
             );
-        });
-
-        static::deleted(function (Model $model): void {
-            $registrar = Container::getInstance()->make(PermissionRegistrar::class);
-
-            $registrar->invalidatePermissionCatalogAfterMutation(
-                static::permissionPartitionForLifecycle($model, $registrar),
-            );
-        });
+        };
+        static::saved($invalidate);
+        static::counterUpdated($invalidate);
+        static::deleted($invalidate);
     }
 
     /**

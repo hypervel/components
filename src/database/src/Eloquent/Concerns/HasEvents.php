@@ -167,7 +167,7 @@ trait HasEvents
     {
         return array_merge(
             [
-                'retrieved', 'creating', 'created', 'updating', 'updated',
+                'retrieved', 'creating', 'created', 'updating', 'counterUpdated', 'updated',
                 'saving', 'saved', 'restoring', 'restored', 'replicating',
                 'trashed', 'deleting', 'deleted', 'forceDeleting', 'forceDeleted',
             ],
@@ -372,6 +372,18 @@ trait HasEvents
     public static function updating(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('updating', $callback);
+    }
+
+    /**
+     * Runs before updated for instance counter writes. Register at boot because the
+     * listener persists across requests for the lifetime of the worker.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
+     */
+    #[BootOnly]
+    public static function counterUpdated(array|callable|QueuedClosure|string $callback): void
+    {
+        static::registerModelEvent('counterUpdated', $callback);
     }
 
     /**

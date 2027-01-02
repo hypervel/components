@@ -152,6 +152,23 @@ class EloquentUserProviderCacheTest extends TestCase
     // ------------------------------------------------------------------
 
     #[DefineEnvironment('enableConfiguredProviders')]
+    public function testCounterWriteInvalidatesCachedUserBeforeUpdatedListenersRun(): void
+    {
+        DB::statement('ALTER TABLE users ADD COLUMN points INTEGER NOT NULL DEFAULT 0');
+        $user = User::query()->firstOrFail();
+        $provider = $this->app->make('auth')->createUserProvider('users');
+        $this->assertSame(0, $provider->retrieveById($user->id)->points);
+        $observedName = null;
+        User::updated(static function (User $updated) use ($provider, &$observedName): void {
+            $observedName = $provider->retrieveById($updated->id)->name;
+        });
+
+        $user->increment('points', 1, ['name' => 'Updated']);
+
+        $this->assertSame('Updated', $observedName);
+    }
+
+    #[DefineEnvironment('enableConfiguredProviders')]
     public function testConfiguredProvidersInvalidateBeforeTheFirstGuardLookup(): void
     {
         $cache = $this->app->make(CacheManager::class)->store('auth-file');

@@ -49,6 +49,7 @@ use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
@@ -675,13 +676,27 @@ class TenantAccessGrantTest extends TestCase
         $this->assertNull($repository->find($subject, $tenant));
     }
 
-    public function testOrdinaryGrantSaveInvalidatesCachedMembership(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testGrantWriteInvalidatesCachedMembership(bool $increment): void
     {
+        if ($increment) {
+            Schema::table('tenant_access_grants', static function (Blueprint $table): void {
+                $table->integer('uses')->default(0);
+            });
+        }
+
         $tenant = $this->tenant('acme');
         $subject = GrantSubject::create(['name' => 'Taylor']);
         $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
         $this->assertTrue($subject->belongsToTenant($tenant));
-        $this->app->make(TenancyManager::class)->forTenant($tenant, function () use ($grant): void {
+        $this->app->make(TenancyManager::class)->forTenant($tenant, function () use ($grant, $increment): void {
+            if ($increment) {
+                $grant->refresh()->incrementEach(['uses' => 1], ['is_active' => false]);
+
+                return;
+            }
+
             $grant->is_active = false;
             $grant->save();
         });

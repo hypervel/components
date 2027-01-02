@@ -294,16 +294,18 @@ public function boot(): void
 }
 ```
 
-Lookups and manual clears pass `null` for `$scope`. Read the current workspace from your application context. On save and delete, the resolver receives only the fields declared for that model, so even a background job clears the correct workspace's key.
+Lookups and manual clears pass `null` for `$scope`. Read the current workspace from your application context. On saves, deletes and instance counter writes, the resolver receives only the fields declared for that model, so even a background job clears the correct workspace's key.
 
 Select the authentication identifier and every declared scope field when loading a user for update or deletion. Hypervel rejects missing or changed fields before writing. Keep these fields immutable across all writers. If users can move between workspaces or change identifiers, leave user caching disabled.
 
 <a name="user-lookup-cache-invalidation"></a>
 #### Invalidating Cached Users
 
-At boot Hypervel registers invalidation for every configured cached provider, even on workers that never resolve a guard. It clears cached users and misses after the user model's save or delete transaction commits. A rollback leaves the existing committed cache entry in place. This includes provider writes such as "remember me" token updates and automatic password rehashing, because those operations save the Eloquent model. Entries that are not cleared expire after the configured `ttl`.
+At boot Hypervel registers invalidation for every configured cached provider, even on workers that never resolve a guard. Saves, deletes and [instance increments and decrements](/docs/{{version}}/eloquent#updates) clear cached users and misses after commit. A rollback leaves the cache unchanged. Saves include remember token updates and automatic password rehashes. Entries expire after the configured `ttl`.
 
-Writes that bypass Eloquent model events, such as raw queries, mass updates, or pivot table changes for roles and permissions, should clear the cached user manually:
+Keep busy counters in a separate table. Incrementing a request count on the user model can force a database lookup on every request.
+
+Clear the cached user manually after writes that bypass model events, including quiet counters, raw queries, mass updates and pivot table changes for roles and permissions.
 
 ```php
 use Hypervel\Support\Facades\Auth;

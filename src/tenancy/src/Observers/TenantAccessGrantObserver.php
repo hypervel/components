@@ -35,6 +35,11 @@ class TenantAccessGrantObserver
         $this->repository->forgetGrant($grant);
     }
 
+    public function counterUpdated(TenantAccessGrant $grant): void
+    {
+        $this->repository->forgetGrant($grant);
+    }
+
     /**
      * Invalidate grants removed by ordinary model writes or tenant purge.
      */

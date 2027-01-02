@@ -964,7 +964,9 @@ $flight->decrementEach([
 ]);
 ```
 
-These methods dispatch the model's `updating` and `updated` events. To perform the same updates without dispatching model events, use `incrementEachQuietly` or `decrementEachQuietly`.
+Instance increments and decrements fire `updating`, `counterUpdated`, then `updated`. They skip `saved`. If your cache listens to `saved`, also listen to `counterUpdated`. A counter on a cached user can force a user reload after every write. Store frequently updated counters separately when possible. Quiet methods such as `incrementEachQuietly` skip all events, including cache invalidation.
+
+Use `getPrevious()` for the old counter value inside a listener. The counter and refreshed columns are already clean so a nested save cannot write a stale count over another writer's increment. Use `refresh()` when you need the database's current count.
 
 Call counter methods on a saved model to update one row. An unsaved model throws a `LogicException`. PHP rejects static calls to these instance methods. For a bulk update, use an explicit query such as `Flight::query()->where('active', true)->increment('miles_flown', 50)`.
 
@@ -1981,7 +1983,9 @@ if ($post->author()->is($user)) {
 > [!NOTE]
 > Want to broadcast your Eloquent events directly to your client-side application? Check out Hypervel's [model event broadcasting](/docs/{{version}}/broadcasting#model-broadcasting).
 
-Eloquent models dispatch several events, allowing you to hook into the following moments in a model's lifecycle: `retrieved`, `creating`, `created`, `updating`, `updated`, `saving`, `saved`, `deleting`, `deleted`, `trashed`, `forceDeleting`, `forceDeleted`, `restoring`, `restored`, and `replicating`.
+Eloquent model events include `retrieved`, `creating`, `created`, `updating`, `counterUpdated`, `updated`, `saving`, `saved`, `deleting`, `deleted`, `trashed`, `forceDeleting`, `forceDeleted`, `restoring`, `restored`, and `replicating`.
+
+On insert, `created` and `saved` listeners start with the inserted values as originals. Edits made in those listeners stay dirty until saved. Set values in `creating` or `updating` to include them in the same write.
 
 The `retrieved` event will dispatch when an existing model is retrieved from the database. When a new model is saved for the first time, the `creating` and `created` events will dispatch. The `updating` / `updated` events will dispatch when an existing model is modified and the `save` method is called. The `saving` / `saved` events will dispatch when a model is created or updated - even if the model's attributes have not been changed. Event names ending with `-ing` are dispatched before any changes to the model are persisted, while events ending with `-ed` are dispatched after the changes to the model are persisted.
 

@@ -1103,10 +1103,10 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $counter->decrementEach(['foo' => 1]);
 
         $this->assertSame([
-            'eloquent.updating', 'eloquent.updated',
-            'eloquent.updating', 'eloquent.updated',
-            'eloquent.updating', 'eloquent.updated',
-            'eloquent.updating', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
+            'eloquent.updating', 'eloquent.counterUpdated', 'eloquent.updated',
         ], $events->getArrayCopy());
     }
 
@@ -3674,6 +3674,29 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $date = $model->getAttribute('updated_at');
         $this->assertSame('2020-09-11 00:00:00.000000', $date->format('Y-m-d H:i:s.u'), 'the date should respect the whole format');
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testResavingAnInsertedChildTouchesItsOwnerOnce(bool $touch): void
+    {
+        $owner = TouchingUser::create(['id' => 1, 'email' => 'owner@example.com']);
+        Eloquent::setEventDispatcher(new Dispatcher);
+        TouchingUser::saved(static function (): void {});
+        TouchingPost::created(static function (TouchingPost $post) use ($touch): void {
+            $post->name = 'Updated';
+            $post->save(['touch' => $touch]);
+            $post->name = 'Pending';
+        });
+
+        $connection = $owner->getConnection();
+        $connection->enableQueryLog();
+        $post = TouchingPost::create(['name' => 'Initial', 'user_id' => 1]);
+
+        // Insert and update the post, then touch and load the owner for its listener.
+        $this->assertCount(4, $connection->getQueryLog());
+        $this->assertSame('Updated', $post->fresh()->name);
+        $this->assertTrue($post->isDirty('name'));
     }
 
     public function testUpdatingChildModelTouchesParent(): void

@@ -148,11 +148,6 @@ trait HasConversationPartition
     {
         $attributes = $this->exists ? $this->getRawOriginal() : $this->getAttributes();
 
-        if (! array_key_exists($partition->column, $attributes) && $this->wasRecentlyCreated) {
-            // Post-insert listeners run before Eloquent synchronizes original attributes.
-            $attributes = $this->getAttributes();
-        }
-
         if (! $partition->matches($attributes[$partition->column] ?? null)) {
             throw new LogicException('Model [' . static::class . '] does not belong to the current conversation partition [' . $partition->column . '].');
         }

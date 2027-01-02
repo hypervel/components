@@ -212,9 +212,7 @@ class OAuthAccounts
         $partition = null;
 
         if (static::$partitionColumn !== null) {
-            $original = $account->getRawOriginal();
-            $value = $original[static::$partitionColumn]
-                ?? ($account->wasRecentlyCreated ? $account->getAttribute(static::$partitionColumn) : null);
+            $value = $account->getRawOriginal()[static::$partitionColumn] ?? null;
 
             if ((! is_int($value) && ! is_string($value)) || $value === '' || (string) $value !== $current) {
                 throw new LogicException('The OAuth account belongs to another partition.');

@@ -102,6 +102,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
             static function (Blueprint $table): void {
                 $table->id();
                 $table->string('name');
+                $table->integer('points')->default(0);
                 $table->timestamps();
             },
         );
@@ -221,6 +222,12 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
 
         $this->assertNull($cache->get($cacheKey));
         $this->assertSame('Committed', $this->findTokenable($token, 'secret')?->name);
+
+        $ownerConnection->transaction(function () use ($owner, $cache, $cacheKey): void {
+            $owner->increment('points');
+            $this->assertTrue($cache->has($cacheKey));
+        });
+        $this->assertSame(1, $this->findTokenable($token, 'secret')?->points);
     }
 
     public function testSoftDeleteRestoreAndForceDeleteInvalidateTheOwnerEntry(): void

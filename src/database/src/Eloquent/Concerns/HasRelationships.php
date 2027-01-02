@@ -1015,6 +1015,8 @@ trait HasRelationships
                     $related->each->touchOwners();
                 }
             }
+
+            unset($state->pendingInsertTouches[spl_object_id($this)]);
         } finally {
             unset($state->touchingRows[$row]);
         }
