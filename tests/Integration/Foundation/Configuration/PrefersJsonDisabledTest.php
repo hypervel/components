@@ -14,9 +14,7 @@ class PrefersJsonDisabledTest extends TestCase
 {
     protected function resolveApplication(): ApplicationContract
     {
-        return Application::configure(static::applicationBasePath())
-            ->withMiddleware()
-            ->create();
+        return Application::configure(static::applicationBasePath())->create();
     }
 
     public function testPlainStringRouteReturnsHtmlUnderWildcardAcceptWhenDisabled(): void

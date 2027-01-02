@@ -12,7 +12,6 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
 use Hypervel\Sentry\Integration;
 use Hypervel\Tests\Sentry\TestCase;
 use RuntimeException;
@@ -35,8 +34,6 @@ class ConsoleExceptionScopePropagationTest extends TestCase
     {
         return (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
             ->withProviders()
-            ->withMiddleware(static function (Middleware $middleware): void {
-            })
             ->withCommands([
                 ThrowConsoleExceptionCommand::class,
             ])

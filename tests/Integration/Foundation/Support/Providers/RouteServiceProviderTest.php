@@ -6,8 +6,6 @@ namespace Hypervel\Tests\Integration\Foundation\Support\Providers;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Configuration\Exceptions;
-use Hypervel\Foundation\Configuration\Middleware;
 use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Support\Facades\Route;
@@ -33,10 +31,7 @@ class RouteServiceProviderTest extends TestCase
                     Route::get('login', fn () => 'Login')->name('login');
                 }
             )
-            ->withMiddleware(function (Middleware $middleware) {
-            })
-            ->withExceptions(function (Exceptions $exceptions) {
-            })->create();
+            ->create();
     }
 
     public function testRegistersApplicationAndFrameworkProviders(): void

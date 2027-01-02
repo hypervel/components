@@ -30,14 +30,20 @@ class ViewClearCommandTest extends TestCase
 
     protected function defineEnvironment(Application $app): void
     {
-        $this->compiledPath = ParallelTesting::tempDir('ViewClearCommandTest');
+        $app->make('config')->set('view.compiled', ParallelTesting::tempDir('ViewClearCommandTest'));
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->compiledPath = $this->app->make('config')->string('view.compiled');
         (new Filesystem)->ensureDirectoryExists($this->compiledPath);
-        $app->make('config')->set('view.compiled', $this->compiledPath);
     }
 
     protected function tearDown(): void
     {
-        (new Filesystem)->deleteDirectory($this->compiledPath);
+        (new Filesystem)->deleteDirectory(ParallelTesting::tempDir('ViewClearCommandTest'));
 
         parent::tearDown();
     }

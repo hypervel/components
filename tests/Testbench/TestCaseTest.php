@@ -12,6 +12,8 @@ use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\Contracts\TestCase as TestCaseContract;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\PHPUnit\TestCase;
+use Hypervel\Testing\ParallelTesting;
+use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -19,6 +21,7 @@ use Throwable;
 
 use function array_key_exists;
 use function date_default_timezone_get;
+use function dirname;
 use function getenv;
 use function Hypervel\Testbench\container;
 use function putenv;
@@ -50,6 +53,42 @@ class TestCaseTest extends TestCase
         $this->assertTrue($testbench->isRunningTestCase());
 
         $app->terminate();
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testParallelViewOverrideCannotLeaveBladeOnASharedDirectory(bool $resolveEarly): void
+    {
+        $testbench = new class('testPlaceholder') extends \Hypervel\Testbench\TestCase {
+            public bool $resolveEarly;
+
+            public function testPlaceholder(): void
+            {
+            }
+
+            protected function defineEnvironment(ApplicationContract $app): void
+            {
+                $app->make(ParallelTesting::class)->resolveTokenUsing(static fn (): string => '42');
+                $app->make('config')->set('view.compiled', $app->storagePath('custom'));
+                if ($this->resolveEarly) {
+                    $app->make('blade.compiler');
+                }
+            }
+        };
+        $testbench->resolveEarly = $resolveEarly;
+        if ($resolveEarly) {
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessage('#[WithConfig]');
+        }
+
+        $app = $testbench->createApplication();
+        try {
+            $directory = $app->storagePath('custom/test_42');
+            $this->assertSame($directory, $app->make('config')->string('view.compiled'));
+            $this->assertSame($directory, dirname($app->make('blade.compiler')->getCompiledPath('example')));
+        } finally {
+            $app->terminate();
+        }
     }
 
     #[Test]

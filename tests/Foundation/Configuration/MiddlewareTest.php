@@ -682,7 +682,8 @@ class MiddlewareTest extends TestCase
         $middleware = new Middleware;
         $middleware->use(['CustomGlobalMiddleware']);
         $middleware->group('custom', ['CustomGroupMiddleware']);
-        $middleware->alias(['custom-alias' => 'CustomAliasMiddleware']);
+        $middleware->alias(['custom-alias' => 'CustomAliasMiddleware', 'replaced' => 'OriginalMiddleware']);
+        $middleware->alias(['replaced' => 'UpdatedMiddleware', 'another' => 'AnotherMiddleware']);
 
         $kernel->setGlobalMiddleware($middleware->getGlobalMiddleware());
         $kernel->setMiddlewareGroups($middleware->getMiddlewareGroups());
@@ -696,6 +697,8 @@ class MiddlewareTest extends TestCase
 
         $aliases = $kernel->getMiddlewareAliases();
         $this->assertSame('CustomAliasMiddleware', $aliases['custom-alias']);
+        $this->assertSame('UpdatedMiddleware', $aliases['replaced']);
+        $this->assertSame('AnotherMiddleware', $aliases['another']);
     }
 
     public function testWithMiddlewareWiresConfigThroughApplicationBuilder(): void

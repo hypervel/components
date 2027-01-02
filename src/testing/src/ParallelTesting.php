@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Str;
+use LogicException;
 use Throwable;
 
 use function call_user_func;
@@ -291,9 +292,21 @@ class ParallelTesting
     /** @internal */
     public function configureCompiledViews(): void
     {
-        if ($path = $this->compiledViewPath()) {
-            $this->container->make('config')->set('view.compiled', $path);
+        $path = $this->compiledViewPath();
+        if ($path === null) {
+            return;
         }
+
+        $config = $this->container->make('config');
+        if ($config->string('view.compiled') === $path) {
+            return;
+        }
+
+        if ($this->container->resolved('blade.compiler')) {
+            throw new LogicException('Blade was resolved before parallel testing could isolate [view.compiled]. Set the path with #[WithConfig] or resolve Blade after defineEnvironment().');
+        }
+
+        $config->set('view.compiled', $path);
     }
 
     /** @internal */

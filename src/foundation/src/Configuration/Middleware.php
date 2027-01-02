@@ -420,7 +420,7 @@ class Middleware
      */
     public function alias(array $aliases): static
     {
-        $this->customAliases = $aliases;
+        $this->customAliases = array_merge($this->customAliases, $aliases);
 
         return $this;
     }
