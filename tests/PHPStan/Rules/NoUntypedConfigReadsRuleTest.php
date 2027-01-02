@@ -34,8 +34,13 @@ class NoUntypedConfigReadsRuleTest extends PHPStanTestCase
         }
 
         $reads = [];
+        $removed = [];
 
         foreach ($errors as $error) {
+            if ($error->getIdentifier() === 'hypervel.removedMethod') {
+                $removed[] = $error->getLine();
+            }
+
             if (! in_array($error->getIdentifier(), ['hypervel.untypedConfigRead', 'hypervel.typedConfigGetter', 'ignore.unmatchedIdentifier'], true)) {
                 continue;
             }
@@ -50,7 +55,8 @@ class NoUntypedConfigReadsRuleTest extends PHPStanTestCase
             }
         }
 
-        $this->assertSame([19, 20, 21, 22, 23, 24, 25, 26, 27, 48], $reads);
+        $this->assertSame([19, 20, 21, 22, 23, 24, 25, 26, 49], $reads);
+        $this->assertSame([27, 28], $removed);
     }
 
     /**

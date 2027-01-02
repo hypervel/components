@@ -24,6 +24,7 @@ use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store as CacheStore;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
@@ -62,6 +63,7 @@ use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Session\DatabaseSessionHandler;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Pipeline as PipelineFacade;
@@ -166,6 +168,7 @@ class RemovedMethodRule implements Rule
         'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
         'acknowledge' => self::WEBHOOK_ACKNOWLEDGEMENT,
         'hasremaining' => self::WEBHOOK_ACKNOWLEDGEMENT,
+        'getmany' => [[ConfigRepository::class, Config::class], 'Read each configuration key with its typed getter.'],
         'clear' => [self::CACHE, 'Use flush().'],
         'decrement' => [self::CACHE_AND_STORES, 'Pass a negative amount to increment().'],
         'tags' => [self::CACHE_AND_STORES, 'Pass tags: [...] when writing, read by key and use invalidateTags([...]) to invalidate.'],

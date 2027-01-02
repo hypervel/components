@@ -14,6 +14,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use TypeError;
 
 use function sprintf;
 
@@ -101,54 +102,10 @@ class RepositoryTest extends TestCase
         $this->assertSame('bar', $this->repository->get('foo'));
     }
 
-    public function testGetWithArrayOfKeys(): void
+    public function testGetRequiresASingleKey(): void
     {
-        $this->assertSame([
-            'foo' => 'bar',
-            'bar' => 'baz',
-            'none' => null,
-        ], $this->repository->get([
-            'foo',
-            'bar',
-            'none',
-        ]));
-
-        $this->assertSame([
-            'x.y' => 'default',
-            'x.z' => 'zoo',
-            'bar' => 'baz',
-            'baz' => 'bat',
-        ], $this->repository->get([
-            'x.y' => 'default',
-            'x.z' => 'default',
-            'bar' => 'default',
-            'baz',
-        ]));
-    }
-
-    public function testGetMany(): void
-    {
-        $this->assertSame([
-            'foo' => 'bar',
-            'bar' => 'baz',
-            'none' => null,
-        ], $this->repository->getMany([
-            'foo',
-            'bar',
-            'none',
-        ]));
-
-        $this->assertSame([
-            'x.y' => 'default',
-            'x.z' => 'zoo',
-            'bar' => 'baz',
-            'baz' => 'bat',
-        ], $this->repository->getMany([
-            'x.y' => 'default',
-            'x.z' => 'default',
-            'bar' => 'default',
-            'baz',
-        ]));
+        $this->expectException(TypeError::class);
+        $this->repository->get(['foo', 'bar']);
     }
 
     public function testGetWithDefault(): void
@@ -327,10 +284,9 @@ class RepositoryTest extends TestCase
 
     public function testItGetsAsString(): void
     {
-        $this->assertSame(
-            'c',
-            $this->repository->string('a.b')
-        );
+        $this->assertSame('c', $this->repository->string('a.b'));
+        $this->assertSame('default', $this->repository->string('x.y', 'default'));
+        $this->assertSame('zoo', $this->repository->string('x.z', 'default'));
     }
 
     public function testEnumGettersReadCasesAndUseDefaultsOnlyForMissingKeys(): void
@@ -429,7 +385,7 @@ class RepositoryTest extends TestCase
         $repository = new class extends Repository {
             public array $lookups = [];
 
-            public function get(array|string $key, mixed $default = null): mixed
+            public function get(string $key, mixed $default = null): mixed
             {
                 $this->lookups[] = $key;
 

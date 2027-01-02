@@ -17,13 +17,7 @@ interface Repository
      */
     public function has(string $key): bool;
 
-    /**
-     * Get the specified configuration value.
-     *
-     * @param array<array-key, mixed>|string $key
-     * @return ($key is array ? array<array-key, mixed> : mixed)
-     */
-    public function get(array|string $key, mixed $default = null): mixed;
+    public function get(string $key, mixed $default = null): mixed;
 
     /**
      * Get the specified string configuration value.

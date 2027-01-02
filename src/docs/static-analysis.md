@@ -957,7 +957,7 @@ parameters:
 <a name="typed-configuration-getters"></a>
 ### Typed Configuration Getters
 
-By default, Hypervel reports untyped config reads in applications and packages as `hypervel.untypedConfigRead`. The rule checks `config('key')` and calls to `get()` or `getMany()` on the `Config` facade or a configuration repository. It also checks injected repositories, variable keys and multi-key reads. Array access such as `$config['app.name']` is outside this check.
+By default, Hypervel reports untyped config reads in applications and packages as `hypervel.untypedConfigRead`. The rule checks `config('key')` and calls to `get()` on the `Config` facade or a configuration repository, including injected repositories and variable keys. Array access such as `$config['app.name']` is outside this check.
 
 Choose a [typed getter](/docs/{{version}}/configuration#typed-configuration-values) that matches the values the caller accepts. When analysis can determine the type from the application's configuration, the message names the getter. Without a default, the key must exist. If the setting may be omitted, pass its documented fallback:
 

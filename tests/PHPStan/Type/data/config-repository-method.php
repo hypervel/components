@@ -60,7 +60,7 @@ class CustomValue
 
 class CustomRepository extends Repository
 {
-    public function get(array|string $key, mixed $default = null): CustomValue
+    public function get(string $key, mixed $default = null): CustomValue
     {
         return new CustomValue;
     }
@@ -76,7 +76,7 @@ class CustomArrayRepository extends Repository
 
 class CustomConfig extends Config
 {
-    public static function get(array|string $key, mixed $default = null): CustomValue
+    public static function get(string $key, mixed $default = null): CustomValue
     {
         return new CustomValue;
     }

@@ -28,7 +28,6 @@ use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
 
 use function array_any;
-use function in_array;
 use function sprintf;
 
 /**
@@ -95,7 +94,7 @@ class NoUntypedConfigReadsRule implements Rule
         }
 
         if ((! $call instanceof MethodCall && ! $call instanceof NullsafeMethodCall && ! $call instanceof StaticCall)
-            || ! $call->name instanceof Identifier || ! in_array($call->name->toLowerString(), ['get', 'getmany'], true)) {
+            || ! $call->name instanceof Identifier || $call->name->toLowerString() !== 'get') {
             return false;
         }
 
