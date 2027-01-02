@@ -9,21 +9,22 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Application;
+use Hypervel\Foundation\Configuration\ApplicationEntry;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\ParallelTesting;
+use Hypervel\Testing\PackageRuntime;
 use Hypervel\Testing\ParallelConsoleOutput;
 use ParaTest\Options;
 use ParaTest\RunnerInterface;
 use ParaTest\WrapperRunner\WrapperRunner;
 use PHPUnit\Event\Facade as EventFacade;
 use PHPUnit\TextUI\Configuration\PhpHandler;
-use RuntimeException;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-use function file_exists;
+use function is_string;
 
 trait RunsInParallel
 {
@@ -46,6 +47,10 @@ trait RunsInParallel
      * The original test runner.
      */
     protected RunnerInterface $runner;
+
+    private ?ApplicationEntry $entry = null;
+
+    private ?string $packageRuntime = null;
 
     /**
      * Create a new test runner instance.
@@ -174,27 +179,26 @@ trait RunsInParallel
         }
     }
 
-    /**
-     * Create the application.
-     *
-     * @throws RuntimeException
-     */
     protected function createApplication(): ApplicationContract
     {
-        $applicationResolver = static::$applicationResolver ?: function () {
-            $path = Application::inferBasePath() . '/bootstrap/app.php';
+        if (static::$applicationResolver !== null) {
+            return (static::$applicationResolver)();
+        }
 
-            if (file_exists($path)) {
-                $app = require $path;
+        if ($this->entry === null) {
+            $project = $_SERVER['HYPERVEL_PARALLEL_TESTING_PROJECT_PATH'] ?? null;
+            $this->entry = ApplicationEntry::discover(
+                basePath: Application::explicitBasePath() ?? (is_string($project) && $project !== '' ? $project : null),
+            );
+        }
 
-                $app->make(Kernel::class)->bootstrap();
+        if ($this->entry->package) {
+            $this->packageRuntime ??= PackageRuntime::temporary();
+        }
 
-                return $app;
-            }
+        $app = $this->entry->create($this->packageRuntime);
+        $app->make(Kernel::class)->bootstrap();
 
-            throw new RuntimeException('Parallel Runner unable to resolve application.');
-        };
-
-        return $applicationResolver();
+        return $app;
     }
 }

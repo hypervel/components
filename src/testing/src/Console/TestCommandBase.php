@@ -432,6 +432,7 @@ abstract class TestCommandBase extends Command
         return $this->baseEnvironmentVariables()
             ->merge([
                 'HYPERVEL_PARALLEL_TESTING' => 1,
+                'HYPERVEL_PARALLEL_TESTING_PROJECT_PATH' => $this->basePath(),
                 'HYPERVEL_PARALLEL_TESTING_RECREATE_DATABASES' => $this->option('recreate-databases'),
                 'HYPERVEL_PARALLEL_TESTING_DROP_DATABASES' => $this->option('drop-databases'),
                 'HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES' => $this->option('without-databases'),

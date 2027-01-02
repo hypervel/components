@@ -337,6 +337,8 @@ By default, Hypervel will create as many processes as there are available CPU co
 php artisan test --parallel --processes=4
 ```
 
+In a package, run `vendor/bin/hypervel test --parallel` from the package root. The coordinator uses `tests/app.php` to create fresh applications for process setup and teardown. They share one temporary runtime directory until the coordinator exits.
+
 > [!WARNING]
 > When running tests in parallel, some PHPUnit options (such as `--do-not-record-test-run-history`) may not be available.
 

@@ -320,6 +320,7 @@ class TestCommandTest extends TestCase
         $this->assertNotContains('--profile', $arguments);
         $this->assertNotContains('--env=ci', $arguments);
         $this->assertSame(1, $variables['HYPERVEL_PARALLEL_TESTING']);
+        $this->assertSame($this->app->projectPath(), $variables['HYPERVEL_PARALLEL_TESTING_PROJECT_PATH']);
         $this->assertTrue($variables['HYPERVEL_PARALLEL_TESTING_RECREATE_DATABASES']);
         $this->assertTrue($variables['HYPERVEL_PARALLEL_TESTING_DROP_DATABASES']);
         $this->assertTrue($variables['HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES']);

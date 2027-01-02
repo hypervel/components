@@ -48,6 +48,7 @@ use UnitEnum;
 
 use function array_column;
 use function array_diff;
+use function array_diff_key;
 use function array_filter;
 use function array_key_first;
 use function array_keys;
@@ -55,7 +56,6 @@ use function array_map;
 use function array_merge;
 use function array_unique;
 use function array_values;
-use function array_walk;
 use function class_exists;
 use function count;
 use function dirname;
@@ -294,16 +294,19 @@ class Application extends Container implements ApplicationContract
      */
     public static function inferBasePath(): string
     {
-        return match (true) {
-            isset($_ENV['APP_BASE_PATH']) => $_ENV['APP_BASE_PATH'],
-            isset($_SERVER['APP_BASE_PATH']) => $_SERVER['APP_BASE_PATH'],
-            // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the base path is needed before the environment file and configuration load)
-            is_string($basePath = Env::get('APP_BASE_PATH')) => $basePath,
-            default => dirname(array_values(array_filter(
-                array_keys(ClassLoader::getRegisteredLoaders()),
-                fn ($path) => ! str_starts_with($path, 'phar://'),
-            ))[0]),
-        };
+        return self::explicitBasePath() ?? dirname(array_values(array_filter(
+            array_keys(ClassLoader::getRegisteredLoaders()),
+            fn ($path) => ! str_starts_with($path, 'phar://'),
+        ))[0]);
+    }
+
+    /** @internal */
+    public static function explicitBasePath(): ?string
+    {
+        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (needed before configuration loads)
+        $path = $_ENV['APP_BASE_PATH'] ?? $_SERVER['APP_BASE_PATH'] ?? Env::get('APP_BASE_PATH');
+
+        return is_string($path) && $path !== '' ? $path : null;
     }
 
     /**
@@ -1324,15 +1327,17 @@ class Application extends Container implements ApplicationContract
 
         $this->fireAppCallbacks($this->bootingCallbacks);
 
-        // Providers added during boot can still register route patterns and callbacks.
-        array_walk($this->serviceProviders, function (ServiceProvider $provider): void {
-            if (! $provider instanceof RouteServiceProvider) {
-                $this->bootProvider($provider);
+        $booted = [];
+        while ($pending = array_diff_key($this->serviceProviders, $booted)) {
+            // Let providers added during boot register their patterns before routes load.
+            if (count($pending) > 1) {
+                unset($pending[RouteServiceProvider::class]);
             }
-        });
 
-        if (isset($this->serviceProviders[RouteServiceProvider::class])) {
-            $this->bootProvider($this->serviceProviders[RouteServiceProvider::class]);
+            $booted += $pending;
+            foreach (array_keys($pending) as $class) {
+                $this->bootProvider($this->serviceProviders[$class]);
+            }
         }
 
         $this->booted = true;

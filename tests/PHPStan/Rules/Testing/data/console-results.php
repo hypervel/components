@@ -49,6 +49,7 @@ class ConsoleCalls extends TestCase
         $routing->beforeLoadingRoutes(static function (): void {});
         DiscoverEvents::flushState();
         URL::setRootControllerNamespace('App');
+        \Hypervel\Testbench\Bootstrapper::explicitApplicationBasePath();
     }
 
     public function generators(\Hypervel\Console\GeneratorCommand $command): void

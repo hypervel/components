@@ -29,16 +29,16 @@ final readonly class ApplicationEntry
     ) {
     }
 
-    public static function discover(bool $fromComposerBinary = false): self
+    public static function discover(bool $fromComposerBinary = false, ?string $basePath = null): self
     {
-        $working = getcwd();
+        $working = $basePath ?? getcwd();
         if ($working === false) {
             throw new RuntimeException('Cannot determine the working directory.');
         }
 
         $roots = [$working];
         $root = realpath(Composer::rootPackage()['install_path']);
-        if ($root !== false && $root !== $working) {
+        if ($basePath === null && $root !== false && $root !== $working) {
             if (str_starts_with($working, $root . '/')) {
                 $roots[] = $root;
             } elseif ($fromComposerBinary) {

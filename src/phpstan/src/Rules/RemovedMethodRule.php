@@ -89,6 +89,7 @@ use Hypervel\Support\Facades\View as ViewFacade;
 use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Telescope\Telescope;
+use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
@@ -158,6 +159,7 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'explicitapplicationbasepath' => [[Bootstrapper::class], 'Testbench reads APP_BASE_PATH at startup. Use $app->basePath() for the active directory.'],
         'afterloadingenvironment' => [[Application::class, App::class], 'Use afterBootstrapping(LoadEnvironmentVariables::class, $callback).'],
         'starting' => [[ConsoleApplication::class], 'Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.'],
         'forgetbootstrappers' => [[ConsoleApplication::class], 'Create a fresh application. Each provider owns its commands.'],

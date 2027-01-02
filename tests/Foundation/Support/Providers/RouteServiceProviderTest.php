@@ -40,8 +40,14 @@ class RouteServiceProviderTest extends TestCase
     {
         return Application::configure(static::applicationBasePath())
             ->booting(static fn (Application $app) => $app->register(ReceiverPatternServiceProvider::class))
-            ->withRouting(using: function (): void {
+            ->withRouting(using: function (Application $app): void {
                 static::$loaded[] = 'application';
+                $app->register(new class($app) extends ServiceProvider {
+                    public function boot(): void
+                    {
+                        RouteServiceProviderTest::$loaded[] = 'route provider';
+                    }
+                });
 
                 Route::any('{path}', fn () => 'application')->where('path', '.*');
             })
@@ -86,7 +92,7 @@ class RouteServiceProviderTest extends TestCase
 
     public function testCallbacksRunInRegistrationOrderBeforeTheApplicationRoutes(): void
     {
-        $this->assertSame(['first callback', 'second callback', 'application'], static::$loaded);
+        $this->assertSame(['first callback', 'second callback', 'application', 'route provider'], static::$loaded);
     }
 }
 

@@ -39,12 +39,13 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['beforeLoadingRoutes() was removed. Inject Routing and call beforeLoadingRoutes().', 48],
             ['flushState() was removed. Create a fresh application. Bootstrap settings belong to the application.', 50],
             ['setRootControllerNamespace() was removed. Use a fully qualified controller class in action().', 51],
-            ['alreadyExists() was removed. Use queueFile() to check for collisions before writing.', 56],
-            ['resolveStubPath() was removed. Pass the shipped file to $paths->stub().', 57],
-            ['pathsToPublish() was removed. Inject ProviderRegistrations and call pathsToPublish().', 62],
-            ['dontUpdateMigrationDates() was removed. Set database.migrations.update_date_on_publish to false before providers boot.', 64],
-            ['resolveEventsUsing() was removed. Bind the events dispatcher on the test application.', 65],
-            ['publishableMigrationPaths() was removed. Use ProviderRegistrations::updatesMigrationDates($source).', 66],
+            ['explicitApplicationBasePath() was removed. Testbench reads APP_BASE_PATH at startup. Use $app->basePath() for the active directory.', 52],
+            ['alreadyExists() was removed. Use queueFile() to check for collisions before writing.', 57],
+            ['resolveStubPath() was removed. Pass the shipped file to $paths->stub().', 58],
+            ['pathsToPublish() was removed. Inject ProviderRegistrations and call pathsToPublish().', 63],
+            ['dontUpdateMigrationDates() was removed. Set database.migrations.update_date_on_publish to false before providers boot.', 65],
+            ['resolveEventsUsing() was removed. Bind the events dispatcher on the test application.', 66],
+            ['publishableMigrationPaths() was removed. Use ProviderRegistrations::updatesMigrationDates($source).', 67],
         ]);
     }
 
