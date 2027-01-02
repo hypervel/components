@@ -51,11 +51,12 @@ class StorageCommandTest extends TestCase
         $this->assertTrue(is_link($this->app->publicPath('storage')));
     }
 
-    public function testStorageLinkFailsWhenLinkAlreadyExists(): void
+    public function testStorageLinkAcceptsAnExistingCorrectLink(): void
     {
         $this->artisan('storage:link')->assertSuccessful();
 
         $this->artisan('storage:link')
+            ->assertSuccessful()
             ->assertOutputContains('already exists');
     }
 
@@ -92,9 +93,37 @@ class StorageCommandTest extends TestCase
 
         $this->artisan('storage:link')
             ->assertOutputContains('already exists')
-            ->assertSuccessful();
+            ->assertFailed();
 
         $this->assertTrue(is_link($link));
+    }
+
+    public function testRelativeLinkToUnmountedStorageIsAcceptedThroughAReleaseSymlink(): void
+    {
+        $release = $this->app->basePath('current');
+        symlink($this->app->basePath(), $release);
+
+        try {
+            config(['filesystems.links' => [$this->app->publicPath('storage') => $release . '/storage/missing']]);
+            symlink('../storage/missing', $this->app->publicPath('storage'));
+
+            $this->artisan('storage:link')->assertSuccessful();
+        } finally {
+            unlink($release);
+        }
+    }
+
+    public function testStorageLinkReportsAllBlockingPathsEvenWithForce(): void
+    {
+        $directory = $this->app->publicPath();
+        $file = $this->app->basePath('composer.json');
+        $target = $this->app->storagePath('app/public');
+        config(['filesystems.links' => [$directory => $target, $file => $target]]);
+
+        $this->artisan('storage:link', ['--force' => true])
+            ->assertFailed()
+            ->assertOutputContains('[public] already exists')
+            ->assertOutputContains('[composer.json] already exists');
     }
 
     public function testStorageLinkReplacesBrokenSymlinkWithForce(): void

@@ -5,32 +5,25 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Contracts\View\View as ViewContract;
-use Hypervel\Support\Facades\View as ViewFacade;
+use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Support\MessageBag;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\TestComponent;
 use Hypervel\Testing\TestView;
 use Hypervel\View\Component;
-use RuntimeException;
-
-use function file_put_contents;
-use function in_array;
-use function pathinfo;
-use function strlen;
-use function sys_get_temp_dir;
+use Hypervel\View\Factory;
 
 trait InteractsWithViews
 {
     /**
      * Create a new TestView from the given view.
      *
+     * @param view-string $view
      * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
      */
     protected function view(string $view, Arrayable|array $data = []): TestView
     {
-        // @phpstan-ignore argument.type (the test names the view)
-        return new TestView(view($view, $data));
+        return new TestView($this->app->make(ViewFactory::class)->make($view, $data));
     }
 
     /**
@@ -40,36 +33,7 @@ trait InteractsWithViews
      */
     protected function blade(string $template, Arrayable|array $data = []): TestView
     {
-        $tempDirectory = sys_get_temp_dir();
-
-        if (! in_array($tempDirectory, ViewFacade::getFinder()->getPaths())) {
-            ViewFacade::addLocation(sys_get_temp_dir());
-        }
-
-        $placeholder = @tempnam($tempDirectory, 'hypervel-blade');
-
-        if ($placeholder === false) {
-            throw new RuntimeException('Unable to create a temporary Blade view file.');
-        }
-
-        $tempFileInfo = pathinfo($placeholder);
-        $tempFile = $tempFileInfo['dirname'] . '/' . $tempFileInfo['filename'] . '.blade.php';
-
-        try {
-            if (@file_put_contents($placeholder, $template) !== strlen($template)) {
-                throw new RuntimeException('Unable to write the complete temporary Blade view.');
-            }
-
-            if (! @rename($placeholder, $tempFile)) {
-                throw new RuntimeException("Unable to move the temporary Blade view to [{$tempFile}].");
-            }
-
-            // @phpstan-ignore argument.type (the temporary view was created above)
-            return new TestView(view($tempFileInfo['filename'], $data));
-        } finally {
-            @unlink($placeholder);
-            @unlink($tempFile);
-        }
+        return new TestView($this->app->make(Factory::class)->uncachedView($template, $data));
     }
 
     /**
@@ -87,13 +51,7 @@ trait InteractsWithViews
 
         $component = $this->app->make($componentClass, $data);
 
-        $view = value($component->resolveView(), $data);
-
-        $view = $view instanceof ViewContract
-            ? $view->with($component->data())
-            : view($view, $component->data());
-
-        return new TestComponent($component, $view);
+        return new TestComponent($component, $this->app->make(Factory::class)->renderComponentInstance($component));
     }
 
     /**
@@ -104,7 +62,7 @@ trait InteractsWithViews
      */
     protected function withViewErrors(array $errors, string $key = 'default'): static
     {
-        ViewFacade::share('errors', (new ViewErrorBag)->put($key, new MessageBag($errors)));
+        $this->app->make(ViewFactory::class)->share('errors', (new ViewErrorBag)->put($key, new MessageBag($errors)));
 
         return $this;
     }

@@ -122,7 +122,7 @@ class ModuleMap
         if ($module !== null) {
             $isTest = str_starts_with($path, $module->path('tests') . DIRECTORY_SEPARATOR);
         } else {
-            $this->testsPath ??= $this->resolvePath($this->getContainer()->make(Application::class)->basePath('tests'));
+            $this->testsPath ??= $this->resolvePath($this->getContainer()->make(Application::class)->projectPath('tests'));
             $isTest = str_starts_with($path, $this->testsPath . DIRECTORY_SEPARATOR);
         }
 
@@ -139,6 +139,7 @@ class ModuleMap
         if ($registry !== $this->cachedRegistry) {
             $this->cachedRegistry = $registry;
             $this->files = [];
+            $this->testsPath = null;
         }
 
         return $registry;

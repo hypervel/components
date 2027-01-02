@@ -247,7 +247,7 @@ class RefreshTokenGrantTest extends PassportTestCase
 
         $json = $this->getJson('/foo', [
             'Authorization' => $newToken['token_type'] . ' ' . $newToken['access_token'],
-        ])->assertOk();
+        ])->assertOk()->json();
 
         $this->assertSame(['read', 'delete'], $json['oauth_scopes']);
 

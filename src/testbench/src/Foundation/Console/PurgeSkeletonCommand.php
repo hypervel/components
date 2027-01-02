@@ -86,10 +86,10 @@ class PurgeSkeletonCommand extends Command
         ))->handle(
             (new LazyCollection(function () use ($filesystem) {
                 yield $this->hypervel->databasePath('database.sqlite');
-                yield $filesystem->glob(glob_quote($this->hypervel->basePath('routes')) . '/testbench-*.php') ?: [];
-                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('app/public')) . '/*') ?: [];
-                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('app')) . '/*') ?: [];
-                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('framework/sessions')) . '/*') ?: [];
+                yield $filesystem->glob(glob_quote($this->hypervel->basePath('routes')) . '/testbench-*.php');
+                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('app/public')) . '/*');
+                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('app')) . '/*');
+                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('framework/sessions')) . '/*');
             }))->flatten()
         ));
 
@@ -100,7 +100,7 @@ class PurgeSkeletonCommand extends Command
         ))->handle(
             (new LazyCollection($files))
                 ->map(fn (string $file) => str_contains($file, '*')
-                    ? ($filesystem->glob(join_paths(glob_quote($this->hypervel->basePath()), $file)) ?: [])
+                    ? $filesystem->glob(join_paths(glob_quote($this->hypervel->basePath()), $file))
                     : $this->hypervel->basePath($file))
                 ->flatten()
         ));
@@ -112,7 +112,7 @@ class PurgeSkeletonCommand extends Command
         ))->handle(
             (new Collection($directories))
                 ->map(fn (string $directory) => str_contains($directory, '*')
-                    ? ($filesystem->glob(join_paths(glob_quote($this->hypervel->basePath()), $directory)) ?: [])
+                    ? $filesystem->glob(join_paths(glob_quote($this->hypervel->basePath()), $directory))
                     : $this->hypervel->basePath($directory))
                 ->flatten()
         ));

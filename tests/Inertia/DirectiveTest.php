@@ -27,7 +27,7 @@ class DirectiveTest extends TestCase
      */
     protected function renderView(string $contents, array $data = []): string
     {
-        return Blade::render($contents, $data, true);
+        return Blade::renderUncached($contents, $data);
     }
 
     public function testInertiaDirectiveRendersTheRootElement(): void

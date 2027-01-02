@@ -8,9 +8,9 @@ return [
     | Module Location
     |--------------------------------------------------------------------------
     |
-    | This is the directory, relative to the application's base path, that
-    | holds your application's modules. The "make:module" command creates
-    | new modules here, and "module:sync" installs the modules it finds.
+    | The modules directory is relative to the Composer project root.
+    | The "make:module" command creates modules here, and "module:sync"
+    | installs the modules it finds.
     |
     */
 

@@ -10,9 +10,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function file_exists;
+use function dirname;
 use function Hypervel\Prompts\confirm;
-use function trim;
 
 class MakeAgentCommand extends GeneratorCommand
 {
@@ -43,20 +42,10 @@ class MakeAgentCommand extends GeneratorCommand
     protected function getStub(): string
     {
         if ($this->option('structured')) {
-            return $this->resolveStubPath('/stubs/structured-agent.stub');
+            return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/structured-agent.stub');
         }
 
-        return $this->resolveStubPath('/stubs/agent.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . '/../../../' . $stub;
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/agent.stub');
     }
 
     /**

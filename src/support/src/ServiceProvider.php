@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Closure;
-use Hypervel\Console\Application as Artisan;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
@@ -15,24 +14,26 @@ use Hypervel\Di\ClassMap\ClassMapManager;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Exceptions\ManualProviderUpdateRequired;
 use Hypervel\View\Compilers\CompilerInterface;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
-use function array_intersect_key;
-use function array_key_exists;
-use function array_keys;
+use function array_map;
 use function array_merge;
 use function array_replace_recursive;
-use function array_unique;
 use function clearstatcache;
 use function file_exists;
 use function func_get_args;
+use function func_num_args;
 use function function_exists;
+use function implode;
 use function is_array;
 use function is_dir;
 use function is_null;
 use function is_string;
+use function ltrim;
 use function opcache_invalidate;
 use function realpath;
 
@@ -50,6 +51,9 @@ abstract class ServiceProvider
      */
     public int $priority = 0;
 
+    /** @var list<string|SymfonyCommand> */
+    private array $providedCommands = [];
+
     /**
      * All of the registered booting callbacks.
      *
@@ -63,48 +67,6 @@ abstract class ServiceProvider
      * @var list<Closure>
      */
     protected array $bootedCallbacks = [];
-
-    /**
-     * The paths that should be published.
-     *
-     * @var array<string, array<string, string>>
-     */
-    public static array $publishes = [];
-
-    /**
-     * The paths that should be published by group.
-     *
-     * @var array<string, array<string, string>>
-     */
-    public static array $publishGroups = [];
-
-    /**
-     * The migration paths available for publishing.
-     *
-     * @var array<int, string>
-     */
-    protected static array $publishableMigrationPaths = [];
-
-    /**
-     * Commands that should be run during the "optimize" command.
-     *
-     * @var array<string, string>
-     */
-    public static array $optimizeCommands = [];
-
-    /**
-     * Commands that should be run during the "optimize:clear" command.
-     *
-     * @var array<string, string>
-     */
-    public static array $optimizeClearCommands = [];
-
-    /**
-     * Commands that should be run during the "reload" command.
-     *
-     * @var array<string, string>
-     */
-    public static array $reloadCommands = [];
 
     /**
      * Create a new service provider instance.
@@ -352,227 +314,75 @@ abstract class ServiceProvider
     }
 
     /**
-     * Register migration paths to be published by the publish command.
-     *
      * @param array<string, string> $paths
+     * @param null|list<string>|string $groups
      */
-    protected function publishesMigrations(array $paths, mixed $groups = null): void
+    protected function publishesMigrations(array $paths, array|string|null $groups = null): void
     {
-        $this->publishes($paths, $groups);
-
-        if ($this->app->make('config')->boolean('database.migrations.update_date_on_publish', false)) {
-            static::$publishableMigrationPaths = array_unique(
-                array_merge(
-                    static::$publishableMigrationPaths,
-                    array_keys($paths)
-                )
-            );
-        }
-    }
-
-    /**
-     * Register paths to be published by the publish command.
-     *
-     * @param array<string, string> $paths
-     */
-    protected function publishes(array $paths, mixed $groups = null): void
-    {
-        $this->ensurePublishArrayInitialized($class = static::class);
-
-        static::$publishes[$class] = array_merge(static::$publishes[$class], $paths);
-
-        foreach ((array) $groups as $group) {
-            $this->addPublishGroup($group, $paths);
-        }
-    }
-
-    /**
-     * Ensure the publish array for the service provider is initialized.
-     */
-    protected function ensurePublishArrayInitialized(string $class): void
-    {
-        if (! array_key_exists($class, static::$publishes)) {
-            static::$publishes[$class] = [];
-        }
-    }
-
-    /**
-     * Add a publish group / tag to the service provider.
-     *
-     * @param array<string, string> $paths
-     */
-    protected function addPublishGroup(string $group, array $paths): void
-    {
-        if (! array_key_exists($group, static::$publishGroups)) {
-            static::$publishGroups[$group] = [];
-        }
-
-        static::$publishGroups[$group] = array_merge(
-            static::$publishGroups[$group],
-            $paths
+        $this->app->make(ProviderRegistrations::class)->publish(
+            static::class,
+            $paths,
+            $groups,
+            updateMigrationDates: $this->app->make('config')->boolean('database.migrations.update_date_on_publish', false),
         );
     }
 
     /**
-     * Get the paths to publish.
-     *
-     * @return array<string, string>
+     * @param array<string, string> $paths
+     * @param null|list<string>|string $groups
      */
-    public static function pathsToPublish(?string $provider = null, ?string $group = null): array
+    protected function publishes(array $paths, array|string|null $groups = null): void
     {
-        if (! is_null($paths = static::pathsForProviderOrGroup($provider, $group))) {
-            return $paths;
+        $this->app->make(ProviderRegistrations::class)->publish(static::class, $paths, $groups);
+    }
+
+    /**
+     * Return false if the bootstrap file is missing.
+     *
+     * @throws ManualProviderUpdateRequired if the file does not return a literal list of provider classes
+     */
+    public static function addProviderToBootstrapFile(string $provider, string $path): bool
+    {
+        return self::updateBootstrapProviders($path, add: ltrim($provider, '\\'));
+    }
+
+    /**
+     * Return false if the bootstrap file is missing.
+     *
+     * @param list<string>|string $providersToRemove
+     * @throws ManualProviderUpdateRequired if the file does not return a literal list of provider classes
+     */
+    public static function removeProviderFromBootstrapFile(string|array $providersToRemove, string $path): bool
+    {
+        if (func_num_args() > 2) {
+            throw new InvalidArgumentException('Pass exact provider class names without a strict flag.');
         }
 
-        return (new Collection(static::$publishes))->reduce(function ($paths, $p) {
-            return array_merge($paths, $p);
-        }, []);
+        return self::updateBootstrapProviders($path, remove: array_map(
+            static fn (string $provider): string => ltrim($provider, '\\'),
+            (array) $providersToRemove,
+        ));
     }
 
-    /**
-     * Get the paths for the provider or group (or both).
-     *
-     * Returns null when no filter is specified, allowing caller to fall back to all paths.
-     * Returns empty array when a filter is specified but not found.
-     *
-     * @return null|array<string, string>
-     */
-    protected static function pathsForProviderOrGroup(?string $provider, ?string $group): ?array
+    /** @param list<string> $remove */
+    private static function updateBootstrapProviders(string $path, ?string $add = null, array $remove = []): bool
     {
-        if ($provider !== null && $group !== null) {
-            return static::pathsForProviderAndGroup($provider, $group);
-        }
-        if ($group !== null && array_key_exists($group, static::$publishGroups)) {
-            return static::$publishGroups[$group];
-        }
-        if ($provider !== null && array_key_exists($provider, static::$publishes)) {
-            return static::$publishes[$provider];
-        }
-
-        // Only null omits a filter. A filter that matches nothing publishes nothing.
-        return $provider !== null || $group !== null ? [] : null;
-    }
-
-    /**
-     * Get the paths for the provider and group.
-     *
-     * @return array<string, string>
-     */
-    protected static function pathsForProviderAndGroup(string $provider, string $group): array
-    {
-        if (! empty(static::$publishes[$provider]) && ! empty(static::$publishGroups[$group])) {
-            return array_intersect_key(static::$publishes[$provider], static::$publishGroups[$group]);
-        }
-
-        return [];
-    }
-
-    /**
-     * Get the service providers available for publishing.
-     *
-     * @return list<string>
-     */
-    public static function publishableProviders(): array
-    {
-        return array_keys(static::$publishes);
-    }
-
-    /**
-     * Get the migration paths available for publishing.
-     *
-     * @return array<int, string>
-     */
-    public static function publishableMigrationPaths(): array
-    {
-        return static::$publishableMigrationPaths;
-    }
-
-    /**
-     * Get the groups available for publishing.
-     *
-     * @return list<string>
-     */
-    public static function publishableGroups(): array
-    {
-        return array_keys(static::$publishGroups);
-    }
-
-    /**
-     * Add a provider to the bootstrap provider configuration file.
-     */
-    public static function addProviderToBootstrapFile(string $provider, ?string $path = null): bool
-    {
-        $path ??= app()->getBootstrapProvidersPath();
-
         if (! file_exists($path)) {
             return false;
         }
 
         $path = realpath($path) ?: $path;
+        $source = (new Filesystem)->get($path);
+        $updated = BootstrapProviderFile::edit($source, $add, $remove);
 
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, true);
+        if ($updated === null) {
+            $action = $add !== null ? "Add [{$add}] to" : 'Remove [' . implode(', ', $remove) . '] from';
+            throw new ManualProviderUpdateRequired("{$action} [{$path}] manually. Only literal lists of provider class constants can be edited automatically.");
         }
 
-        $providers = (new Collection(require $path))
-            ->merge([$provider])
-            ->unique()
-            ->sort()
-            ->values()
-            ->map(fn ($p) => '    ' . $p . '::class,')
-            ->implode(PHP_EOL);
-
-        $content = '<?php
-
-return [
-' . $providers . '
-];';
-
-        static::replaceBootstrapProviderFile($path, $content . PHP_EOL);
-
-        return true;
-    }
-
-    /**
-     * Remove a provider from the bootstrap provider file.
-     *
-     * @param array<int, string>|string $providersToRemove
-     */
-    public static function removeProviderFromBootstrapFile(string|array $providersToRemove, ?string $path = null, bool $strict = false): bool
-    {
-        $path ??= app()->getBootstrapProvidersPath();
-
-        if (! file_exists($path)) {
-            return false;
+        if ($updated !== $source) {
+            self::replaceBootstrapProviderFile($path, $updated);
         }
-
-        $path = realpath($path) ?: $path;
-
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, true);
-        }
-
-        $providersToRemove = Arr::wrap($providersToRemove);
-
-        $providers = (new Collection(require $path))
-            ->unique()
-            ->sort()
-            ->values()
-            ->when(
-                $strict,
-                static fn (Collection $providerCollection): Collection => $providerCollection->diff($providersToRemove),
-                static fn (Collection $providerCollection): Collection => $providerCollection->reject(fn (string $p): bool => Str::contains($p, $providersToRemove))
-            )
-            ->map(fn (string $p): string => '    ' . $p . '::class,')
-            ->implode(PHP_EOL);
-
-        $content = '<?php
-
-return [
-' . $providers . '
-];';
-
-        static::replaceBootstrapProviderFile($path, $content . PHP_EOL);
 
         return true;
     }
@@ -582,15 +392,7 @@ return [
      */
     protected function optimizes(?string $optimize = null, ?string $clear = null, ?string $key = null): void
     {
-        $key = $this->getProviderKey($key);
-
-        if ($optimize) {
-            static::$optimizeCommands[$key] = $optimize;
-        }
-
-        if ($clear) {
-            static::$optimizeClearCommands[$key] = $clear;
-        }
+        $this->app->make(ProviderRegistrations::class)->optimize($this->getProviderKey($key), $optimize, $clear);
     }
 
     /**
@@ -598,9 +400,7 @@ return [
      */
     protected function reloads(string $reload, ?string $key = null): void
     {
-        $key = $this->getProviderKey($key);
-
-        static::$reloadCommands[$key] = $reload;
+        $this->app->make(ProviderRegistrations::class)->reload($this->getProviderKey($key), $reload);
     }
 
     /**
@@ -626,16 +426,25 @@ return [
     /**
      * Register the package's custom Artisan commands.
      *
-     * The commands are added to every later console application the worker creates.
+     * Already constructed consoles do not see commands registered later.
      *
      * @param array<array-key, string|SymfonyCommand> $commands
      */
     #[BootOnly]
     public function commands(array $commands): void
     {
-        Artisan::starting(function ($artisan) use ($commands) {
-            $artisan->resolveCommands($commands);
-        });
+        foreach ($commands as $command) {
+            $this->providedCommands[] = $command;
+        }
+    }
+
+    /**
+     * @internal
+     * @return list<string|SymfonyCommand>
+     */
+    final public function providedCommands(): array
+    {
+        return $this->providedCommands;
     }
 
     /**
@@ -698,18 +507,5 @@ return [
     public static function defaultProviders(): DefaultProviders
     {
         return new DefaultProviders;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$publishes = [];
-        static::$publishGroups = [];
-        static::$publishableMigrationPaths = [];
-        static::$optimizeCommands = [];
-        static::$optimizeClearCommands = [];
-        static::$reloadCommands = [];
     }
 }

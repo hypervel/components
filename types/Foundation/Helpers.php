@@ -76,7 +76,7 @@ assertType('Hypervel\Contracts\Validation\Validator', validator(null));
 assertType('Hypervel\Contracts\Validation\Validator', validator(rules: ['name' => 'required']));
 
 assertType('Hypervel\View\Factory', view());
-assertType('Hypervel\Contracts\View\View', view('welcome'));
+assertType('Hypervel\Contracts\View\View', view('hypervel-exceptions::404'));
 assertType('Hypervel\Contracts\View\View', view(null));
 assertType('Hypervel\Contracts\View\View', view(data: []));
 

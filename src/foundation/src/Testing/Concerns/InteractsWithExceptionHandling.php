@@ -11,19 +11,20 @@ use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\Testing\Assert;
-use Hypervel\Validation\ValidationException;
+use InvalidArgumentException;
+use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\IncompleteTest;
+use PHPUnit\Framework\SkippedTest;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function is_a;
 use function sprintf;
+use function str_contains;
 
 trait InteractsWithExceptionHandling
 {
     use ReflectsClosures;
-
-    /**
-     * The original exception handler.
-     */
-    protected ?ExceptionHandler $originalExceptionHandler = null;
 
     /**
      * Restore exception handling.
@@ -32,33 +33,17 @@ trait InteractsWithExceptionHandling
      */
     protected function withExceptionHandling(): static
     {
-        if ($this->originalExceptionHandler !== null) {
-            $this->replaceExceptionHandler(app(ExceptionHandler::class), $this->originalExceptionHandler);
-            $this->originalExceptionHandler = null;
+        if (! $this->app->resolved(ExceptionHandler::class)) {
+            return $this;
+        }
+
+        $current = $this->app->make(ExceptionHandler::class);
+        $handler = $current instanceof ExceptionHandlerFake ? $current->handler() : $current;
+        if ($handler instanceof PassthroughExceptionHandler) {
+            $this->replaceExceptionHandler($current, $handler->originalHandler);
         }
 
         return $this;
-    }
-
-    /**
-     * Only handle the given exceptions via the exception handler.
-     *
-     * @param list<class-string<Throwable>> $exceptions
-     * @return $this
-     */
-    protected function handleExceptions(array $exceptions): static
-    {
-        return $this->withoutExceptionHandling($exceptions);
-    }
-
-    /**
-     * Only handle validation exceptions via the exception handler.
-     *
-     * @return $this
-     */
-    protected function handleValidationExceptions(): static
-    {
-        return $this->handleExceptions([ValidationException::class]);
     }
 
     /**
@@ -69,15 +54,11 @@ trait InteractsWithExceptionHandling
      */
     protected function withoutExceptionHandling(array $except = []): static
     {
-        $currentExceptionHandler = app(ExceptionHandler::class);
-        $this->originalExceptionHandler ??= $currentExceptionHandler instanceof ExceptionHandlerFake
-            ? $currentExceptionHandler->handler()
-            : $currentExceptionHandler;
+        $current = $this->app->make(ExceptionHandler::class);
+        $handler = $current instanceof ExceptionHandlerFake ? $current->handler() : $current;
+        $original = $handler instanceof PassthroughExceptionHandler ? $handler->originalHandler : $handler;
 
-        // @TODO: Inline the anonymous class once PHPStan reads PHPDoc on anonymous classes declared in traits used from other files.
-        $exceptionHandler = new PassthroughExceptionHandler($this->originalExceptionHandler, $except);
-
-        $this->replaceExceptionHandler($currentExceptionHandler, $exceptionHandler);
+        $this->replaceExceptionHandler($current, new PassthroughExceptionHandler($original, $except));
 
         return $this;
     }
@@ -96,65 +77,54 @@ trait InteractsWithExceptionHandling
     }
 
     /**
-     * Assert that the given callback throws an exception with the given message when invoked.
+     * @template TException of Throwable
      *
-     * @param class-string<Throwable>|Closure(Throwable): bool $expectedClass
+     * @param class-string<TException>|Closure(TException): bool $expectedClass
      * @return $this
      */
-    protected function assertThrows(Closure $test, string|Closure $expectedClass = Throwable::class, ?string $expectedMessage = null): static
+    protected function assertThrows(Closure $test, string|Closure $expectedClass, ?string $expectedMessage = null): static
     {
+        if ($expectedMessage === '') {
+            throw new InvalidArgumentException('Use an exception predicate to check for an empty message.');
+        }
+
         if ($expectedClass instanceof Closure) {
-            $expectedClassCallback = $expectedClass;
-            $expectedClass = $this->firstClosureParameterType($expectedClass);
+            $predicate = $expectedClass;
+            /** @var class-string<TException> $type */
+            $type = $this->firstClosureParameterType($predicate);
         } else {
-            $expectedClassCallback = null;
+            $predicate = null;
+            $type = $expectedClass;
         }
 
         try {
             $test();
-
-            $thrown = false;
         } catch (Throwable $exception) {
-            $thrown = $exception instanceof $expectedClass && ($expectedClassCallback === null || $expectedClassCallback($exception));
+            if ($exception instanceof SkippedTest
+                || $exception instanceof IncompleteTest
+                || ($exception instanceof AssertionFailedError && ! is_a($type, AssertionFailedError::class, true))
+                // @phpstan-ignore hypervel.cancellation.exactType (tests can inspect an exception wrapping cancellation)
+                || ($exception instanceof CanceledException && ! is_a($type, CanceledException::class, true))
+            ) {
+                throw $exception;
+            }
 
-            $actualMessage = $exception->getMessage();
+            $failure = match (true) {
+                ! $exception instanceof $type => sprintf('Expected %s, got %s.', $type, $exception::class),
+                $predicate !== null && $predicate($exception) !== true => "The predicate rejected the thrown {$type}.",
+                $expectedMessage !== null && ! str_contains($exception->getMessage(), $expectedMessage) => "The exception message did not contain [{$expectedMessage}].",
+                default => null,
+            };
+
+            if ($failure !== null) {
+                throw new AssertionFailedError($failure, 0, $exception);
+            }
+
+            $this->addToAssertionCount(1);
+
+            return $this;
         }
 
-        Assert::assertTrue(
-            $thrown,
-            sprintf('Failed asserting that exception of type "%s" was thrown.', $expectedClass)
-        );
-
-        if (isset($expectedMessage)) {
-            Assert::assertStringContainsString($expectedMessage, $actualMessage);
-        }
-
-        return $this;
-    }
-
-    /**
-     * Assert that the given callback does not throw an exception.
-     *
-     * @return $this
-     */
-    protected function assertDoesntThrow(Closure $test): static
-    {
-        try {
-            $test();
-
-            $thrown = false;
-        } catch (Throwable $exception) {
-            $thrown = true;
-
-            $exceptionClass = $exception::class;
-            $exceptionMessage = $exception->getMessage();
-        }
-
-        Assert::assertFalse(
-            $thrown,
-            sprintf('Unexpected exception of type %s with message %s was thrown.', $exceptionClass ?? null, $exceptionMessage ?? null)
-        );
-
-        return $this;
+        Assert::fail("Expected {$type}, but nothing was thrown.");
     }
 }

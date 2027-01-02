@@ -16,13 +16,13 @@ use Hypervel\Redis\RedisManager;
 use Hypervel\Routing\Contracts\CallableDispatcher;
 use Hypervel\Routing\Contracts\ControllerDispatcher;
 use Hypervel\Sentry\SentryServiceProvider;
-use Hypervel\Sentry\Tracing\ViewEngineDecorator;
 use Hypervel\Tests\Sentry\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionProperty;
 
+use function array_any;
 use function array_filter;
 use function array_key_exists;
 use function array_values;
@@ -53,12 +53,12 @@ if (! class_exists(TestCase::class)) {
 class SentryInstrumentationInventory extends TestCase
 {
     private const array BREADCRUMB_TOGGLES = [
-        'logs', 'cache', 'storage', 'sql_queries', 'sql_bindings', 'sql_transactions',
+        'logs', 'cache', 'storage', 'sql_queries', 'sql_transactions',
         'queue_info', 'command_info', 'http_client_requests', 'notifications',
     ];
 
     private const array TRACING_TOGGLES = [
-        'queue_job_transactions', 'queue_jobs', 'sql_queries', 'sql_bindings', 'sql_origin', 'views',
+        'queue_job_transactions', 'queue_jobs', 'sql_queries', 'sql_origin', 'views',
         'http_client_requests', 'http_client_requests_origin', 'cache', 'storage', 'redis_origin',
         'notifications', 'missing_routes', 'continue_after_response',
         'gen_ai', 'gen_ai_invoke_agent', 'gen_ai_chat', 'gen_ai_execute_tool', 'gen_ai_embeddings', 'gen_ai_evaluate',
@@ -114,6 +114,7 @@ class SentryInstrumentationInventory extends TestCase
         $handler = new MockHandler([new Response]);
         (new Client(['handler' => $handler]))->get('https://example.com');
 
+        $views = $this->app->make('view');
         $inventory = [
             'name' => $this->dataName(),
             'listeners' => $listeners,
@@ -125,7 +126,10 @@ class SentryInstrumentationInventory extends TestCase
             'after_created_callbacks' => count((new ReflectionProperty(Coroutine::class, 'afterCreatedCallbacks'))->getValue()),
             'callable_dispatcher' => $this->app->make(CallableDispatcher::class)::class,
             'controller_dispatcher' => $this->app->make(ControllerDispatcher::class)::class,
-            'blade_engine_decorated' => $this->app->make('view.engine.resolver')->resolve('blade') instanceof ViewEngineDecorator,
+            'view_observer_registered' => array_any(
+                (new ReflectionProperty($views, 'renderingObservers'))->getValue($views),
+                $this->isSentryListener(...),
+            ),
             'redis_events_override' => (new ReflectionProperty(RedisConfig::class, 'eventsOverride'))->getValue($redisConfig),
         ];
 
@@ -136,7 +140,7 @@ class SentryInstrumentationInventory extends TestCase
             $this->assertSame([], $inventory['middleware']);
             $this->assertFalse($inventory['guzzle_instrumentation']);
             $this->assertSame(0, $inventory['after_created_callbacks']);
-            $this->assertFalse($inventory['blade_engine_decorated']);
+            $this->assertFalse($inventory['view_observer_registered']);
         }
     }
 
@@ -167,6 +171,7 @@ class SentryInstrumentationInventory extends TestCase
         foreach (self::TRACING_TOGGLES as $toggle) {
             yield "sampled, tracing.{$toggle} off" => [[...$sampled, "sentry.tracing.{$toggle}" => false]];
         }
+        yield 'sampled, database query data on' => [[...$sampled, 'sentry.data_collection' => ['database_query_data' => true]]];
         yield 'sampled, tracing.redis_commands on' => [[...$sampled, 'sentry.tracing.redis_commands' => true]];
     }
 

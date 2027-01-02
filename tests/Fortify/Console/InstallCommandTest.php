@@ -4,23 +4,32 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Fortify\Console;
 
+use Hypervel\Auth\Notifications\VerifyEmail;
 use Hypervel\Console\Command as HypervelCommand;
+use Hypervel\Contracts\Auth\MustVerifyEmail;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Fortify\Console\InstallCommand;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\FortifyServiceProvider;
 use Hypervel\Passkeys\Passkeys;
+use Hypervel\Support\Facades\Notification;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Workbench\App\Actions\Fortify\CreateNewUser;
+use Workbench\App\Actions\Fortify\UpdateUserProfileInformation;
+use Workbench\App\Models\User;
+use Workbench\Database\Factories\UserFactory;
 
 use function clearstatcache;
 use function dirname;
 use function glob;
+use function Hypervel\Testbench\default_migration_path;
 
 class InstallCommandTest extends TestCase
 {
@@ -101,6 +110,52 @@ class InstallCommandTest extends TestCase
 
         $providers = require $this->app->getBootstrapProvidersPath();
         $this->assertContains('App\Providers\FortifyServiceProvider', $providers);
+    }
+
+    public function testPublishedRegistrationCannotReturnAnUnsavedUser(): void
+    {
+        $this->installForWorkbenchUser();
+        require $this->app->path('Actions/Fortify/PasswordValidationRules.php');
+        require $this->app->path('Actions/Fortify/CreateNewUser.php');
+
+        User::creating(static fn (): bool => false);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('Registration was canceled.');
+        (new CreateNewUser)->create([
+            'name' => 'Ada',
+            'email' => 'ada@example.com',
+            'password' => 'test-password',
+            'password_confirmation' => 'test-password',
+        ]);
+    }
+
+    public function testPublishedProfileActionResetsVerificationOnlyWhenTheEmailChanges(): void
+    {
+        $this->installForWorkbenchUser();
+        require $this->app->path('Actions/Fortify/UpdateUserProfileInformation.php');
+
+        Notification::fake();
+        $action = new UpdateUserProfileInformation;
+        $user = User::forceCreate(UserFactory::new()->raw());
+        $action->update($user, ['name' => 'Changed', 'email' => $user->email]);
+        $this->assertTrue($user->refresh()->hasVerifiedEmail());
+
+        $action->update($user, ['name' => 'Changed', 'email' => 'changed@example.com']);
+        $this->assertFalse($user->refresh()->hasVerifiedEmail());
+        Notification::assertNothingSent();
+
+        $verified = VerificationRequiredUser::forceCreate(UserFactory::new()->raw());
+        $action->update($verified, ['name' => 'Other', 'email' => 'other@example.com']);
+        $this->assertFalse($verified->refresh()->hasVerifiedEmail());
+        Notification::assertSentToTimes($verified, VerifyEmail::class, 1);
+    }
+
+    private function installForWorkbenchUser(): void
+    {
+        $this->loadMigrationsFrom(default_migration_path());
+        (new ReflectionProperty($this->app, 'namespace'))->setValue($this->app, 'Workbench\App\\');
+        $this->artisan('fortify:install')->assertSuccessful();
     }
 
     public function testInstallCommandFailsWhenPublishingFails(): void
@@ -231,6 +286,11 @@ class InstallCommandTest extends TestCase
             ...$this->publishedFortifyMigrations(),
         ];
     }
+}
+
+final class VerificationRequiredUser extends User implements MustVerifyEmail
+{
+    protected ?string $table = 'users';
 }
 
 class FailingFortifyInstallCommand extends InstallCommand

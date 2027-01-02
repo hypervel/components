@@ -31,7 +31,7 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Routing\Router;
 use Hypervel\Session\Middleware\StartSession;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\TelescopeServiceProvider;
@@ -303,7 +303,7 @@ class TenancyServiceProviderTest extends TestCase
                 dirname(__DIR__, 2)
                 . '/src/tenancy/config/tenancy.php' => config_path('tenancy.php'),
             ],
-            ServiceProvider::pathsToPublish(
+            $this->app->make(ProviderRegistrations::class)->pathsToPublish(
                 TenancyServiceProvider::class,
                 'tenancy-config',
             ),

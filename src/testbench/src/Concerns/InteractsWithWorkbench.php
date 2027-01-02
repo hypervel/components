@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Testbench\Concerns;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Foundation\Application;
+use Hypervel\Foundation\Http\Kernel as HttpKernel;
 use Hypervel\Support\Arr;
-use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Workbench\Workbench;
 use Hypervel\Workbench\AuthServiceProvider;
@@ -31,7 +32,7 @@ trait InteractsWithWorkbench
      */
     public static function applicationBasePathUsingWorkbench(): ?string
     {
-        return Bootstrapper::explicitApplicationBasePath();
+        return Application::explicitBasePath();
     }
 
     /**
@@ -121,10 +122,10 @@ trait InteractsWithWorkbench
     protected function applicationHttpKernelUsingWorkbench(ApplicationContract $app): string
     {
         if (static::usesTestingConcern(WithWorkbench::class)) {
-            return Workbench::applicationHttpKernel() ?? \Hypervel\Testbench\Http\Kernel::class;
+            return Workbench::applicationHttpKernel() ?? HttpKernel::class;
         }
 
-        return \Hypervel\Testbench\Http\Kernel::class;
+        return HttpKernel::class;
     }
 
     /**

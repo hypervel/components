@@ -9,11 +9,9 @@ use Hypervel\Config\Repository as Config;
 use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Facade;
-use Hypervel\Support\Facades\File;
 use Hypervel\Testing\Concerns\TestViews;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
-use Hypervel\View\Compilers\BladeCompiler;
 use ReflectionMethod;
 use ReflectionProperty;
 
@@ -79,7 +77,7 @@ class TestViewsTest extends TestCase
     {
         Container::getInstance()->make(ParallelTesting::class)->resolveTokenUsing(fn () => '5');
 
-        $this->assertSame('/path/to/compiled/views/test_5', $this->getCompiledViewPath());
+        $this->assertSame('/path/to/compiled/views/test_5', Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
     }
 
     public function testCompiledViewPathTrimsTrailingSlash(): void
@@ -88,7 +86,7 @@ class TestViewsTest extends TestCase
 
         Container::getInstance()->make('config')->set('view.compiled', '/path/to/compiled/views/');
 
-        $this->assertSame('/path/to/compiled/views/test_3', $this->getCompiledViewPath());
+        $this->assertSame('/path/to/compiled/views/test_3', Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
     }
 
     public function testCompiledViewPathWithDifferentToken(): void
@@ -97,7 +95,7 @@ class TestViewsTest extends TestCase
 
         Container::getInstance()->make('config')->set('view.compiled', '/var/www/storage/views');
 
-        $this->assertSame('/var/www/storage/views/test_42', $this->getCompiledViewPath());
+        $this->assertSame('/var/www/storage/views/test_42', Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
     }
 
     public function testCompiledViewPathDoesNotReuseCustomPathFromPreviousCall(): void
@@ -106,11 +104,11 @@ class TestViewsTest extends TestCase
 
         Container::getInstance()->make('config')->set('view.compiled', '/custom/views');
 
-        $this->assertSame('/custom/views/test_1', $this->getCompiledViewPath());
+        $this->assertSame('/custom/views/test_1', Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
 
         Container::getInstance()->make('config')->set('view.compiled', '/path/to/compiled/views');
 
-        $this->assertSame('/path/to/compiled/views/test_1', $this->getCompiledViewPath());
+        $this->assertSame('/path/to/compiled/views/test_1', Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
     }
 
     public function testCompiledViewPathDoesNotDoubleAppendToken(): void
@@ -118,34 +116,14 @@ class TestViewsTest extends TestCase
         Container::getInstance()->make(ParallelTesting::class)->resolveTokenUsing(fn () => '1');
         Container::getInstance()->make('config')->set('view.compiled', '/path/to/compiled/views/test_1');
 
-        $this->assertSame('/path/to/compiled/views/test_1', $this->getCompiledViewPath());
+        $this->assertSame('/path/to/compiled/views/test_1', Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
     }
 
     public function testCompiledViewPathReturnsNullWhenEmpty(): void
     {
         Container::getInstance()->make('config')->set('view.compiled', '');
 
-        $this->assertNull($this->getCompiledViewPath());
-    }
-
-    public function testSwitchToCompiledViewPathUpdatesConfig(): void
-    {
-        $this->switchToCompiledViewPath('/new/compiled/path');
-
-        $this->assertSame('/new/compiled/path', Container::getInstance()->make('config')->get('view.compiled'));
-    }
-
-    public function testSwitchToCompiledViewPathUpdatesCompilerCachePath(): void
-    {
-        $container = Container::getInstance();
-        $compiler = new BladeCompiler($this->filesystem, '/original/path');
-
-        $container->instance('blade.compiler', $compiler);
-
-        $this->switchToCompiledViewPath('/new/compiled/path');
-
-        $this->assertSame('/new/compiled/path', $container->make('config')->get('view.compiled'));
-        $this->assertSame('/new/compiled/path', (new ReflectionProperty($compiler, 'cachePath'))->getValue($compiler));
+        $this->assertNull(Container::getInstance()->make(ParallelTesting::class)->compiledViewPath());
     }
 
     public function testTearDownProcessDeletesCompiledViewDirectory(): void
@@ -250,7 +228,6 @@ class TestViewsTest extends TestCase
         $container->make('config')->set('view.compiled', $compiled);
         $container->make(ParallelTesting::class)->resolveTokenUsing(fn () => $token);
         $container->instance('files', $files);
-        File::clearResolvedInstance();
         $instance = $this->makeTestViewsInstance();
 
         (new ReflectionMethod($instance, 'bootTestViews'))->invoke($instance);
@@ -277,29 +254,6 @@ class TestViewsTest extends TestCase
         } finally {
             restore_error_handler();
         }
-    }
-
-    /**
-     * Get the compiled view path for the current process.
-     */
-    protected function getCompiledViewPath(): ?string
-    {
-        $instance = $this->makeTestViewsInstance();
-
-        $method = new ReflectionMethod($instance, 'parallelSafeCompiledViewPath');
-
-        return $method->invoke($instance);
-    }
-
-    /**
-     * Switch to the given compiled view path.
-     */
-    protected function switchToCompiledViewPath(string $path): void
-    {
-        $instance = $this->makeTestViewsInstance();
-
-        $method = new ReflectionMethod($instance, 'switchToCompiledViewPath');
-        $method->invoke($instance, $path);
     }
 
     /**

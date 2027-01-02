@@ -6,13 +6,14 @@ namespace Hypervel\Tests\Saloon;
 
 use __PHP_Incomplete_Class;
 use GuzzleHttp\TransportSharing;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\OAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Saloon\SaloonManager;
 use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 
 use function dirname;
 
@@ -67,18 +68,19 @@ class SaloonServiceProviderTest extends TestCase
 
         $this->assertSame([
             $packageSource . 'config/saloon.php' => config_path('saloon.php'),
-        ], ServiceProvider::pathsToPublish(SaloonServiceProvider::class, 'saloon-config'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(SaloonServiceProvider::class, 'saloon-config'));
 
         $source = $packageSource . 'stubs/';
         $target = base_path('stubs/');
 
-        $this->assertSame([
-            $source . 'saloon.authenticator.stub' => $target . 'saloon.authenticator.stub',
-            $source . 'saloon.connector.stub' => $target . 'saloon.connector.stub',
-            $source . 'saloon.oauth-connector.stub' => $target . 'saloon.oauth-connector.stub',
-            $source . 'saloon.plugin.stub' => $target . 'saloon.plugin.stub',
-            $source . 'saloon.request.stub' => $target . 'saloon.request.stub',
-            $source . 'saloon.response.stub' => $target . 'saloon.response.stub',
-        ], ServiceProvider::pathsToPublish(SaloonServiceProvider::class, 'saloon-stubs'));
+        try {
+            $this->artisan('stub:publish')->assertSuccessful();
+            foreach (['authenticator', 'connector', 'oauth-connector', 'plugin', 'request', 'response'] as $type) {
+                $stub = "saloon.{$type}.stub";
+                $this->assertFileEquals($source . $stub, $target . $stub);
+            }
+        } finally {
+            (new Filesystem)->deleteDirectory($target);
+        }
     }
 }

@@ -18,6 +18,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Traits\Macroable;
+use Hypervel\View\Engines\BladeStringEngine;
 use Hypervel\View\Engines\EngineResolver;
 use InvalidArgumentException;
 use Throwable;
@@ -25,6 +26,7 @@ use Throwable;
 use function array_keys;
 use function array_merge;
 use function count;
+use function hash;
 use function is_array;
 use function str_ends_with;
 use function str_starts_with;
@@ -129,24 +131,30 @@ class Factory implements FactoryContract
     }
 
     /**
-     * Create a view for a source file that will be deleted after rendering.
-     *
-     * The view name must already be normalized. The path is unique to one render,
-     * so it is not kept in the engine cache.
-     *
-     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
-     *
+     * @param array<string, mixed> $data
      * @internal
      */
-    public function makeFromTemporaryFile(string $view, string $path, Arrayable|array $data = []): ViewContract
+    public function inlineView(string $template, array $data): ViewContract
     {
-        try {
-            return tap($this->viewInstance($view, $path, $this->parseData($data)), function ($view) {
-                $this->callCreator($view);
-            });
-        } finally {
-            unset($this->pathEngineCache[$path]);
-        }
+        [$name, $path] = $this->container->make('blade.compiler')->inlineViewSource($template);
+        $view = $this->viewInstance($name, $path, $data);
+        $this->callCreator($view);
+
+        return $view;
+    }
+
+    /**
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @internal
+     */
+    public function uncachedView(string $template, Arrayable|array $data): ViewContract
+    {
+        $name = '__components::' . hash('xxh128', $template);
+        $engine = new BladeStringEngine($this->container->make('blade.compiler'), $template);
+        $view = new View($this, $engine, $name, $name, $this->parseData($data));
+        $this->callCreator($view);
+
+        return $view;
     }
 
     /**
@@ -438,19 +446,18 @@ class Factory implements FactoryContract
     }
 
     /**
-     * Determine if the given once token has been rendered.
+     * Return true only for the first use of this ID in the current render.
      */
-    public function hasRenderedOnce(string $id): bool
+    public function markAsRenderedOnce(string $id): bool
     {
-        return isset(RenderState::existing()->renderedOnce[$id]);
-    }
+        $state = RenderState::current();
+        if (isset($state->renderedOnce[$id])) {
+            return false;
+        }
 
-    /**
-     * Mark the given once token as having been rendered.
-     */
-    public function markAsRenderedOnce(string $id): void
-    {
-        RenderState::current()->renderedOnce[$id] = true;
+        $state->renderedOnce[$id] = true;
+
+        return true;
     }
 
     /**
@@ -620,14 +627,6 @@ class Factory implements FactoryContract
     public function setFinder(ViewFinderInterface $finder): void
     {
         $this->finder = $finder;
-    }
-
-    /**
-     * Flush the cache of views located by the finder.
-     */
-    public function flushFinderCache(): void
-    {
-        $this->getFinder()->flush();
     }
 
     /**

@@ -6,7 +6,7 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Support\Collection;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Stringable;
 
 use function trim;
@@ -23,9 +23,11 @@ class OptimizeClearCommand extends Command
      */
     protected string $description = 'Remove the cached bootstrap files';
 
-    /**
-     * Execute the console command.
-     */
+    public function __construct(private readonly ProviderRegistrations $registrations)
+    {
+        parent::__construct();
+    }
+
     public function handle(): void
     {
         $this->components->info('Clearing cached bootstrap files.');
@@ -60,7 +62,7 @@ class OptimizeClearCommand extends Command
             'events' => 'event:clear',
             'routes' => 'route:clear',
             'views' => 'view:clear',
-            ...ServiceProvider::$optimizeClearCommands,
+            ...$this->registrations->optimizeClearCommands,
         ];
     }
 }

@@ -122,7 +122,7 @@ class ConsoleApplicationResolver
         // classes the boot need not load.
         foreach ($commands as $command) {
             foreach ($this->commandFiles[$command::class] ??= SourceFiles::forInstance($this->reflectionProvider, $this->reflectionProvider->getClass($command::class), Command::class) as $file) {
-                $scope->trackFileDependency($this->runtimeInputs->sourcePath($file));
+                $scope->trackFileDependency($file);
             }
         }
 
@@ -151,7 +151,7 @@ class ConsoleApplicationResolver
                 return $this->commands = $kernel->all();
             } catch (Throwable) {
                 // A command that cannot be resolved during analysis stops the kernel listing any. A
-                // standalone application still sees the commands registered through Artisan::starting().
+                // standalone application still sees provider commands.
             }
         }
 

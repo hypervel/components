@@ -609,7 +609,7 @@ If you would like to include a view without inheriting any variables from the pa
 ```
 
 > [!WARNING]
-> You should avoid using the `__DIR__` and `__FILE__` constants in your Blade views, since they will refer to the location of the cached, compiled view.
+> Avoid `__DIR__` and `__FILE__` in Blade. They refer to the compiled file or, for uncached strings, the PHP evaluator.
 
 <a name="rendering-views-for-collections"></a>
 #### Rendering Views for Collections
@@ -656,7 +656,7 @@ Since the `@once` directive is often used in conjunction with the `@push` or `@p
 @endPushOnce
 ```
 
-If you are pushing duplicate content from two separate Blade templates, you should provide a unique identifier as the second argument to the `@pushOnce` directive to ensure the content is only rendered once:
+Each directive runs once per location in the template. To share a block across templates, give both directives the same string ID. Use `@once($id)`, `@pushOnce($stack, $id)` or `@prependOnce($stack, $id)`. The ID expression runs once per visit.
 
 ```blade
 <!-- pie-chart.blade.php -->
@@ -1039,19 +1039,23 @@ Hypervel discovers these exclusions once per component class. To hide a variable
 <a name="component-attributes"></a>
 ### Component Attributes
 
-We've already examined how to pass data attributes to a component; however, sometimes you may need to specify additional HTML attributes, such as `class`, that are not part of the data required for a component to function. Typically, you want to pass these additional attributes down to the root element of the component template. For example, imagine we want to render an `alert` component like so:
-
-```blade
-<x-alert type="error" :message="$message" class="mt-4"/>
-```
-
-All of the attributes that are not part of the component's constructor will automatically be added to the component's "attribute bag". This attribute bag is automatically made available to the component via the `$attributes` variable. All of the attributes may be rendered within the component by echoing this variable:
+Blade evaluates tag expressions once in the caller's scope, before `shouldRender()`. Constructor parameters receive matching props. The remaining attributes go into the component's `$attributes` bag. Echo the bag on the HTML element that needs those attributes.
 
 ```blade
 <div {{ $attributes }}>
-    <!-- Component content -->
+    {{ $slot }}
 </div>
 ```
+
+A child component receives only the attributes you pass. Forward a single bag or select the keys the child needs.
+
+```blade
+<x-alert type="error" :message="$message" {{ $attributes->only(['id', 'class']) }} />
+```
+
+Explicit props and attributes take precedence over forwarded values, even when the explicit value is `null`. Use `$attributes->merge()` for defaults the caller can override. Classes and styles merge. Use trusted attribute names. Blade rejects malformed names, but a valid name like `onclick` can still run code.
+
+Pass raw values to bindings and `merge()`. A literal `title="A &amp; B"` and a binding `:title="$title"` with `$title = 'A & B'` both give `A & B` when read with `get('title')`. The bag escapes values when you print it as HTML. This includes markup from slots and `HtmlString` objects. Pass plain text for labels.
 
 > [!WARNING]
 > Using directives such as `@env` within component tags is not supported at this time. For example, `<x-alert :live="@env('production')"/>` will not be compiled.
@@ -1215,16 +1219,11 @@ By default, some keywords are reserved for Blade's internal use in order to rend
 <div class="content-list" markdown="1">
 
 - `data`
-- `flushCache`
 - `flushState`
-- `forgetBladeView`
 - `forgetComponentsResolver`
-- `forgetFactory`
-- `ignoredParameterNames`
 - `render`
 - `resolve`
 - `resolveComponentsUsing`
-- `resolveView`
 - `shouldRender`
 - `view`
 - `withAttributes`
@@ -1357,14 +1356,11 @@ To interact with slot attributes, you may access the `attributes` property of th
 <a name="inline-component-views"></a>
 ### Inline Component Views
 
-For very small components, it may feel cumbersome to manage both the component class and the component's view template. For this reason, you may return the component's markup directly from the `render` method by wrapping it in a `Hypervel\View\RawTemplate` instance:
+A string returned by `render()` or its closure always names a view. A missing view raises an error. Return a `Hypervel\View\RawTemplate` to compile inline Blade, even for plain text.
 
 ```php
 use Hypervel\View\RawTemplate;
 
-/**
- * Get the view / contents that represent the component.
- */
 public function render(): RawTemplate
 {
     return new RawTemplate(<<<'blade'
@@ -1396,16 +1392,9 @@ If you need the component name, attributes, or slot inside the class's `render` 
 use Closure;
 use Hypervel\View\RawTemplate;
 
-/**
- * Get the view / contents that represent the component.
- */
 public function render(): Closure
 {
-    return function (array $data) {
-        // $data['componentName'];
-        // $data['attributes'];
-        // $data['slot'];
-
+    return static function (array $data): RawTemplate {
         if ($data['slot']->isEmpty()) {
             return new RawTemplate('<div {{ $attributes }}>No content provided.</div>');
         }
@@ -1417,7 +1406,7 @@ public function render(): Closure
 
 The `componentName` is equal to the name used in the HTML tag after the `x-` prefix. So `<x-alert />`'s `componentName` will be `alert`. The `attributes` element will contain all of the attributes that were present on the HTML tag. The `slot` element is a `Hypervel\View\ComponentSlot` instance with the contents of the component's slot.
 
-The closure should return either the name of a view or a `RawTemplate` instance.
+The closure can return a view name, a `RawTemplate`, a view instance or an `Htmlable` object. Blade renders a view with the component data and uses other `Htmlable` output directly.
 
 > [!WARNING]
 > The elements in the `$data` array should be treated as untrusted, since they contain the attributes and slot content passed to the component. Never embed them into the template returned by your closure, as doing so could allow remote code execution.
@@ -1542,9 +1531,7 @@ Thankfully, Blade allows you to place a file matching the component's directory 
 <a name="data-properties-attributes"></a>
 ### Data Properties / Attributes
 
-Since anonymous components do not have any associated class, you may wonder how you may differentiate which data should be passed to the component as variables and which attributes should be placed in the component's [attribute bag](#component-attributes).
-
-You may specify which attributes should be considered data variables using the `@props` directive at the top of your component's Blade template. All other attributes on the component will be available via the component's attribute bag. If you wish to give a data variable a default value, you may specify the variable's name as the array key and the default value as the array value:
+Declare props at the top of the template with `@props`. Use camel case in the declaration. For example, `iconName` accepts `icon-name` on the tag. Blade removes declared props from `$attributes`. Undeclared attributes stay in the bag without creating template variables. A slot wins over a prop of the same name. An explicit `null` stays null.
 
 ```blade
 <!-- /resources/views/components/alert.blade.php -->
@@ -1599,7 +1586,7 @@ Because the `color` prop was only passed into the parent (`<x-menu>`), it won't 
 ```
 
 > [!WARNING]
-> The `@aware` directive cannot access parent data that is not explicitly passed to the parent component via HTML attributes. Default `@props` values that are not explicitly passed to the parent component cannot be accessed by the `@aware` directive.
+> `@aware` looks for a matching value on the current component, then on its parents from nearest to farthest. It checks component data before attributes. An explicit `null` stops the search. A default set inside a parent’s `@props` stays local to that template.
 
 <a name="anonymous-component-paths"></a>
 ### Anonymous Component Paths
@@ -1925,7 +1912,7 @@ The `@inject` directive may be used to retrieve a service from the Hypervel [ser
 <a name="rendering-inline-blade-templates"></a>
 ## Rendering Inline Blade Templates
 
-Sometimes you may need to transform a raw Blade template string into valid HTML. You may accomplish this using the `render` method provided by the `Blade` facade. The `render` method accepts the Blade template string and an optional array of data to provide to the template:
+Use `Blade::render()` for a trusted template literal. Blade caches each distinct source on disk and keeps it in worker memory. Pass changing values in the data array.
 
 ```php
 use Hypervel\Support\Facades\Blade;
@@ -1933,20 +1920,12 @@ use Hypervel\Support\Facades\Blade;
 return Blade::render('Hello, {{ $name }}', ['name' => 'Julian Bashir']);
 ```
 
-Hypervel renders inline Blade templates by writing them to the `storage/framework/views` directory. If you would like Hypervel to remove these temporary files after rendering the Blade template, you may provide the `deleteCachedView` argument to the method:
+For a trusted template generated at runtime, use `Blade::renderUncached($template, $data)`. Blade compiles the string in memory on every call. It creates no source or compiled file for that string. Named views included by the template keep their normal caching behavior.
 
-```php
-return Blade::render(
-    'Hello, {{ $name }}',
-    ['name' => 'Julian Bashir'],
-    deleteCachedView: true
-);
-```
-
-For templates you render repeatedly, leave `deleteCachedView` off. Enabling it makes repeated renders slower because Blade recompiles the template and writes a new file each time, even when only the data changes.
+Enable [OPcache for the CLI](/docs/{{version}}/deployment#php-configuration) in production. Without it, PHP keeps distinct text literals from runtime templates in worker memory until the worker exits.
 
 > [!WARNING]
-> The template string passed to the `render` method is compiled and executed as Blade, so injected content could allow remote code execution. Never build the template from untrusted data. Instead, pass the data using the method's second argument and display it using Blade's escaped `{{ }}` syntax. Keeping the template stable also matters for performance: by default, Hypervel caches and stores each distinct template string separately for reuse, so continually generating unique Blade source grows worker memory and stored view artifacts.
+> Both methods execute PHP. Never use untrusted input as template source. Pass it as data and display it with escaped `{{ }}` expressions.
 
 <a name="rendering-blade-fragments"></a>
 ## Rendering Blade Fragments
@@ -1976,7 +1955,7 @@ return view('dashboard', ['users' => $users])
     ->fragmentIf($request->hasHeader('HX-Request'), 'user-list');
 ```
 
-The `fragments` and `fragmentsIf` methods allow you to return multiple view fragments in the response. The fragments will be concatenated together:
+A fragment selection renders the entire view once, including code outside the selected fragments. Use `fragments()` for all fragments or pass a list to join them in the requested order. Repeated names repeat the output. An empty list skips rendering and returns an empty string. An unknown name throws `InvalidArgumentException`.
 
 ```php
 view('dashboard', ['users' => $users])

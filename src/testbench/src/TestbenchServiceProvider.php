@@ -48,7 +48,6 @@ class TestbenchServiceProvider extends ServiceProvider
             Foundation\Console\PurgeSkeletonCommand::class,
             Foundation\Console\ServeCommand::class,
             Foundation\Console\SyncSkeletonCommand::class,
-            Foundation\Console\VendorPublishCommand::class,
         ]);
     }
 }

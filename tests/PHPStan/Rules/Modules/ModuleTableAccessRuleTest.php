@@ -59,7 +59,7 @@ class ModuleTableAccessRuleTest extends RuleTestCase
             "Access this data through module [{$module}]'s public models or API instead.",
         ];
 
-        $this->analyse([dirname(__DIR__, 2) . '/Fixtures/Rules/Modules/tables/AppQueriesModuleTables.php'], [
+        $this->analyse([app_path('AppQueriesModuleTables.php')], [
             $error('blog', 'blog_posts', 34),
             $error('blog', 'blog_posts', 35),
             $error('blog', 'blog_posts', 36),
@@ -350,7 +350,7 @@ class ModuleTableAccessRuleTest extends RuleTestCase
 
         try {
             $errors = $this->analyseWithNeonOverride(
-                dirname(__DIR__, 2) . '/Fixtures/Rules/Modules/tables/AppQueriesModuleTables.php',
+                app_path('AppQueriesModuleTables.php'),
                 "parameters:\n    checkModuleTables: false\n",
                 $tempDir,
             );

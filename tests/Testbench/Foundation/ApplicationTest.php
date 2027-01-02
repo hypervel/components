@@ -11,6 +11,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
+use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Console\Kernel as ConsoleKernel;
 use Hypervel\Foundation\Http\Kernel as HttpKernel;
 use Hypervel\Http\Request;
@@ -21,6 +22,7 @@ use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\PHPUnit\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Testbench\Fixtures\BootstrapFileApplication;
+use Hypervel\Tests\Testbench\Fixtures\Providers\ChildServiceProvider;
 use Hypervel\Tests\Testbench\Fixtures\Providers\FailingBootServiceProvider;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -34,7 +36,7 @@ use Workbench\App\Providers\AppServiceProvider;
 use function date_default_timezone_get;
 use function date_default_timezone_set;
 use function dirname;
-use function get_class;
+use function file_put_contents;
 use function get_error_handler;
 use function get_exception_handler;
 use function Hypervel\Support\php_binary;
@@ -48,6 +50,7 @@ use function restore_exception_handler;
 use function set_error_handler;
 use function set_exception_handler;
 use function substr_count;
+use function symlink;
 
 class ApplicationTest extends TestCase
 {
@@ -329,16 +332,45 @@ class ApplicationTest extends TestCase
                 realpath("{$this->customApplicationPath}/bootstrap/app.php"),
                 $app->bootstrapFile,
             );
-            $this->assertSame(HttpKernel::class, get_class($app->make(HttpKernelContract::class)));
-            $this->assertSame(ConsoleKernel::class, get_class($app->make(ConsoleKernelContract::class)));
-            $this->assertSame(0, $app->frameworkBootstrapCount);
+            $http = $app->make(HttpKernelContract::class);
+            $console = $app->make(ConsoleKernelContract::class);
+            $this->assertSame(HttpKernel::class, $http::class);
+            $this->assertSame(ConsoleKernel::class, $console::class);
             $this->assertTrue($app->hasBeenBootstrapped());
+
+            $console->bootstrap();
+            $http->bootstrap();
+
+            $this->assertSame(1, $app->frameworkBootstrapCount);
         } finally {
             try {
                 $app->terminate();
             } finally {
                 $app->flush();
             }
+        }
+    }
+
+    #[Test]
+    public function itHonorsBootstrapProviderOptOutThroughASymlink(): void
+    {
+        $path = $this->customApplicationPath;
+        file_put_contents("{$path}/bootstrap/providers.php", '<?php return [' . ChildServiceProvider::class . '::class];');
+        symlink('.', "{$path}/current");
+
+        try {
+            $app = TestbenchApplication::create("{$path}/current", static function (Application $app): void {
+                (new ApplicationBuilder($app))->withProviders(withBootstrapProviders: false);
+            });
+
+            try {
+                $this->assertFalse($app->bound('child.loaded'));
+            } finally {
+                $app->terminate();
+                $app->flush();
+            }
+        } finally {
+            unlink("{$path}/current");
         }
     }
 

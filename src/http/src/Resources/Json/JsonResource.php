@@ -17,6 +17,7 @@ use Hypervel\Http\Resources\DelegatesToResource;
 use Hypervel\Support\Attributes\BootOnly;
 use JsonException;
 use JsonSerializable;
+use LogicException;
 
 use function is_array;
 use function is_null;
@@ -123,7 +124,7 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
     public function toAttributes(Request $request): array|Arrayable|JsonSerializable
     {
         if (property_exists($this, 'attributes')) {
-            return $this->attributes;
+            throw new LogicException('Define fields in toArray() on a JSON resource. Only JSON:API resources accept an $attributes list.');
         }
 
         return $this->toArray($request);

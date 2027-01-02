@@ -20,7 +20,8 @@ class RemovedClassRuleTest extends RuleTestCase
     {
         $this->analyse([__DIR__ . '/data/removed-class-imports.php'], [
             ['Hypervel\Doctor\Facades\Doctor was removed. Inject Hypervel\Doctor\Doctor.', 7],
-            ['Hypervel\JmesPath\Factory was removed. Inject Hypervel\JmesPath\JmesPath.', 8],
+            ['Hypervel\Foundation\Testing\WithCachedRoutes was removed. Remove the trait. Each test starts a fresh application.', 8],
+            ['Hypervel\JmesPath\Factory was removed. Inject Hypervel\JmesPath\JmesPath.', 9],
         ]);
     }
 }

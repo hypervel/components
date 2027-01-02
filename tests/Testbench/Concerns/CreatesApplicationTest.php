@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Concerns;
 
 use Composer\Autoload\ClassLoader;
-use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration as FoundationLoadConfiguration;
@@ -23,8 +22,7 @@ use Hypervel\Testbench\Attributes\ResolvesHypervel;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\TestCase;
-
-use function count;
+use Override;
 
 #[WithConfig('database.default', 'testing')]
 class CreatesApplicationTest extends TestCase
@@ -32,6 +30,19 @@ class CreatesApplicationTest extends TestCase
     protected array $registeredProviders = [];
 
     protected ?object $facadeRootDuringConfiguration = null;
+
+    private int $environmentLoads = 0;
+
+    #[Override]
+    protected function resolveApplication(): ApplicationContract
+    {
+        $app = parent::resolveApplication();
+        $app->afterBootstrapping(LoadEnvironmentVariables::class, function (): void {
+            ++$this->environmentLoads;
+        });
+
+        return $app;
+    }
 
     protected function getPackageProviders(ApplicationContract $app): array
     {
@@ -172,58 +183,11 @@ PHP);
         }
     }
 
-    public function testAfterLoadingEnvironmentRegistersThroughTestbenchPath(): void
+    public function testEnvironmentHookRunsOncePerApplication(): void
     {
-        // The bootstrapped event should have been dispatched by bootstrapWith()
-        // in CreatesApplication::resolveApplicationConfiguration().
-        $events = $this->app->make(Dispatcher::class);
-        $listeners = $events->getListeners(
-            'bootstrapped: ' . LoadEnvironmentVariables::class
-        );
-
-        // Register a callback now and verify it gets added to the listener list.
-        $this->app->afterLoadingEnvironment(static function (): void {
-        });
-
-        $updatedListeners = $events->getListeners(
-            'bootstrapped: ' . LoadEnvironmentVariables::class
-        );
-
-        $this->assertCount(count($listeners) + 1, $updatedListeners);
-    }
-
-    public function testParallelCachePathSanitizesParaTestWorkerToken(): void
-    {
-        $previousServerToken = $_SERVER['TEST_TOKEN'] ?? null;
-        $previousEnvironmentToken = $_ENV['TEST_TOKEN'] ?? null;
-        $previousRoutesCache = $_SERVER['APP_ROUTES_CACHE'] ?? null;
-
-        try {
-            $_SERVER['TEST_TOKEN'] = 'worker/token:one';
-            $_ENV['TEST_TOKEN'] = 'worker/token:one';
-
-            $this->configureParallelCachePaths();
-
-            $this->assertSame('cache/routes-v7-test-worker_token_one.php', $_SERVER['APP_ROUTES_CACHE']);
-        } finally {
-            if ($previousServerToken === null) {
-                unset($_SERVER['TEST_TOKEN']);
-            } else {
-                $_SERVER['TEST_TOKEN'] = $previousServerToken;
-            }
-
-            if ($previousEnvironmentToken === null) {
-                unset($_ENV['TEST_TOKEN']);
-            } else {
-                $_ENV['TEST_TOKEN'] = $previousEnvironmentToken;
-            }
-
-            if ($previousRoutesCache === null) {
-                unset($_SERVER['APP_ROUTES_CACHE']);
-            } else {
-                $_SERVER['APP_ROUTES_CACHE'] = $previousRoutesCache;
-            }
-        }
+        $this->assertSame(1, $this->environmentLoads);
+        $this->reloadApplication();
+        $this->assertSame(2, $this->environmentLoads);
     }
 }
 

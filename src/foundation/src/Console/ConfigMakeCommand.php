@@ -7,9 +7,6 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 
-use function file_exists;
-use function Hypervel\Filesystem\join_paths;
-
 class ConfigMakeCommand extends GeneratorCommand
 {
     /**
@@ -36,6 +33,11 @@ class ConfigMakeCommand extends GeneratorCommand
      */
     protected array $aliases = ['config:make'];
 
+    protected function generatesClass(): bool
+    {
+        return false;
+    }
+
     /**
      * Get the destination file path.
      */
@@ -49,11 +51,7 @@ class ConfigMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        $relativePath = join_paths('stubs', 'config.stub');
-
-        return file_exists($customPath = $this->hypervel->basePath($relativePath))
-            ? $customPath
-            : join_paths(__DIR__, $relativePath);
+        return $this->paths()->stub(__DIR__ . '/stubs/config.stub');
     }
 
     /**

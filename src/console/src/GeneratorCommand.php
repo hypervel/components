@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Console;
 
+use ArrayObject;
 use Closure;
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\Concerns\FindsAvailableModels;
 use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
@@ -21,13 +22,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
 
-use function array_any;
 use function array_key_exists;
 use function array_slice;
+use function class_exists;
 use function dirname;
 use function explode;
 use function Hypervel\Support\php_binary;
 use function implode;
+use function interface_exists;
 use function intval;
 use function is_dir;
 use function ltrim;
@@ -35,10 +37,13 @@ use function preg_match;
 use function rtrim;
 use function sort;
 use function sprintf;
+use function str_contains;
 use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
+use function strcasecmp;
 use function strtolower;
+use function strtr;
 use function trim;
 
 abstract class GeneratorCommand extends Command implements PromptsForMissingInput
@@ -47,6 +52,11 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         findAvailableModels as protected findAvailableModelsIn;
     }
     use InteractsWithModules;
+
+    /** @var ArrayObject<array-key, Closure(): void> Shared only by the command and its companions. */
+    final protected ArrayObject $pending;
+
+    private ?string $sourceNamespace = null;
 
     /**
      * The filesystem instance.
@@ -64,137 +74,15 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     protected bool $coroutine = false;
 
     /**
-     * Reserved names that cannot be used for generation.
-     *
-     * @var string[]
-     */
-    protected array $reservedNames = [
-        '__halt_compiler',
-        'abstract',
-        'and',
-        'array',
-        'as',
-        'break',
-        'callable',
-        'case',
-        'catch',
-        'class',
-        'clone',
-        'const',
-        'continue',
-        'declare',
-        'default',
-        'die',
-        'do',
-        'echo',
-        'else',
-        'elseif',
-        'empty',
-        'enddeclare',
-        'endfor',
-        'endforeach',
-        'endif',
-        'endswitch',
-        'endwhile',
-        'enum',
-        'eval',
-        'exit',
-        'extends',
-        'false',
-        'final',
-        'finally',
-        'fn',
-        'for',
-        'foreach',
-        'function',
-        'global',
-        'goto',
-        'if',
-        'implements',
-        'include',
-        'include_once',
-        'instanceof',
-        'insteadof',
-        'interface',
-        'isset',
-        'list',
-        'match',
-        'namespace',
-        'new',
-        'or',
-        'parent',
-        'print',
-        'private',
-        'protected',
-        'public',
-        'readonly',
-        'require',
-        'require_once',
-        'return',
-        'self',
-        'static',
-        'switch',
-        'throw',
-        'trait',
-        'true',
-        'try',
-        'unset',
-        'use',
-        'var',
-        'while',
-        'xor',
-        'yield',
-        '__CLASS__',
-        '__DIR__',
-        '__FILE__',
-        '__FUNCTION__',
-        '__LINE__',
-        '__METHOD__',
-        '__NAMESPACE__',
-        '__TRAIT__',
-    ];
-
-    /**
      * Create a new generator command instance.
      */
     public function __construct(Filesystem $files = new Filesystem)
     {
         parent::__construct();
 
-        if (isset(class_uses_recursive($this)[CreatesMatchingTest::class])) {
-            $this->addTestOptions(); // @phpstan-ignore method.notFound (provided by CreatesMatchingTest, checked above)
-        }
-
-        $this->addPathAndNamespaceOptions();
-
         $this->files = $files;
-    }
 
-    /**
-     * Add the --target-path and --target-namespace options to the command definition.
-     *
-     * Added via getDefinition() rather than getOptions() so they are always
-     * available regardless of whether a subclass overrides getOptions().
-     */
-    protected function addPathAndNamespaceOptions(): void
-    {
-        $definition = $this->getDefinition();
-
-        $definition->addOption(new InputOption(
-            'target-path',
-            null,
-            InputOption::VALUE_OPTIONAL,
-            'The location where the file should be created'
-        ));
-
-        $definition->addOption(new InputOption(
-            'target-namespace',
-            'N',
-            InputOption::VALUE_OPTIONAL,
-            'The namespace for the class'
-        ));
-
-        $definition->addOption(new InputOption(
+        $this->getDefinition()->addOption(new InputOption(
             'module',
             'M',
             InputOption::VALUE_REQUIRED,
@@ -207,127 +95,201 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
      */
     abstract protected function getStub(): string;
 
-    /**
-     * Execute the console command.
-     *
-     * @throws FileNotFoundException
-     */
-    public function handle(): bool|int
+    final public function handle(): int
     {
-        // Fail before generating any companion files.
-        if ($this->isReservedName($this->getNameInput())) {
-            $this->fail('The name "' . $this->getNameInput() . '" is reserved by PHP.');
+        $outer = ! isset($this->pending);
+        $this->pending ??= new ArrayObject;
+
+        try {
+            if ($this->generatesClass()) {
+                $this->selectModule($this->getNameInput());
+            }
+            if ($this->paths()->package && $this->optionString('module') === null
+                && ($module = $this->hypervel->make(ModuleRegistry::class)->forPath($this->paths()->root)) !== null) {
+                $this->input->setOption('module', $module->name);
+            }
+            $this->localModule();
+            $this->generate();
+
+            if ($outer) {
+                foreach ($this->pending as $write) {
+                    $write();
+                }
+            }
+
+            return self::SUCCESS;
+        } finally {
+            unset($this->pending);
+            $this->sourceNamespace = null;
         }
-
-        $this->localModule();
-
-        $name = $this->qualifyClass($this->getNameInput());
-
-        $path = $this->getPath($name);
-
-        // Next, We will check to see if the class already exists. If it does, we don't want
-        // to create the class and overwrite the user's code. So, we will bail out so the
-        // code is untouched. Otherwise, we will continue generating this class' files.
-        if ((! $this->hasOption('force')
-             || ! $this->option('force'))
-             && $this->alreadyExists($this->getNameInput())) {
-            $this->components->error($this->type . ' already exists.');
-
-            return false;
-        }
-
-        // Next, we will generate the path to the location where this class' file should get
-        // written. Then, we will build the class and make the proper replacements on the
-        // stub files so that it gets the correctly formatted namespace and class name.
-        $contents = $this->sortImports($this->buildClass($name));
-
-        $this->ensureGeneratedCodeCompiles($path, $contents);
-
-        $this->makeDirectory($path);
-
-        $this->replaceFile($path, $contents);
-
-        $info = $this->type;
-
-        if (isset(class_uses_recursive($this)[CreatesMatchingTest::class])) {
-            $this->handleTestCreation($path); // @phpstan-ignore method.notFound (provided by CreatesMatchingTest, checked above)
-        }
-
-        $this->components->info(sprintf('%s [%s] created successfully.', $info, $path));
-
-        return self::SUCCESS;
     }
 
-    /**
-     * Parse the class name and format according to the root namespace.
-     */
-    protected function qualifyClass(string $name): string
+    protected function generatesClass(): bool
     {
-        $name = ltrim($name, '\/');
+        return true;
+    }
 
-        $name = str_replace('/', '\\', $name);
+    protected function generate(): void
+    {
+        $input = $this->getNameInput();
+        $name = $this->generatesClass() ? $this->qualifyClass($input) : $input;
+        $path = $this->getPath($name);
+        $this->queueFile($path, $this->sortImports($this->buildClass($name)), $this->type);
 
-        $targetNamespace = $this->option('target-namespace');
+        if ($this->hasOption('test') && $this->option('test')) {
+            $this->generateTest($name);
+        }
+    }
 
-        if (! empty($targetNamespace)) {
-            return $targetNamespace . '\\' . $name;
+    protected function generateTest(string $name): void
+    {
+        $this->call('make:test', [
+            'name' => $this->testNamespacePrefix() . 'Feature\\' . Str::after($name, $this->rootNamespace()) . 'Test',
+            '--force' => $this->hasOption('force') && $this->option('force'),
+        ]);
+    }
+
+    private function selectModule(string $name): void
+    {
+        $class = str_replace('/', '\\', ltrim($name, '\/'));
+        if (! str_contains($class, '\\') && ! str_starts_with($name, '\\')) {
+            return;
         }
 
-        $rootNamespace = $this->rootNamespace();
+        $module = $this->hypervel->make(ModuleRegistry::class)->forClass($class);
+        $selected = $this->optionString('module');
+        if ($module !== null) {
+            if ($selected !== null && $selected !== $module->name) {
+                $this->fail("Class [{$class}] belongs to module [{$module->name}]. Remove the conflicting --module option.");
+            }
+            $this->input->setOption('module', $module->name);
+        } elseif ($this->paths()->owns($class)) {
+            if ($selected !== null && $this->localModule()?->path() !== $this->paths()->root) {
+                $this->fail("Class [{$class}] does not belong to module [{$selected}].");
+            }
+        } elseif (str_starts_with($name, '\\')) {
+            $this->fail("Class [{$class}] must use a local PSR-4 mapping.");
+        }
+    }
 
-        if (Str::startsWith($name, $rootNamespace)) {
+    protected function queueFile(string $path, string $contents, string $type, bool $reuse = false): void
+    {
+        $this->paths()->ensureDestination($path);
+        if (isset($this->pending[$path])) {
+            $this->fail("Two outputs target [{$path}].");
+        }
+
+        if ($this->files->exists($path) && ! ($this->hasOption('force') && $this->option('force'))) {
+            if ($reuse) {
+                $this->pending[$path] = function () use ($path, $type): void {
+                    $this->components->info("Using existing {$type} [{$path}].");
+                };
+
+                return;
+            }
+
+            $this->fail("{$type} [{$path}] already exists.");
+        }
+
+        $this->ensureGeneratedCodeCompiles($path, $contents);
+        $this->pending[$path] = function () use ($path, $contents, $type): void {
+            $this->makeDirectory($path);
+            $this->replaceFile($path, $contents);
+            $this->components->info(sprintf('%s [%s] created successfully.', $type, $path));
+        };
+    }
+
+    protected function paths(): GeneratorPaths
+    {
+        return $this->hypervel->make(GeneratorPaths::class);
+    }
+
+    protected function qualifyClass(string $name): string
+    {
+        $name = str_replace('/', '\\', ltrim($name, '\/'));
+        $root = $this->rootNamespace();
+
+        if (str_starts_with($name, $root) || $this->paths()->owns($name)) {
             return $name;
         }
 
-        return $this->qualifyClass(
-            $this->getDefaultNamespace(trim($rootNamespace, '\\')) . '\\' . $name
-        );
+        return $this->getDefaultNamespace(rtrim($root, '\\')) . '\\' . $name;
     }
 
-    /**
-     * Fail the command unless the name is a class name, with `/` or `\` between its segments.
-     */
-    protected function ensureModelNameIsValid(string $model): void
+    protected function relativeClassName(?string $class = null): string
+    {
+        $class ??= $this->qualifyClass($this->getNameInput());
+        $root = rtrim($this->rootNamespace(), '\\');
+        $prefix = $this->getDefaultNamespace($root) . '\\';
+
+        return Str::after($class, str_starts_with($class, $prefix) ? $prefix : $root . '\\');
+    }
+
+    protected function modelNamespace(): string
+    {
+        return $this->rootNamespace() . 'Models\\';
+    }
+
+    protected function qualifyModel(string $model): string
+    {
+        return $this->qualifyReference($model, $this->modelNamespace(), 'make:model');
+    }
+
+    protected function qualifyReference(string $name, string $namespace, string $generator): string
     {
         $segment = '[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*';
 
-        if (preg_match("/^[\\/\\\\]*{$segment}(?:[\\/\\\\]{$segment})*$/D", $model) !== 1) {
-            $this->fail("The model name [{$model}] is not a valid class name.");
-        }
-    }
-
-    /**
-     * Qualify the given model class base name, failing the command for a name that cannot be a class.
-     */
-    protected function qualifyModel(string $model): string
-    {
-        $this->ensureModelNameIsValid($model);
-
-        $model = ltrim($model, '\/');
-
-        $model = str_replace('/', '\\', $model);
-
-        $rootNamespace = $this->rootNamespace();
-
-        if (Str::startsWith($model, $rootNamespace)) {
-            return $model;
+        if (preg_match("/^[\\/\\\\]?{$segment}(?:[\\/\\\\]{$segment})*$/D", $name) !== 1) {
+            $this->fail("Invalid class name [{$name}].");
         }
 
-        return is_dir($this->sourcePath('Models'))
-            ? $rootNamespace . 'Models\\' . $model
-            : $rootNamespace . $model;
+        $class = str_replace('/', '\\', ltrim($name, '\/'));
+        $module = $this->hypervel->make(ModuleRegistry::class)->forClass($class);
+        $mapped = $module !== null || $this->paths()->owns($class);
+        if ($mapped || ! str_starts_with($name, '\\')) {
+            $local = $mapped ? $class : $namespace . $class;
+            $path = $this->paths()->classPath($local, $mapped ? $module : $this->localModule());
+            if (isset($this->pending[$path]) || $this->files->isFile($path)) {
+                return $local;
+            }
+        }
+
+        if ((str_contains($name, '\\') || str_contains($name, '/')) && (class_exists($class) || interface_exists($class))) {
+            return $class;
+        }
+
+        $this->fail(isset($local)
+            ? "Type [{$local}] does not exist. Run {$generator} first."
+            : "Type [{$class}] does not exist.");
     }
 
-    /**
-     * Qualify the given view name for the target module when one is selected.
-     */
     protected function qualifyView(string $view): string
     {
+        [$namespace] = $this->viewDirectory($view);
+        $name = Str::after($view, '::');
+
+        return $namespace === null ? $name : "{$namespace}::{$name}";
+    }
+
+    /** @return array{?string, string} */
+    private function viewDirectory(string $name): array
+    {
+        $namespace = str_contains($name, '::') ? Str::before($name, '::') : null;
         if ($module = $this->localModule()) {
-            return "{$module->name}::{$view}";
+            if ($namespace !== null && $namespace !== $module->name) {
+                $this->fail("The view must be in module [{$module->name}].");
+            }
+
+            return [$module->name, $module->path('resources/views')];
+        }
+        if ($this->paths()->package) {
+            return $this->paths()->viewDirectory($namespace);
+        }
+        if ($namespace !== null) {
+            $this->fail('Use --module to select a module for this view.');
         }
 
-        return $view;
+        return [null, $this->hypervel->make('config')->array('view.paths')[0] ?? $this->hypervel->resourcePath('views')];
     }
 
     /**
@@ -368,32 +330,9 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         return $rootNamespace;
     }
 
-    /**
-     * Determine if the class already exists.
-     */
-    protected function alreadyExists(string $rawName): bool
-    {
-        return $this->files->exists($this->getPath($this->qualifyClass($rawName)));
-    }
-
-    /**
-     * Get the destination class path.
-     */
     protected function getPath(string $name): string
     {
-        if ($targetPath = $this->option('target-path')) {
-            $className = Str::afterLast($name, '\\');
-
-            if (str_starts_with($targetPath, '/')) {
-                return rtrim($targetPath, '/') . '/' . $className . '.php';
-            }
-
-            return $this->hypervel->basePath(trim($targetPath, '/') . '/' . $className . '.php');
-        }
-
-        $name = Str::replaceFirst($this->rootNamespace(), '', $name);
-
-        return $this->sourcePath(str_replace('\\', '/', $name) . '.php');
+        return $this->paths()->classPath($name, $this->localModule());
     }
 
     /**
@@ -435,31 +374,15 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     {
         $stub = $this->files->get($this->getStub());
 
-        return $this->replaceNamespace($stub, $name)->replaceClass($stub, $name);
-    }
-
-    /**
-     * Replace the namespace for the given stub.
-     *
-     * @return $this
-     */
-    protected function replaceNamespace(string &$stub, string $name): static
-    {
-        $searches = [
-            ['DummyNamespace', 'DummyRootNamespace', 'NamespacedDummyUserModel'],
-            ['{{ namespace }}', '{{ rootNamespace }}', '{{ namespacedUserModel }}'],
-            ['{{namespace}}', '{{rootNamespace}}', '{{namespacedUserModel}}'],
-        ];
-
-        foreach ($searches as $search) {
-            $stub = str_replace(
-                $search,
-                [$this->getNamespace($name), $this->rootNamespace(), $this->userProviderModel() ?? ''],
-                $stub
-            );
+        if (! $this->generatesClass()) {
+            return $stub;
         }
 
-        return $this;
+        return strtr($stub, [
+            '{{ namespace }}' => $this->getNamespace($name),
+            '{{ rootNamespace }}' => $this->rootNamespace(),
+            '{{ class }}' => class_basename($name),
+        ]);
     }
 
     /**
@@ -468,16 +391,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     protected function getNamespace(string $name): string
     {
         return trim(implode('\\', array_slice(explode('\\', $name), 0, -1)), '\\');
-    }
-
-    /**
-     * Replace the class name for the given stub.
-     */
-    protected function replaceClass(string $stub, string $name): string
-    {
-        $class = str_replace($this->getNamespace($name) . '\\', '', $name);
-
-        return str_replace(['DummyClass', '{{ class }}', '{{class}}'], $class, $stub);
     }
 
     /**
@@ -515,7 +428,9 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
      */
     protected function rootNamespace(): string
     {
-        return $this->localModule()?->namespace() ?? $this->hypervel->getNamespace();
+        return $this->localModule()?->namespace() ?? $this->sourceNamespace ??= $this->paths()->sourceNamespace(
+            str_replace('/', '\\', ltrim($this->getNameInput(), '\/'))
+        );
     }
 
     /**
@@ -527,19 +442,12 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             return $module->sourcePath($path);
         }
 
-        return $this->hypervel->path($path);
+        return $this->paths()->sourcePath($this->rootNamespace(), $path);
     }
 
-    /**
-     * Get the path to the target database directory.
-     */
-    protected function databasePath(string $path = ''): string
+    protected function databaseNamespace(): string
     {
-        if ($module = $this->localModule()) {
-            return $module->path($path === '' ? 'database' : 'database/' . ltrim($path, '/'));
-        }
-
-        return $this->hypervel->databasePath($path);
+        return ($this->localModule() || $this->paths()->package ? $this->rootNamespace() : '') . 'Database\\';
     }
 
     /**
@@ -551,50 +459,50 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             return $module->path($path === '' ? 'config' : 'config/' . ltrim($path, '/'));
         }
 
-        return $this->hypervel->configPath($path);
+        return $this->paths()->package ? $this->hypervel->projectPath('config/' . $path) : $this->hypervel->configPath($path);
     }
 
-    /**
-     * Get the path to the target tests directory.
-     */
-    protected function testsPath(string $path = ''): string
+    protected function testNamespacePrefix(): string
     {
-        if ($module = $this->localModule()) {
-            return $module->path($path === '' ? 'tests' : 'tests/' . ltrim($path, '/'));
+        $module = $this->localModule();
+        if ($module !== null && $module->path() !== $this->paths()->root) {
+            return $module->namespace() . 'Tests\\';
         }
 
-        return $this->hypervel->basePath($path === '' ? 'tests' : 'tests/' . ltrim($path, '/'));
+        return $this->paths()->testNamespace(str_replace('/', '\\', ltrim($this->getNameInput(), '\/')));
     }
 
-    /**
-     * Get the model for the default guard's user provider.
-     */
-    protected function userProviderModel(): ?string
+    protected function testCase(string $prefix): string
     {
-        // Best-effort guess: console may run without the auth package installed.
-        if (! $this->hypervel->bound('auth')) {
-            return null;
+        if (! $this->paths()->package) {
+            return 'Tests\TestCase';
         }
 
-        $config = $this->hypervel->make('config');
-
-        if (! $config->has('auth.defaults.guard')) {
-            return null;
+        if (class_exists($prefix . 'TestCase')) {
+            return $prefix . 'TestCase';
         }
 
-        $provider = $this->hypervel->make('auth')->getUserProviderName();
+        if (! class_exists('Hypervel\Testbench\TestCase')) {
+            $this->fail("Define [{$prefix}TestCase] or install [hypervel/testbench] to generate package tests.");
+        }
 
-        return $provider === null ? null : ($config->array('auth.providers', [])[$provider]['model'] ?? null);
+        return 'Hypervel\Testbench\TestCase';
     }
 
-    /**
-     * Check whether the given name is reserved.
-     */
-    protected function isReservedName(string $name): bool
+    protected function replaceTypeImport(string &$stub, string $placeholder, string $type, string $name, string $imported = ''): string
     {
-        $name = strtolower($name);
+        $short = class_basename($type);
+        $token = '{{ ' . $placeholder . ' }}';
+        $conflict = strcasecmp($short, class_basename($name)) === 0 || strcasecmp($short, $imported) === 0;
+        if ($conflict || strcasecmp($this->getNamespace($type), $this->getNamespace($name)) === 0) {
+            $stub = str_replace("use {$token};\n", '', $stub);
 
-        return array_any($this->reservedNames, fn ($reservedName) => strtolower($reservedName) === $name);
+            return $conflict ? '\\' . $type : $short;
+        }
+
+        $stub = str_replace($token, $type, $stub);
+
+        return $short;
     }
 
     /**
@@ -614,38 +522,35 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         }
     }
 
-    /**
-     * Get the first view directory path from the application configuration or the target module.
-     */
     protected function viewPath(string $path = ''): string
     {
-        if ($module = $this->localModule()) {
-            $views = $module->path('resources/views');
+        [, $directory] = $this->viewDirectory($path);
+        $relative = str_replace(['.', '\\'], '/', Str::after($path, '::'));
 
-            return $views . ($path !== '' ? DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR) : '');
-        }
-
-        $views = $this->hypervel->make('config')->array('view.paths')[0]
-            ?? $this->hypervel->basePath('resources/views');
-
-        return $views . ($path ? DIRECTORY_SEPARATOR . $path : $path);
+        return $relative === '' ? $directory : $directory . '/' . ltrim($relative, '/');
     }
 
-    /**
-     * Run the given console command.
-     *
-     * @param array<array-key, mixed> $arguments
-     */
-    protected function runCommand(SymfonyCommand|string $command, array $arguments, OutputInterface $output): int
+    /** @param array<array-key, mixed> $arguments */
+    protected function runResolvedCommand(SymfonyCommand $command, array $arguments, OutputInterface $output): int
     {
+        if ($command instanceof self && isset($this->pending)) {
+            $command->pending = $this->pending;
+            $command->sourceNamespace = $this->sourceNamespace;
+        }
+
         if (($module = $this->option('module')) !== null
             && ! array_key_exists('--module', $arguments)
             && ! array_key_exists('-M', $arguments)
-            && $this->resolveCommand($command)->getDefinition()->hasOption('module')) {
+            && $command->getDefinition()->hasOption('module')) {
             $arguments['--module'] = $module;
         }
 
-        return parent::runCommand($command, $arguments, $output);
+        $status = parent::runResolvedCommand($command, $arguments, $output);
+        if ($status !== self::SUCCESS) {
+            $this->fail("Command [{$command->getName()}] failed.");
+        }
+
+        return $status;
     }
 
     /**
@@ -673,7 +578,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
                     'Channel' => 'E.g. OrderChannel',
                     'Console command' => 'E.g. SendEmails',
                     'Component' => 'E.g. Alert',
-                    'Controller' => 'E.g. UserController',
+                    'Controller' => 'E.g. ShowPostController',
                     'Event' => 'E.g. PodcastProcessed',
                     'Exception' => 'E.g. InvalidOrderException',
                     'Factory' => 'E.g. PostFactory',

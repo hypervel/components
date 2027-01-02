@@ -10,11 +10,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_keys;
 use function array_values;
-use function file_exists;
 use function Hypervel\Prompts\suggest;
 use function lcfirst;
 use function str_replace;
-use function trim;
 
 class ObserverMakeCommand extends GeneratorCommand
 {
@@ -56,15 +54,9 @@ class ObserverMakeCommand extends GeneratorCommand
         $modelClass = $this->qualifyModel($model);
 
         $replace = [
-            'DummyFullModelClass' => $modelClass,
             '{{ namespacedModel }}' => $modelClass,
-            '{{namespacedModel}}' => $modelClass,
-            'DummyModelClass' => class_basename($modelClass),
             '{{ model }}' => class_basename($modelClass),
-            '{{model}}' => class_basename($modelClass),
-            'DummyModelVariable' => lcfirst(class_basename($modelClass)),
             '{{ modelVariable }}' => lcfirst(class_basename($modelClass)),
-            '{{modelVariable}}' => lcfirst(class_basename($modelClass)),
         ];
 
         return str_replace(
@@ -79,19 +71,9 @@ class ObserverMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->option('model')
-            ? $this->resolveStubPath('/stubs/observer.stub')
-            : $this->resolveStubPath('/stubs/observer.plain.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->optionString('model') !== null
+            ? $this->paths()->stub(__DIR__ . '/stubs/observer.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/observer.plain.stub');
     }
 
     /**
@@ -107,7 +89,7 @@ class ObserverMakeCommand extends GeneratorCommand
      */
     protected function afterPromptingForMissingArguments(InputInterface $input, OutputInterface $output): void
     {
-        if ($this->isReservedName($this->getNameInput()) || $this->didReceiveOptions($input)) {
+        if ($this->didReceiveOptions($input)) {
             return;
         }
 
@@ -116,7 +98,7 @@ class ObserverMakeCommand extends GeneratorCommand
             $this->findAvailableModels(),
         );
 
-        if ($model) {
+        if ($model !== '') {
             $input->setOption('model', $model);
         }
     }

@@ -1444,12 +1444,14 @@ class MailMailableTest extends TestCase
 
         $mailer = new Mailer('array', Double::for(ViewFactory::class)->strict(), new ArrayTransport);
 
-        foreach ([new WelcomeMailableStub, (new WelcomeMailableStub)->subject('0')] as $mailable) {
+        foreach (['', '0'] as $subject) {
+            $mailable = (new WelcomeMailableStub)->subject($subject);
+            $expected = $subject === '' ? 'Welcome Mailable Stub' : $subject;
             $mailable->from('sender@example.com')->to('recipient@example.com')->html('test content');
 
             $sentMessage = $mailer->send($mailable);
-            $this->assertSame('Welcome Mailable Stub', $sentMessage->getOriginalMessage()->getSubject());
-            $this->assertSame($mailable, $mailable->assertHasSubject('Welcome Mailable Stub'));
+            $this->assertSame($expected, $sentMessage->getOriginalMessage()->getSubject());
+            $this->assertSame($mailable, $mailable->assertHasSubject($expected));
         }
     }
 

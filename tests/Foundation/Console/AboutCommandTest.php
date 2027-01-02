@@ -6,18 +6,11 @@ namespace Hypervel\Tests\Foundation\Console;
 
 use Closure;
 use Hypervel\Foundation\Console\AboutCommand;
-use Hypervel\Support\Composer;
 use Hypervel\Tests\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
-
-use function str_repeat;
 
 class AboutCommandTest extends TestCase
 {
-    use VerifiesDoubles;
-
     /**
      * @param Closure(bool):mixed $format
      */
@@ -46,20 +39,5 @@ class AboutCommandTest extends TestCase
     {
         yield [AboutCommand::format(true, json: fn ($value) => $value === true ? 'YES' : 'NO'), 'YES'];
         yield [AboutCommand::format(false, json: fn ($value) => $value === true ? 'YES' : 'NO'), 'NO'];
-    }
-
-    public function testItReportsNoPhpFilesWhenGlobCannotEnumerateThePath(): void
-    {
-        $command = new TestableAboutCommand(Double::for(Composer::class)->strict());
-
-        $this->assertFalse($command->hasPhpFiles(str_repeat('a', PHP_MAXPATHLEN + 1)));
-    }
-}
-
-class TestableAboutCommand extends AboutCommand
-{
-    public function hasPhpFiles(string $path): bool
-    {
-        return parent::hasPhpFiles($path);
     }
 }

@@ -4,26 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Foundation\Inspiring;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
 use function array_pop;
-use function dirname;
 use function explode;
-use function file_exists;
-use function is_string;
-use function sprintf;
+use function str_contains;
 use function str_replace;
 use function trim;
 
 class ComponentMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The console command name.
      */
@@ -39,73 +32,36 @@ class ComponentMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Component';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generatesClass(): bool
     {
-        if ($this->option('view')) {
-            $this->writeView();
-
-            return static::SUCCESS;
-        }
-
-        if (parent::handle() === false && ! $this->option('force')) {
-            return static::SUCCESS;
-        }
-
-        if (! $this->option('inline')) {
-            $this->writeView();
-        }
-
-        return static::SUCCESS;
+        return ! $this->option('view');
     }
 
-    /**
-     * Write the view for the component.
-     */
-    protected function writeView(): void
+    protected function generate(): void
     {
-        $path = $this->viewPath(
-            str_replace('.', '/', $this->getView()) . '.blade.php'
-        );
-
-        $this->files->ensureDirectoryExists(dirname($path), 0777);
-
-        if ($this->files->exists($path) && ! $this->option('force')) {
-            $this->components->error('View already exists.');
+        if (! $this->generatesClass()) {
+            $this->call('make:view', [
+                'name' => $this->getView(),
+                '--force' => $this->option('force'),
+                '--test' => $this->option('test'),
+            ]);
 
             return;
         }
 
-        $this->replaceFile(
-            $path,
-            '<div>
-    <!-- ' . Inspiring::quotes()->random() . ' -->
-</div>'
-        );
+        parent::generate();
 
-        $this->components->info(sprintf('%s [%s] created successfully.', 'View', $path));
+        if (! $this->option('inline')) {
+            $path = $this->viewPath($this->getView()) . '.blade.php';
+            $this->queueFile($path, $this->files->get($this->paths()->stub(__DIR__ . '/stubs/view.stub')), 'View', reuse: true);
+        }
     }
 
-    /**
-     * Build the class with the given name.
-     */
     protected function buildClass(string $name): string
     {
-        if ($this->option('inline')) {
-            return str_replace(
-                ['DummyView', '{{ view }}'],
-                "<<<'blade'\n            <div>\n                {{-- " . Inspiring::quotes()->random() . " --}}\n            </div>\n        blade",
-                parent::buildClass($name)
-            );
-        }
+        $class = parent::buildClass($name);
 
-        return str_replace(
-            ['DummyView', '{{ view }}'],
-            'view(\'' . $this->qualifyView($this->getView()) . '\')',
-            parent::buildClass($name)
-        );
+        return $this->option('inline') ? $class : str_replace('{{ view }}', $this->qualifyView($this->getView()), $class);
     }
 
     /**
@@ -113,20 +69,16 @@ class ComponentMakeCommand extends GeneratorCommand
      */
     protected function getView(): string
     {
-        $segments = explode('/', str_replace('\\', '/', $this->argument('name')));
-
+        $input = $this->generatesClass() ? $this->relativeClassName() : $this->getNameInput();
+        $prefix = str_contains($input, '::') ? Str::before($input, '::') . '::' : '';
+        $segments = explode('.', str_replace(['\\', '/'], '.', Str::after($input, '::')));
         $name = array_pop($segments);
 
-        $path = is_string($this->option('path'))
-            ? explode('/', trim($this->option('path'), '/'))
-            : [
-                'components',
-                ...$segments,
-            ];
-
+        $path = $this->optionString('path');
+        $path = $path === null ? ['components', ...$segments] : explode('/', trim($path, '/'));
         $path[] = $name;
 
-        return (new Collection($path))
+        return $prefix . (new Collection($path))
             ->map(fn ($segment) => Str::kebab($segment))
             ->implode('.');
     }
@@ -137,18 +89,8 @@ class ComponentMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->option('inline')
-            ? $this->resolveStubPath('/stubs/view-component.inline.stub')
-            : $this->resolveStubPath('/stubs/view-component.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/view-component.inline.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/view-component.stub');
     }
 
     /**
@@ -168,6 +110,7 @@ class ComponentMakeCommand extends GeneratorCommand
             ['inline', null, InputOption::VALUE_NONE, 'Create a component that renders an inline view'],
             ['view', null, InputOption::VALUE_NONE, 'Create an anonymous component with only a view'],
             ['path', null, InputOption::VALUE_REQUIRED, 'The location where the component view should be created'],
+            ['test', null, InputOption::VALUE_NONE, 'Generate an accompanying PHPUnit test'],
             ['force', 'f', InputOption::VALUE_NONE, 'Create the class even if the component already exists'],
         ];
     }

@@ -373,7 +373,7 @@ namespace App\Http\Controllers;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\View\View;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Show the profile for the given user.

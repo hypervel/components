@@ -51,6 +51,7 @@ abstract class PassportDatabaseTestCase extends TestCase
         $configuration['foreign_key_constraints'] = true;
         $config->set([
             'database.default' => 'passport-test',
+            'database.migrations.update_date_on_publish' => $this->providedData()[1] ?? true,
             'database.connections.passport-test' => $configuration,
             'passport.tenancy.clients' => $shared ? 'shared' : 'tenant',
             'passport.tenancy.servers' => $shared ? 'shared' : 'tenant',

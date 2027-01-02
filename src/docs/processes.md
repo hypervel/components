@@ -62,7 +62,7 @@ $result->exitCode();
 Instead of passing a shell command string to the `run` method, you may pass the command and its arguments as an array:
 
 ```php
-$result = Process::run(['php', 'artisan', 'inspire']);
+$result = Process::run(['php', 'artisan', 'env']);
 ```
 
 String commands are interpreted by your operating system's shell, while array commands keep the executable and arguments separate. Therefore, you should use array commands when including dynamic or untrusted values, or when you need to signal the executable directly.
@@ -176,7 +176,7 @@ If you need to customize the options passed to PHP's `proc_open` function, you m
 
 ```php
 $result = Process::options(['create_new_console' => true])
-    ->run('php artisan inspire');
+    ->run('php artisan env');
 ```
 
 <a name="tty-mode"></a>
@@ -202,7 +202,7 @@ if (Process::supportsTty()) {
 The `inheritStdio` method lets a process inherit the current process's standard input, output, and error streams directly, without requiring a TTY. Because the streams are inherited rather than piped, output is not captured on the `ProcessResult`:
 
 ```php
-Process::forever()->inheritStdio()->run('php artisan inspire');
+Process::forever()->inheritStdio()->run('php artisan env');
 ```
 
 Inheriting standard streams cannot be combined with `tty()` or `idleTimeout()`.

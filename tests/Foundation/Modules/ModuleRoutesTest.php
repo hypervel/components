@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Modules;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Modules\Concerns\UsesFixtureModules;
+
+use function file_put_contents;
 
 class ModuleRoutesTest extends TestCase
 {
@@ -22,7 +24,7 @@ class ModuleRoutesTest extends TestCase
      */
     protected function useApplicationCatchAllRoute(ApplicationContract $app): void
     {
-        RouteServiceProvider::loadRoutesUsing(static function (Router $router): void {
+        $app->make(Routing::class)->configure(static function (Router $router): void {
             $router->any('{path}', fn () => 'application')->where('path', '.*');
         });
     }
@@ -32,9 +34,9 @@ class ModuleRoutesTest extends TestCase
      */
     protected function useCachedRoutes(ApplicationContract $app): void
     {
-        $app->instance('routes.cached', true);
-
-        RouteServiceProvider::loadCachedRoutesUsing(static fn () => null);
+        $path = $app->getCachedRoutesPath();
+        file_put_contents($path, '<?php');
+        $this->beforeApplicationDestroyed(static fn () => unlink($path));
     }
 
     /**
@@ -42,7 +44,7 @@ class ModuleRoutesTest extends TestCase
      */
     protected function useCustomApiPrefix(ApplicationContract $app): void
     {
-        RouteServiceProvider::setApiPrefix('v1');
+        $app->make(Routing::class)->configure(null, 'v1');
     }
 
     public function testWebRoutesUseTheWebMiddlewareGroup(): void

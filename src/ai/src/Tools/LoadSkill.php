@@ -24,7 +24,7 @@ use Symfony\Component\Finder\SplFileInfo;
 use function array_key_exists;
 use function array_keys;
 use function dirname;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function is_dir;
@@ -245,7 +245,7 @@ class LoadSkill implements Tool, Transient
             return new Collection(static::$discoveredSkills[$directory]);
         }
 
-        $skills = collect(glob(glob_quote($directory) . '/*/SKILL.md') ?: [])
+        $skills = collect(glob_paths(glob_quote($directory) . '/*/SKILL.md'))
             ->map(fn (string $file): ?Skill => Skill::fromDirectory(dirname($file)))
             ->filter();
 

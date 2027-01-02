@@ -309,6 +309,8 @@ class IntegrationTest extends PHPStanTestCase
                 101 => ['Parameter #1 $view of static method Hypervel\View\Factory::renderEach() expects view-string, string given.'],
                 108 => [$mailViewError . "array{html: 'home-does-not-exist'} given."],
                 110 => [$mailViewError . "array{null, 'home-does-not-exist'} given."],
+                117 => ['Method ViewStringSignatures\MissingView::render() should return view-string but returns string.'],
+                133 => ['Method ViewStringSignatures\InlineView::render() should return Closure(array<string, mixed>): (Hypervel\Contracts\Support\Htmlable|Hypervel\View\RawTemplate|view-string) but returns Closure(): \'<b>Inline</b>\'.'],
             ],
         ];
 

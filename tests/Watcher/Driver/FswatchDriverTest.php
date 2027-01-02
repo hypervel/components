@@ -284,6 +284,7 @@ class FswatchDriverTest extends TestCase
     {
         $paths = ['path with spaces', "path'quoted", '$(ignored);touch nope'];
         $option = new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: array_map(
                 fn (string $path): WatchPath => new WatchPath($path, WatchPathType::Directory),
@@ -338,7 +339,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath('.', WatchPathType::Directory),
             new WatchPath('app/', WatchPathType::Directory),
         ];
-        $driver = new InspectableFswatchDriver(new Option(driver: FswatchDriver::class, watchPaths: $watchPaths));
+        $driver = new InspectableFswatchDriver(new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths));
 
         $this->assertSame(
             [base_path(), base_path('app')],
@@ -360,7 +361,7 @@ class FswatchDriverTest extends TestCase
                 $this->fixtureRelativePath . '/*.php',
             );
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: [$watchPath]),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: [$watchPath]),
             darwin: $darwin,
         );
 
@@ -408,7 +409,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($envPath, WatchPathType::File),
         ];
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: $watchPaths),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths),
             darwin: false,
         );
 
@@ -433,7 +434,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($appBase, WatchPathType::Directory, $appBase . '/**/*.js'),
         ];
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: $watchPaths),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths),
             darwin: false,
         );
 
@@ -459,7 +460,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($httpBase, WatchPathType::Directory, $httpBase . '/*.js'),
         ];
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: $watchPaths),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths),
             darwin: false,
         );
         $targets = $driver->targetsForTest();
@@ -500,7 +501,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($linkBase, WatchPathType::Directory, $linkBase . '/*.js'),
         ];
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: $watchPaths),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths),
             darwin: false,
         );
         $targets = $driver->targetsForTest();
@@ -538,7 +539,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($linkBase, WatchPathType::Directory, $linkBase . '/*.js'),
         ];
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: $watchPaths),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths),
             darwin: false,
         );
         $targets = $driver->targetsForTest();
@@ -574,14 +575,14 @@ class FswatchDriverTest extends TestCase
         $httpBase = $appBase . '/Http';
 
         $recursiveDriver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: [
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: [
                 new WatchPath($appBase, WatchPathType::Directory, $appBase . '/**/*.php'),
                 new WatchPath($httpBase, WatchPathType::Directory, $httpBase . '/**/*.js'),
             ]),
             darwin: false,
         );
         $shallowDriver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: [
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: [
                 new WatchPath($appBase, WatchPathType::Directory, $appBase . '/*.php'),
                 new WatchPath($httpBase, WatchPathType::Directory, $httpBase . '/*.js'),
             ]),
@@ -606,7 +607,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($siblingBase, WatchPathType::Directory, $siblingBase . '/*.php'),
         ];
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: $watchPaths),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths),
             darwin: false,
         );
         $targets = $driver->targetsForTest();
@@ -661,7 +662,7 @@ class FswatchDriverTest extends TestCase
                 $missingRelativePath . '/*.php',
             ),
         ];
-        $driver = new InspectableFswatchDriver(new Option(driver: FswatchDriver::class, watchPaths: $watchPaths));
+        $driver = new InspectableFswatchDriver(new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths));
 
         $this->assertSame(
             [$configPath, $this->fixturePath . '/missing', $this->fixturePath],
@@ -693,7 +694,7 @@ class FswatchDriverTest extends TestCase
         $missingBase = $this->fixtureRelativePath . '/link/later';
         $watchPath = new WatchPath($missingBase, WatchPathType::Directory, $missingBase . '/*.php');
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: [$watchPath]),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: [$watchPath]),
             darwin: false,
         );
         $targets = $driver->targetsForTest();
@@ -730,7 +731,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($symlinkBase, WatchPathType::Directory, $symlinkBase . '/symlink.php'),
             new WatchPath($combinedBase, WatchPathType::Directory, $combinedBase . '/combined.php'),
         ];
-        $driver = new InspectableFswatchDriver(new Option(driver: FswatchDriver::class, watchPaths: $watchPaths));
+        $driver = new InspectableFswatchDriver(new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths));
         $channel = new Channel(3);
         $files = [
             $this->fixturePath . '/sibling/parent.php',
@@ -765,7 +766,7 @@ class FswatchDriverTest extends TestCase
             ),
             new WatchPath($generatedBase, WatchPathType::Directory, $generatedBase . '/*.js'),
         ];
-        $driver = new InspectableFswatchDriver(new Option(driver: FswatchDriver::class, watchPaths: $watchPaths));
+        $driver = new InspectableFswatchDriver(new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths));
         $targets = $driver->targetsForTest();
         $channel = new Channel(1);
         $generatedFile = $this->fixturePath . '/app/Generated/Foo.js';
@@ -803,7 +804,7 @@ class FswatchDriverTest extends TestCase
             new WatchPath($realBase, WatchPathType::Directory, $realBase . '/*.php'),
             new WatchPath($linkBase, WatchPathType::Directory, $linkBase . '/*.php'),
         ];
-        $driver = new InspectableFswatchDriver(new Option(driver: FswatchDriver::class, watchPaths: $watchPaths));
+        $driver = new InspectableFswatchDriver(new Option(base_path(), driver: FswatchDriver::class, watchPaths: $watchPaths));
         $targets = $driver->targetsForTest();
         $channel = new Channel(2);
         $file = $this->fixturePath . '/real/Foo.php';
@@ -825,7 +826,7 @@ class FswatchDriverTest extends TestCase
     {
         $watchPath = new WatchPath($this->fixtureRelativePath, WatchPathType::Directory);
         $driver = new InspectableFswatchDriver(
-            new Option(driver: FswatchDriver::class, watchPaths: [$watchPath]),
+            new Option(base_path(), driver: FswatchDriver::class, watchPaths: [$watchPath]),
         );
         $channel = new Channel(1);
 
@@ -846,6 +847,7 @@ class FswatchDriverTest extends TestCase
         $replacementPath = $this->fixturePath . '/replacement.php';
         $this->files->put($path, 'before');
         $option = new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: [new WatchPath($relativePath, WatchPathType::File)],
         );
@@ -904,7 +906,7 @@ class FswatchDriverTest extends TestCase
         $this->files->makeDirectory(base_path($shallowBase . '/Nested'), 0755, true);
         $this->files->makeDirectory($this->fixturePath . '/storage');
         $this->files->put(base_path($recursiveBase . '/notes.txt'), 'ignored');
-        $driver = new InspectableFswatchDriver(new Option(driver: FswatchDriver::class, watchPaths: [
+        $driver = new InspectableFswatchDriver(new Option(base_path(), driver: FswatchDriver::class, watchPaths: [
             new WatchPath($recursiveBase, WatchPathType::Directory, $recursiveBase . '/**/*.php'),
             new WatchPath($shallowBase, WatchPathType::Directory, $shallowBase . '/*.php'),
             new WatchPath($fileBase . '/app.php', WatchPathType::File),
@@ -949,7 +951,7 @@ class FswatchDriverTest extends TestCase
         }
 
         $ready = ($missingRoot ? $this->fixtureRelativePath : $root) . '/ready.php';
-        $option = new Option(driver: FswatchDriver::class, watchPaths: [
+        $option = new Option(base_path(), driver: FswatchDriver::class, watchPaths: [
             new WatchPath($ready, WatchPathType::File),
             new WatchPath($root, WatchPathType::Directory, $root . '/**/*.php'),
         ]);
@@ -1027,6 +1029,7 @@ class FswatchDriverTest extends TestCase
     {
         $literalPath = 'shell $(literal).php';
         $option = new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: [
                 new WatchPath($literalPath, WatchPathType::File),
@@ -1064,6 +1067,7 @@ class FswatchDriverTest extends TestCase
         $appBase = $this->fixtureRelativePath . '/app';
         $envPath = $this->fixtureRelativePath . '/.env';
         $option = new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: [
                 new WatchPath($appBase, WatchPathType::Directory, $appBase . '/**/*.php'),
@@ -1110,6 +1114,7 @@ class FswatchDriverTest extends TestCase
     {
         $newlinePath = "line\nbreak.php";
         $option = new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: [
                 new WatchPath('first.php', WatchPathType::File),
@@ -1142,6 +1147,7 @@ class FswatchDriverTest extends TestCase
     {
         $failure = new RuntimeException('expected match failure');
         $option = new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: [new ThrowingWatchPath($failure)],
         );
@@ -1170,6 +1176,7 @@ class FswatchDriverTest extends TestCase
     private function option(): Option
     {
         return new Option(
+            base_path(),
             driver: FswatchDriver::class,
             watchPaths: [
                 new WatchPath($this->fixtureRelativePath . '/watched.php', WatchPathType::File),

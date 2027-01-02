@@ -7,7 +7,7 @@ namespace {{ namespace }};
 {{ factoryImport }}
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 
-class {{ class }} extends MorphPivot
+{{ factoryAttribute }}final class {{ class }} extends MorphPivot
 {
     {{ factory }}
 }

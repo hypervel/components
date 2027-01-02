@@ -118,6 +118,9 @@ class RefreshApplicationTest extends TestCase
     {
         $previousApplication = $this->app;
         $previousConfig = Config::getFacadeRoot();
+        $handler = $this->app->make(ExceptionHandler::class);
+        $vite = $this->app->make(Vite::class);
+        $this->withoutExceptionHandling()->withoutVite();
         $this->bootstrapFailure = new RuntimeException('Replacement application failed to boot.');
 
         try {
@@ -132,6 +135,10 @@ class RefreshApplicationTest extends TestCase
         $this->assertSame($previousApplication, Facade::getFacadeApplication());
         $this->assertSame($previousApplication, app());
         $this->assertSame($previousConfig, Config::getFacadeRoot());
+
+        $this->withExceptionHandling()->withVite();
+        $this->assertSame($handler, $this->app->make(ExceptionHandler::class));
+        $this->assertSame($vite, $this->app->make(Vite::class));
     }
 }
 

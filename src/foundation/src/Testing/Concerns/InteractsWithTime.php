@@ -19,10 +19,10 @@ trait InteractsWithTime
      *
      * @template TReturn
      *
-     * @param null|(callable(CarbonImmutable): TReturn) $callback
+     * @param null|(Closure(CarbonImmutable): TReturn) $callback
      * @return ($callback is null ? CarbonImmutable : TReturn)
      */
-    public function freezeTime(?callable $callback = null): mixed
+    public function freezeTime(?Closure $callback = null): mixed
     {
         $now = Date::now();
 
@@ -40,10 +40,10 @@ trait InteractsWithTime
      *
      * @template TReturn
      *
-     * @param null|(callable(CarbonImmutable): TReturn) $callback
+     * @param null|(Closure(CarbonImmutable): TReturn) $callback
      * @return ($callback is null ? CarbonImmutable : TReturn)
      */
-    public function freezeSecond(?callable $callback = null): mixed
+    public function freezeSecond(?Closure $callback = null): mixed
     {
         $now = Date::now()->startOfSecond();
 
@@ -68,23 +68,19 @@ trait InteractsWithTime
      * Travel to another time.
      *
      * @template TReturn
-     * @template TDate of DateTimeInterface|Closure|string|false|null
+     * @template TDate of DateTimeInterface|Closure|string|null
      *
      * @param TDate $date
-     * @param null|(callable(TDate): TReturn) $callback
+     * @param null|(Closure(TDate): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function travelTo(DateTimeInterface|Closure|string|bool|null $date, ?callable $callback = null): mixed
+    public function travelTo(DateTimeInterface|Closure|string|null $date, ?Closure $callback = null): mixed
     {
-        Carbon::setTestNow($date);
-
-        if ($callback) {
-            try {
-                return $callback($date);
-            } finally {
-                Carbon::setTestNow();
-            }
+        if ($callback !== null) {
+            return Carbon::withTestNow($date, static fn () => $callback($date));
         }
+
+        Carbon::setTestNow($date);
 
         return null;
     }

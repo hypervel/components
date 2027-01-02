@@ -20,6 +20,7 @@ use function array_diff_key;
 use function array_filter;
 use function array_key_exists;
 use function array_keys;
+use function str_starts_with;
 use function strlen;
 use function substr;
 
@@ -27,9 +28,8 @@ class ViewWatcher extends Watcher
 {
     use FormatsClosure;
 
-    /**
-     * The event dispatcher.
-     */
+    private Application $application;
+
     protected Dispatcher $events;
 
     /**
@@ -37,6 +37,7 @@ class ViewWatcher extends Watcher
      */
     public function register(Application $app): void
     {
+        $this->application = $app;
         $this->events = $app->make(Dispatcher::class);
 
         $app->make(Factory::class)
@@ -67,8 +68,9 @@ class ViewWatcher extends Watcher
     {
         $path = $view->getPath();
 
-        if (Str::startsWith($path, base_path() . DIRECTORY_SEPARATOR)) {
-            $path = substr($path, strlen(base_path()));
+        $projectPath = $this->application->projectPath();
+        if (str_starts_with($path, $projectPath . DIRECTORY_SEPARATOR)) {
+            return substr($path, strlen($projectPath));
         }
 
         return $path;

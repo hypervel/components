@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\View\ViewCompilationException;
+use Hypervel\View\Compilers\CompilationState;
 
-use function is_null;
 use function max;
 use function preg_match;
 use function trim;
@@ -15,45 +14,20 @@ use function trim;
 trait CompilesLoops
 {
     /**
-     * Counter to keep track of nested forelse statements.
-     */
-    protected const string FOR_ELSE_COUNTER_CONTEXT_KEY = '__view.for_else_counter';
-
-    protected function incrementForElseCounter(): int
-    {
-        return CoroutineContext::override(self::FOR_ELSE_COUNTER_CONTEXT_KEY, function ($value) {
-            return is_null($value) ? 1 : $value + 1;
-        });
-    }
-
-    protected function decrementForElseCounter(): int
-    {
-        return CoroutineContext::override(self::FOR_ELSE_COUNTER_CONTEXT_KEY, function ($value) {
-            return is_null($value) ? 0 : max(0, $value - 1);
-        });
-    }
-
-    protected function getForElseCounter(): int
-    {
-        return CoroutineContext::get(self::FOR_ELSE_COUNTER_CONTEXT_KEY, 0);
-    }
-
-    /**
      * Compile the for-else statements into valid PHP.
      *
      * @throws ViewCompilationException
      */
     protected function compileForelse(?string $expression): string
     {
-        $this->incrementForElseCounter();
-        $empty = '$__empty_' . $this->getForElseCounter();
-
         preg_match('/\( *(.+) +as +(.+)\)$/is', $expression ?? '', $matches);
 
         if ($matches === []) {
             throw new ViewCompilationException('Malformed @forelse statement.');
         }
 
+        $state = CompilationState::current();
+        $empty = '$__empty_' . $state->prefix . ++$state->forelseDepth;
         $iteratee = trim($matches[1]);
 
         $iteration = trim($matches[2]);
@@ -74,8 +48,12 @@ trait CompilesLoops
             return "<?php if(empty{$expression}): ?>";
         }
 
-        $empty = '$__empty_' . $this->getForElseCounter();
-        $this->decrementForElseCounter();
+        $state = CompilationState::current();
+        if ($state->forelseDepth === 0) {
+            throw new ViewCompilationException('Unexpected @empty without @forelse.');
+        }
+
+        $empty = '$__empty_' . $state->prefix . $state->forelseDepth--;
 
         return "<?php endforeach; \$__env->popLoop(); \$loop = \$__env->getLastLoop(); if ({$empty}): ?>";
     }

@@ -28,7 +28,6 @@ class TypedConfigGetterRuleTest extends RuleTestCase
             sprintf("Use config()->%1\$s(), Config::%1\$s() or the repository's %1\$s(). Without a default, the key must exist. If the key may be omitted, pass its documented fallback. If omission means null, use a nullable getter with an explicit null.", $getter) . $argumentTip,
         ];
 
-        // The analyzer tests boot a Testbench package application.
         $packageApplication = self::setPackageApplication(false);
 
         try {

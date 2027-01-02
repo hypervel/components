@@ -16,6 +16,7 @@ use ParaTest\Options;
 use ParaTest\RunnerInterface;
 use ParaTest\WrapperRunner\ShardDistribution;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
 use ReflectionClass;
 use ReflectionMethod;
@@ -58,6 +59,7 @@ class ParallelRunnerTest extends TestCase
         $this->originalServer = $this->snapshotArrayValues($_SERVER, [
             'APP_BASE_PATH',
             'HYPERVEL_PARALLEL_TESTING',
+            'HYPERVEL_PARALLEL_TESTING_PROJECT_PATH',
             'TEST_TOKEN',
         ]);
         $this->originalProcessEnvironment = [
@@ -90,10 +92,12 @@ class ParallelRunnerTest extends TestCase
     }
 
     #[Test]
-    public function itCreatesTheApplicationFromTheInferredBasePath(): void
+    #[TestWith([true], 'explicit application overrides the project')]
+    #[TestWith([false], 'empty override uses the project instead of the working directory')]
+    public function itBootsTheSelectedApplication(bool $explicit): void
     {
-        $_ENV['APP_BASE_PATH'] = $this->app->basePath();
-        $_SERVER['APP_BASE_PATH'] = $this->app->basePath();
+        $_ENV['APP_BASE_PATH'] = $_SERVER['APP_BASE_PATH'] = $explicit ? $this->app->basePath() : '';
+        $_SERVER['HYPERVEL_PARALLEL_TESTING_PROJECT_PATH'] = $explicit ? __DIR__ : $this->app->basePath();
 
         $runner = (new ReflectionClass(ParallelRunner::class))->newInstanceWithoutConstructor();
         $method = new ReflectionMethod(ParallelRunner::class, 'createApplication');

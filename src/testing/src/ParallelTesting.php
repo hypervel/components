@@ -15,6 +15,8 @@ use function getmypid;
 use function is_scalar;
 use function preg_replace;
 use function realpath;
+use function rtrim;
+use function str_ends_with;
 use function sys_get_temp_dir;
 
 class ParallelTesting
@@ -284,6 +286,32 @@ class ParallelTesting
     public function inParallel(): bool
     {
         return ! empty($_SERVER['HYPERVEL_PARALLEL_TESTING']) && $this->token() !== false;
+    }
+
+    /** @internal */
+    public function configureCompiledViews(): void
+    {
+        if ($path = $this->compiledViewPath()) {
+            $this->container->make('config')->set('view.compiled', $path);
+        }
+    }
+
+    /** @internal */
+    public function compiledViewPath(): ?string
+    {
+        if (! $this->inParallel()) {
+            return null;
+        }
+
+        $path = $this->container->make('config')->nullableString('view.compiled', null);
+        if ($path === null || $path === '') {
+            return null;
+        }
+
+        $path = rtrim($path, '/');
+        $suffix = '/test_' . $this->token();
+
+        return str_ends_with($path, $suffix) ? $path : $path . $suffix;
     }
 
     /**

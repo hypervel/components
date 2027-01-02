@@ -35,7 +35,8 @@ class Exception
         protected FlattenException $exception,
         protected Request $request,
         protected Listener $listener,
-        protected string $basePath,
+        protected readonly string $projectPath,
+        protected readonly string $vendorPath,
         protected Redactor $redactor,
     ) {
     }
@@ -88,7 +89,7 @@ class Exception
     public function previousExceptions(): Collection
     {
         return once(fn () => (new Collection($this->exception->getAllPrevious()))->map(
-            fn ($previous) => new static($previous, $this->request, $this->listener, $this->basePath, $this->redactor),
+            fn ($previous) => new static($previous, $this->request, $this->listener, $this->projectPath, $this->vendorPath, $this->redactor),
         ));
     }
 
@@ -127,7 +128,7 @@ class Exception
             $previousFrame = null;
 
             foreach (array_reverse($trace) as $frameData) {
-                $frame = new Frame($this->exception, $classMap, $frameData, $this->basePath, $previousFrame);
+                $frame = new Frame($this->exception, $classMap, $frameData, $this->projectPath, $this->vendorPath, $previousFrame);
                 $frames[] = $frame;
                 $previousFrame = $frame;
             }

@@ -15,7 +15,10 @@ use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\Events\CacheFlushing;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\RedisStore;
+use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\CommandMutex;
+use Hypervel\Console\GeneratorCommand;
+use Hypervel\Console\MigrationGeneratorCommand;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
@@ -26,9 +29,12 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store as CacheStore;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\DiagnosticSource;
@@ -38,12 +44,31 @@ use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Auth\EmailVerificationRequest;
+use Hypervel\Foundation\Bootstrap\LoadConfiguration;
+use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Console\EventListCommand;
+use Hypervel\Foundation\Console\Kernel;
+use Hypervel\Foundation\Console\MailMakeCommand;
+use Hypervel\Foundation\Console\ModuleMakeCommand;
+use Hypervel\Foundation\Console\NotificationMakeCommand;
+use Hypervel\Foundation\Console\ProviderMakeCommand;
+use Hypervel\Foundation\Console\VendorPublishCommand;
+use Hypervel\Foundation\Console\ViewMakeCommand;
+use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
+use Hypervel\Foundation\PackageManifest;
+use Hypervel\Foundation\Support\Providers\EventServiceProvider;
+use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithContainer;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithExceptionHandling;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
+use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
+use Hypervel\Foundation\Testing\Wormhole;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\Client\PendingRequest;
@@ -51,8 +76,11 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
 use Hypervel\Jwt\Blacklist;
 use Hypervel\Mail\Mailable;
+use Hypervel\Mcp\Console\Commands\MakeAppResourceCommand;
+use Hypervel\Mcp\Console\Commands\MakeSkillCommand;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
+use Hypervel\Pennant\PennantServiceProvider;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Queue\QueueManager;
@@ -60,8 +88,12 @@ use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Redis\RedisSentinelFactory;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
+use Hypervel\Saloon\Console\Commands\MakeRequest;
 use Hypervel\Session\DatabaseSessionHandler;
 use Hypervel\Session\SessionManager;
+use Hypervel\Support\Facades\App;
+use Hypervel\Support\Facades\Artisan;
+use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
@@ -70,12 +102,25 @@ use Hypervel\Support\Facades\Pipeline as PipelineFacade;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
+use Hypervel\Support\Facades\URL;
+use Hypervel\Support\Facades\View as ViewFacade;
+use Hypervel\Support\ProviderRegistrations;
+use Hypervel\Support\ServiceProvider;
 use Hypervel\Telescope\Telescope;
+use Hypervel\Testbench\Bootstrapper;
+use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
 use Hypervel\Testing\Fluent\AssertableJson;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Testing\TestView;
+use Hypervel\View\Compilers\BladeCompiler;
+use Hypervel\View\Compilers\Compiler;
+use Hypervel\View\Compilers\ComponentTagCompiler;
+use Hypervel\View\Component;
+use Hypervel\View\DynamicComponent;
+use Hypervel\View\Engines\CompilerEngine;
+use Hypervel\View\Factory as ViewFactory;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -91,6 +136,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_any;
+use function in_array;
 
 /** @implements Rule<CallLike> */
 #[RegisteredRule(level: 0)]
@@ -124,6 +170,8 @@ class RemovedMethodRule implements Rule
 
     private const string SENSITIVE_FIELDS = 'Configure app.sensitive_fields in config/app.php.';
 
+    private const array BLADE = [BladeCompiler::class, Blade::class];
+
     private const array HTTP_TESTS = [TestCase::class, MakesHttpRequests::class];
 
     private const array FUNCTIONS = [
@@ -152,6 +200,79 @@ class RemovedMethodRule implements Rule
         'setgraceperiod' => [[Blacklist::class], 'Pass gracePeriod to the Blacklist constructor.'],
         'setrefreshttl' => [[Blacklist::class], 'Pass refreshTTL to the Blacklist constructor.'],
         'resolvemigrationconnectionname' => [[Migrator::class], 'Inject MigrationTarget and call resolve() to get the migration connection name.'],
+        'explicitapplicationbasepath' => [[Bootstrapper::class], 'Testbench reads APP_BASE_PATH at startup. Use $app->basePath() for the active directory.'],
+        'afterloadingenvironment' => [[Application::class, App::class], 'Use afterBootstrapping(LoadEnvironmentVariables::class, $callback).'],
+        'forgetbootstrappers' => [[ConsoleApplication::class], 'Create a fresh application. Each provider owns its commands.'],
+        'alwaysuse' => [[LoadConfiguration::class], 'Load the configuration cache from the application cache path.'],
+        'alwaysusediscoveredcommands' => [[Kernel::class, Artisan::class], 'Register commands with withCommands() on the application builder.'],
+        'discoveredcommands' => [[Kernel::class, Artisan::class], 'Read the registered commands with all().'],
+        'guessclassnamesusing' => [[DiscoverEvents::class], 'Map listener directories in Composer PSR-4 autoloading.'],
+        'pathstopublish' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call pathsToPublish().'],
+        'publishableproviders' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableProviders().'],
+        'publishablegroups' => [[ServiceProvider::class], 'Inject ProviderRegistrations and call publishableGroups().'],
+        'publishablemigrationpaths' => [[ServiceProvider::class, ProviderRegistrations::class], 'Use ProviderRegistrations::updatesMigrationDates($source).'],
+        'dontupdatemigrationdates' => [[VendorPublishCommand::class], 'Set database.migrations.update_date_on_publish to false before providers boot.'],
+        'geteventsdispatcher' => [[EventListCommand::class], 'Inject the application event dispatcher.'],
+        'resolveeventsusing' => [[EventListCommand::class], 'Bind the events dispatcher on the test application.'],
+        'lastdiscoveredevents' => [[EventServiceProvider::class], 'Use getEvents() on the event provider.'],
+        'alwaysusediscoveredevents' => [[EventServiceProvider::class], 'Use the application event cache file.'],
+        'addeventdiscoverypaths' => [[EventServiceProvider::class], 'Inject DiscoverEvents and call addPaths().'],
+        'seteventdiscoverypaths' => [[EventServiceProvider::class], 'Pass the listener directories to withEvents().'],
+        'disableeventdiscovery' => [[EventServiceProvider::class], 'Call withEvents(false) on the application builder.'],
+        'loadroutesusing' => [[RouteServiceProvider::class], 'Pass the route loader to withRouting(using: ...).'],
+        'loadcachedroutesusing' => [[RouteServiceProvider::class], 'Use the application route cache file.'],
+        'beforeloadingroutes' => [[RouteServiceProvider::class], 'Inject Routing and call beforeLoadingRoutes().'],
+        'setapiprefix' => [[RouteServiceProvider::class], 'Set apiPrefix in withRouting().'],
+        'apiprefix' => [[RouteServiceProvider::class], 'Inject Routing and read $routing->apiPrefix.'],
+        'getrootcontrollernamespace' => [[UrlGenerator::class, URL::class], 'Use a fully qualified controller class in action().'],
+        'setrootcontrollernamespace' => [[UrlGenerator::class, URL::class], 'Use a fully qualified controller class in action().'],
+        'addpathandnamespaceoptions' => [[GeneratorCommand::class], 'Pass a mapped class name or --module.'],
+        'alreadyexists' => [[GeneratorCommand::class], 'Use queueFile() to check for collisions before writing.'],
+        'databasepath' => [[GeneratorCommand::class], 'Use $this->paths()->migrationDirectory($this->localModule()) for migrations.'],
+        'testspath' => [[GeneratorCommand::class], 'Resolve the test class with $this->paths()->classPath().'],
+        'userprovidermodel' => [[GeneratorCommand::class], 'Use the Hypervel\Foundation\Console\Concerns\ResolvesUserProviderModel trait in your generator.'],
+        'isreservedname' => [[GeneratorCommand::class], 'Use queueFile() to check the generated PHP before writing.'],
+        'replaceclass' => [[GeneratorCommand::class], 'Call parent::buildClass($name) to fill the class and namespace.'],
+        'replacenamespace' => [[GeneratorCommand::class], 'Call parent::buildClass($name) to fill the class and namespace.'],
+        'replacemethod' => [[MakeRequest::class], 'Use buildClass() to fill the request method.'],
+        'listenforevents' => [[PennantServiceProvider::class], 'Register stubs with ProviderRegistrations during boot.'],
+        'resolvestubpath' => [[GeneratorCommand::class, ModuleMakeCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'resolvestub' => [[MakeAppResourceCommand::class, MakeSkillCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'registermoduleprovider' => [[ProviderMakeCommand::class], 'Run make:provider with --module.'],
+        'writemarkdowntemplate' => [[MailMakeCommand::class, NotificationMakeCommand::class], 'Use queueFile() in generate().'],
+        'writeview' => [[MailMakeCommand::class], 'Use queueFile() in generate().'],
+        'createbladeview' => [[MakeAppResourceCommand::class], 'Use queueFile() in generate().'],
+        'getviewstub' => [[MakeAppResourceCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'getviewpath' => [[MakeAppResourceCommand::class], 'Call viewPath() with the view name.'],
+        'gettestpath' => [[ViewMakeCommand::class], 'Resolve the test class with $this->paths()->classPath().'],
+        'testnamespace' => [[ViewMakeCommand::class], 'Use testNamespacePrefix() and the view name.'],
+        'testclassname' => [[ViewMakeCommand::class], 'Use make:view with --test.'],
+        'testclassfullyqualifiedname' => [[ViewMakeCommand::class], 'Use make:view with --test.'],
+        'getteststub' => [[ViewMakeCommand::class], 'Pass the shipped file to $paths->stub().'],
+        'testviewname' => [[ViewMakeCommand::class], 'Call qualifyView() with the view name.'],
+        'matchingmigrationfiles' => [[MigrationGeneratorCommand::class], 'Use $this->files->glob($pattern).'],
+        'matchingfiles' => [[MigrationCreator::class], 'Use $this->files->glob($pattern).'],
+        'setpath' => [self::BLADE, 'Pass the source path to compile().'],
+        'newcomponenthash' => [self::BLADE, 'Compile the complete component tag with compileString().'],
+        'compileclasscomponentopening' => [self::BLADE, 'Compile the complete component tag with compileString().'],
+        'compileendcomponentclass' => [[Blade::class], 'Compile the complete component tag with compileString().'],
+        'compileendonce' => [[Blade::class], 'Compile the complete @once block with compileString().'],
+        'sanitizecomponentattribute' => [self::BLADE, 'Pass raw values. The attribute bag escapes them on output.'],
+        'withboundattributes' => [[DynamicComponent::class], 'Pass raw values to withAttributes().'],
+        'ignoredparameternames' => [[Component::class], 'Component tags separate constructor arguments from HTML attributes.'],
+        'partitiondataandattributes' => [[ComponentTagCompiler::class], 'Use BladeCompiler::compileString() to compile the complete template.'],
+        'compiletags' => [[ComponentTagCompiler::class], 'Use BladeCompiler::compileString() to compile the complete template.'],
+        'compileslots' => [[ComponentTagCompiler::class], 'Use BladeCompiler::compileString() to compile the complete template.'],
+        'resolveview' => [[Component::class], 'Use render() for the view or Blade::renderComponent() for the HTML.'],
+        'factory' => [[Component::class], 'Inject Hypervel\Contracts\View\Factory into the component.'],
+        'forgetfactory' => [[Component::class], 'Resolve the view factory from the current application.'],
+        'flushcache' => [[Component::class], 'Use view:clear to clear compiled views.'],
+        'flushstate' => [[LoadConfiguration::class, RegisterProviders::class, PackageManifest::class, Kernel::class, Artisan::class, DiscoverEvents::class, ServiceProvider::class, CompilerEngine::class], 'Create a fresh application. Bootstrap settings belong to the application.'],
+        'forgetcompiledpath' => [[Compiler::class, Blade::class], 'Use Blade::renderUncached() for one-off templates.'],
+        'withtemporaryview' => [[ViewFactory::class, ViewFacade::class], 'Use Blade::renderUncached() for one-off templates.'],
+        'hasrenderedonce' => [[ViewFactory::class, ViewFacade::class], 'Use markAsRenderedOnce() to check and mark in one call.'],
+        'getfragment' => [[ViewFactory::class, ViewFacade::class], 'Read getFragments()[$name] ?? $default for captured content.'],
+        'flushfindercache' => [[ViewFactory::class, ViewFactoryContract::class, ViewFacade::class], 'Use getFinder()->flush() on the concrete view factory.'],
         'withvalidator' => [[EmailVerificationRequest::class], 'Define withValidator() on your form request only when you need to configure the validator.'],
         'withintransaction' => [[PipelineContract::class, Pipeline::class, PipelineFacade::class], 'Wrap the operation in DB::transaction() or DB::connection($name)->transaction().'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
@@ -241,8 +362,13 @@ class RemovedMethodRule implements Rule
         'followingredirects' => [self::HTTP_TESTS, 'Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.'],
         'followredirects' => [self::HTTP_TESTS, 'Read redirectTarget() and make the next request explicitly.'],
         'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
-        'assertsessionhaserrorsin' => [[TestResponse::class], 'Use assertSessionHasErrors($keys, errorBag: $errorBag).'],
+        'assertsessionhaserrorsin' => [[TestResponse::class], 'Use assertSessionHasErrors($errors, errorBag: $errorBag).'],
         'assertjsonvalidationerrorfor' => [[TestResponse::class], 'Use assertJsonValidationErrors($key).'],
+        'assertvalid' => [[TestResponse::class], 'Use assertJsonMissingValidationErrors() or assertSessionDoesntHaveErrors().'],
+        'assertinvalid' => [[TestResponse::class], 'Use assertJsonValidationErrors() or assertSessionHasErrors().'],
+        'assertonlyinvalid' => [[TestResponse::class], 'Use assertOnlyJsonValidationErrors() or assertSessionHasOnlyErrors().'],
+        'assertredirectbackwitherrors' => [[TestResponse::class], 'Use assertRedirectBack()->assertSessionHasErrors().'],
+        'assertredirectbackwithouterrors' => [[TestResponse::class], 'Use assertRedirectBack()->assertSessionHasNoErrors().'],
         'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
         'hasall' => [[AssertableJson::class], 'Call has() for each property.'],
         'missingall' => [[AssertableJson::class], 'Call missing() for each property.'],
@@ -251,6 +377,16 @@ class RemovedMethodRule implements Rule
         'asserthasto' => [[Mailable::class], 'Use assertTo() for one recipient.'],
         'collect' => [[TestResponse::class], 'Read the value with json().'],
         'decoderesponsejson' => [[TestResponse::class], 'Use json() or the JSON assertions on the response.'],
+        'swap' => [[InteractsWithContainer::class], 'Use instance() on the test case.'],
+        'prepareapplicationforcachedstate' => [[FoundationTestCase::class], 'Use prepareTestApplication($app).'],
+        'handlecallback' => [[Wormhole::class], 'Pass the callback to the time unit method.'],
+        'handleexceptions' => [[InteractsWithExceptionHandling::class], 'Use withoutExceptionHandling($exceptions).'],
+        'handlevalidationexceptions' => [[InteractsWithExceptionHandling::class], 'Use withoutExceptionHandling([ValidationException::class]).'],
+        'assertdoesntthrow' => [[InteractsWithExceptionHandling::class], 'Run the code directly. PHPUnit reports any uncaught exception.'],
+        'assertfiledoesnotcontains' => [[InteractsWithPublishedFiles::class], 'Use assertFileNotContains().'],
+        'assertfilenamedoesnotexists' => [[InteractsWithPublishedFiles::class], 'Use assertFilenameNotExists().'],
+        'assertmigrationfiledoesnotcontains' => [[InteractsWithPublishedFiles::class], 'Use assertMigrationFileNotContains().'],
+        'assertmigrationfiledoesnotexists' => [[InteractsWithPublishedFiles::class], 'Use assertMigrationFileNotExists().'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],
@@ -318,7 +454,8 @@ class RemovedMethodRule implements Rule
             return [];
         }
 
-        $entry = self::METHODS[$node->name->toLowerString()] ?? null;
+        $name = $node->name->toLowerString();
+        $entry = self::METHODS[$name] ?? null;
         if ($entry === null) {
             return [];
         }
@@ -333,6 +470,21 @@ class RemovedMethodRule implements Rule
         $classes = $receiver->getObjectClassReflections();
         if ($classes === [] || $receiver->hasMethod($method)->yes()) {
             return [];
+        }
+
+        if ($name === 'starting' && $classes[0]->is(ConsoleApplication::class)) {
+            $receivers = [ConsoleApplication::class];
+            $replacement = 'Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.';
+        }
+
+        if ($name === 'flushstate' && $classes[0]->is(CompilerEngine::class)) {
+            $receivers = [CompilerEngine::class];
+            $replacement = 'Use forgetCompiledOrNotExpired() on the active engine.';
+        }
+
+        if (in_array($name, ['offsetget', 'offsetexists', 'offsetset', 'offsetunset'], true) && $classes[0]->is(TestResponse::class)) {
+            $receivers = [TestResponse::class];
+            $replacement = 'Read the response with json() or viewData().';
         }
 
         foreach ($classes as $class) {

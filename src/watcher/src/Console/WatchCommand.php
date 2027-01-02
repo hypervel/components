@@ -33,7 +33,8 @@ class WatchCommand extends Command
      */
     public function handle(): void
     {
-        if ($this->container->make(ApplicationContract::class)->runningInConsole()) {
+        $application = $this->container->make(ApplicationContract::class);
+        if ($application->runningInConsole()) {
             throw new RuntimeException(
                 'Error: APP_RUNNING_IN_CONSOLE is true. Your artisan binary may be outdated. Please update it so the serve and watch commands set APP_RUNNING_IN_CONSOLE=false before the server starts.'
             );
@@ -43,7 +44,7 @@ class WatchCommand extends Command
 
         $option = Option::fromConfig(
             config: $config,
-            basePath: base_path(),
+            basePath: $application->projectPath(),
             extraPaths: $this->input->getOption('path'),
         );
 

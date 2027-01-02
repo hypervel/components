@@ -14,7 +14,9 @@ use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Testbench\remote;
+use function is_readable;
 use function json_decode;
+use function str_repeat;
 use function swoole_version;
 
 class AboutCommandTest extends TestCase
@@ -130,6 +132,32 @@ class AboutCommandTest extends TestCase
                 'views' => true,
             ], $output['cache']);
         });
+    }
+
+    public function testItReportsUnknownWhenTheCompiledViewLookupFails(): void
+    {
+        config(['view.compiled' => str_repeat('a', PHP_MAXPATHLEN + 1)]);
+
+        $output = $this->artisan('about', ['--json' => true])->assertSuccessful()->json();
+        $this->assertNull($output['cache']['views']);
+        $this->artisan('about', ['--only' => 'cache'])->assertSuccessful()->assertOutputContains('UNKNOWN');
+    }
+
+    public function testItDistinguishesAnUnreadableDirectoryFromAnEmptyOne(): void
+    {
+        config(['view.compiled' => $this->directory]);
+        $this->assertFalse($this->artisan('about', ['--json' => true])->assertSuccessful()->json()['cache']['views']);
+
+        chmod($this->directory, 0100);
+        try {
+            if (is_readable($this->directory)) {
+                $this->markTestSkipped('This user can read directories without read permission.');
+            }
+
+            $this->assertNull($this->artisan('about', ['--json' => true])->assertSuccessful()->json()['cache']['views']);
+        } finally {
+            chmod($this->directory, 0700);
+        }
     }
 
     public function testItReportsCompiledViewsWhenCached(): void

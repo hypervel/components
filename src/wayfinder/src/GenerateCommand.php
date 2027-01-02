@@ -132,9 +132,7 @@ class GenerateCommand extends Command
             )
             ->merge($this->urlDefaultsForMiddleware($this->hypervel->make(HttpKernel::class)->getGlobalMiddleware()));
 
-        // One of each per run, built from this command's application, so nothing read for one
-        // application is reused for another.
-        $pathResolver = new ControllerPathResolver($this->hypervel->basePath());
+        $pathResolver = new ControllerPathResolver($this->hypervel->projectPath());
         $bindings = new BindingResolver($this->hypervel, $this->option('skip-database') === true);
         $applicationUrl = $config->nullableString('app.url');
 

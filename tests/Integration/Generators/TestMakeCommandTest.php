@@ -22,8 +22,7 @@ class TestMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             'namespace Tests\Feature;',
-            'use Hypervel\Foundation\Testing\RefreshDatabase;',
-            'use Hypervel\Foundation\Testing\WithFaker;',
+            '$this->fail(',
             'use Tests\TestCase;',
             'class FooTest extends TestCase',
         ], 'tests/Feature/FooTest.php');
@@ -40,6 +39,7 @@ class TestMakeCommandTest extends TestCase
             'use Tests\TestCase;',
             'class FooTest extends TestCase',
             '#[UnitTest]',
+            '$this->fail(',
         ], 'tests/Unit/FooTest.php');
     }
 

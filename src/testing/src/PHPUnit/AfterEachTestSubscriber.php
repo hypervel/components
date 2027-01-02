@@ -143,7 +143,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             $factory->setTestNow();
         }
 
-        if (class_exists(\Laravel\SerializableClosure\SerializableClosure::class)) {
+        if (class_exists(\Laravel\SerializableClosure\SerializableClosure::class, false)) {
             \Laravel\SerializableClosure\SerializableClosure::setSecretKey(null);
             \Laravel\SerializableClosure\SerializableClosure::transformUseVariablesUsing(null);
             \Laravel\SerializableClosure\SerializableClosure::resolveUseVariablesUsing(null);
@@ -167,7 +167,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Cache\Console\ClearCommand::class);
         $this->callIfLoaded(\Hypervel\Cache\Repository::class);
         $this->callIfLoaded(\Hypervel\Config\Repository::class);
-        $this->callIfLoaded(\Hypervel\Console\Application::class, 'forgetBootstrappers');
         $this->callIfLoaded(\Hypervel\Console\Command::class);
         $this->callIfLoaded(\Hypervel\Console\Commands\ScheduleListCommand::class);
         $this->callIfLoaded(\Hypervel\Console\Scheduling\Event::class);
@@ -228,27 +227,18 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Filesystem\FilesystemAdapter::class);
         $this->callIfLoaded(\Hypervel\Filesystem\FilesystemManager::class);
         $this->callIfLoaded(\Hypervel\Foundation\Application::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Bootstrap\LoadConfiguration::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Bootstrap\RegisterProviders::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\AboutCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\ChannelListCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\CliDumper::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\DevCommand::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Console\EventListCommand::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Console\Kernel::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\RouteListCommand::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Console\VendorPublishCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\DevCommands::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Events\DiscoverEvents::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\FormRequest::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\HtmlDumper::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\Middleware\PreventRequestForgery::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\Middleware\PreventRequestsDuringMaintenance::class);
         $this->callIfLoaded(\Hypervel\Foundation\Http\Middleware\TrimStrings::class);
-        $this->callIfLoaded(\Hypervel\Foundation\PackageManifest::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Support\Providers\EventServiceProvider::class);
-        $this->callIfLoaded(\Hypervel\Foundation\Support\Providers\RouteServiceProvider::class);
         // Vite also clears the font manifests, which ViteFonts can cache independently.
         if (class_exists(\Hypervel\Foundation\Vite::class, false)) {
             \Hypervel\Foundation\Vite::flush();
@@ -343,7 +333,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Support\Lottery::class);
         $this->callIfLoaded(\Hypervel\Support\Number::class);
         $this->callIfLoaded(\Hypervel\Support\Pluralizer::class);
-        $this->callIfLoaded(\Hypervel\Support\ServiceProvider::class);
         $this->callIfLoaded(\Hypervel\Support\Sleep::class);
         $this->callIfLoaded(\Hypervel\Support\Str::class);
         $this->callIfLoaded(\Hypervel\Support\StrCache::class);
@@ -367,8 +356,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Validation\Validator::class);
         $this->callIfLoaded(\Hypervel\View\Component::class);
         $this->callIfLoaded(\Hypervel\View\ComponentAttributeBag::class);
-        $this->callIfLoaded(\Hypervel\View\DynamicComponent::class);
-        $this->callIfLoaded(\Hypervel\View\Engines\CompilerEngine::class);
         $this->callIfLoaded(\Hypervel\View\Factory::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\View\View::class);
         $this->callIfLoaded(\Hypervel\WebSocketServer\Collector\FdCollector::class);
@@ -468,8 +455,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     {
         $this->callIfLoaded(\Hypervel\Horizon\Horizon::class);
         $this->callIfLoaded(\Hypervel\Horizon\MasterSupervisor::class);
-        $this->callIfLoaded(\Hypervel\Horizon\SupervisorCommandString::class);
-        $this->callIfLoaded(\Hypervel\Horizon\WorkerCommandString::class);
     }
 
     /**

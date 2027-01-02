@@ -6,13 +6,10 @@ namespace {{ namespace }};
 
 use Hypervel\Mcp\Server\Skill;
 
-class {{ class }} extends Skill
+final class {{ class }} extends Skill
 {
-    /**
-     * Get the skill directory path.
-     */
     public function path(): string
     {
-        return '{{ path }}';
+        return {{ path }};
     }
 }

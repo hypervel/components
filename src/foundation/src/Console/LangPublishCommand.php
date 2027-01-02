@@ -6,12 +6,9 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
-use RuntimeException;
+use Hypervel\Translation\TranslationServiceProvider;
 
-use function intval;
-use function ltrim;
-
-class LangPublishCommand extends Command
+final class LangPublishCommand extends Command
 {
     /**
      * The name and signature of the console command.
@@ -25,44 +22,23 @@ class LangPublishCommand extends Command
      */
     protected string $description = 'Publish all language files that are available for customization';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
+    public function handle(Filesystem $files): void
     {
-        $files = $this->hypervel->make(Filesystem::class);
-        $langPath = $this->hypervel->basePath('lang/en');
-        $files->ensureDirectoryExists($langPath);
+        $publisher = new FilePublisher($files, $this->option('force'), $this->option('existing'));
+        $published = $skipped = 0;
 
-        $stubs = [
-            __DIR__ . '/../../../translation/lang/en/auth.php' => 'auth.php',
-            __DIR__ . '/../../../translation/lang/en/pagination.php' => 'pagination.php',
-            __DIR__ . '/../../../translation/lang/en/passwords.php' => 'passwords.php',
-            __DIR__ . '/../../../translation/lang/en/validation.php' => 'validation.php',
-        ];
+        foreach ($files->files(TranslationServiceProvider::frameworkLangPath() . '/en') as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
 
-        foreach ($stubs as $from => $to) {
-            $to = $langPath . DIRECTORY_SEPARATOR . ltrim($to, DIRECTORY_SEPARATOR);
-            $exists = $files->exists($to);
-
-            if ((! $this->option('existing') && (! $exists || $this->option('force')))
-                || ($this->option('existing') && $exists)) {
-                $mode = null;
-
-                if ($exists) {
-                    $permissions = $files->chmod($to);
-
-                    if ($permissions === false) {
-                        throw new RuntimeException("Unable to determine permissions for [{$to}].");
-                    }
-
-                    $mode = intval($permissions, 8);
-                }
-
-                $files->replace($to, $files->get($from), $mode);
+            if ($publisher->publish($file->getPathname(), $this->hypervel->langPath('en/' . $file->getFilename()))) {
+                ++$published;
+            } else {
+                ++$skipped;
             }
         }
 
-        $this->components->info('Language files published successfully.');
+        $this->components->info("Language files published: {$published}, skipped: {$skipped}.");
     }
 }

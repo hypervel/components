@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
-use Hypervel\Support\Str;
-
-use function trim;
-
 trait CompilesStacks
 {
     /**
@@ -31,13 +27,9 @@ trait CompilesStacks
      */
     protected function compilePushOnce(string $expression): string
     {
-        $parts = $this->splitTopLevel($expression, 2);
+        [$stack, $id] = $this->splitTopLevel($expression, 2) + [1 => ''];
 
-        [$stack, $id] = [$parts[0], $parts[1] ?? ''];
-
-        $id = trim($id) ?: "'" . (string) Str::uuid() . "'";
-
-        return '<?php if (! $__env->hasRenderedOnce(' . $id . ')): $__env->markAsRenderedOnce(' . $id . ');
+        return $this->onceCondition($id) . '
 $__env->startPush(' . $stack . '); ?>';
     }
 
@@ -70,13 +62,9 @@ $__env->startPush(' . $stack . '); ?>';
      */
     protected function compilePrependOnce(string $expression): string
     {
-        $parts = $this->splitTopLevel($expression, 2);
+        [$stack, $id] = $this->splitTopLevel($expression, 2) + [1 => ''];
 
-        [$stack, $id] = [$parts[0], $parts[1] ?? ''];
-
-        $id = trim($id) ?: "'" . (string) Str::uuid() . "'";
-
-        return '<?php if (! $__env->hasRenderedOnce(' . $id . ')): $__env->markAsRenderedOnce(' . $id . ');
+        return $this->onceCondition($id) . '
 $__env->startPrepend(' . $stack . '); ?>';
     }
 

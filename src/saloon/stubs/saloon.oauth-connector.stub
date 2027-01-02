@@ -9,17 +9,14 @@ use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Traits\OAuth2\AuthorizationCodeGrant;
 use Hypervel\Saloon\Traits\Plugins\AcceptsJson;
 
-class {{ class }} extends Connector
+final class {{ class }} extends Connector
 {
     use AuthorizationCodeGrant;
     use AcceptsJson;
 
-    /**
-     * Resolve the integration base URL.
-     */
     public function resolveBaseUrl(): string
     {
-        return '';
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 
     /**

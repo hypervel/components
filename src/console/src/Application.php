@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Console;
 
-use Closure;
 use Hypervel\Console\Events\ArtisanStarting;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
@@ -13,11 +12,10 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Prompts\Prompt;
-use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\ProcessUtils;
+use Hypervel\Support\ServiceProvider;
 use Override;
 use ReflectionClass;
 use Symfony\Component\Console\Application as SymfonyApplication;
@@ -33,12 +31,12 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Process\PhpExecutableFinder;
 use Throwable;
 
 use function array_unshift;
-use function defined;
 use function explode;
+use function Hypervel\Support\artisan_binary;
+use function Hypervel\Support\php_binary;
 use function in_array;
 use function is_a;
 use function is_array;
@@ -63,16 +61,11 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     private const string DEFERRED_CALLBACK_OWNER_CONTEXT_KEY = '__console.deferred_callback_owner';
 
     private const array REMOVED_COMMANDS = [
+        'horizon:install' => 'Run "php artisan vendor:publish --tag=horizon-config".',
+        'event:generate' => 'Run "php artisan make:event" and "php artisan make:listener" explicitly.',
         'cache:redis-doctor' => 'Run "php artisan doctor" to check active Redis connections.',
         'cache:redis-benchmark' => 'See tests/Benchmarks/Cache/README.md in hypervel/components for Redis benchmarks.',
     ];
-
-    /**
-     * The console application bootstrappers.
-     *
-     * @var array<array-key, Closure(static): mixed>
-     */
-    protected static array $bootstrappers = [];
 
     /**
      * A map of command names to classes.
@@ -107,7 +100,9 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
             $this->dispatcher->dispatch(new ArtisanStarting($this));
         }
 
-        $this->bootstrap();
+        foreach ($container->getProviders(ServiceProvider::class) as $provider) {
+            $this->resolveCommands($provider->providedCommands());
+        }
     }
 
     // Composer can preload an older, untyped Symfony Console application before
@@ -191,9 +186,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     public static function phpBinary(): string
     {
-        return ProcessUtils::escapeArgument(
-            (new PhpExecutableFinder)->find(false)
-        );
+        return ProcessUtils::escapeArgument(php_binary());
     }
 
     /**
@@ -201,9 +194,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     public static function artisanBinary(): string
     {
-        return ProcessUtils::escapeArgument(
-            defined('ARTISAN_BINARY') ? ARTISAN_BINARY : 'artisan'
-        );
+        return ProcessUtils::escapeArgument(artisan_binary());
     }
 
     /**
@@ -237,42 +228,6 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     public static function formatCommandString(string $string): string
     {
         return sprintf('%s %s %s', static::phpBinary(), static::artisanBinary(), $string);
-    }
-
-    /**
-     * Register a console "starting" bootstrapper.
-     *
-     * The bootstrapper persists in a static property for the worker lifetime
-     * and runs for every subsequent console application instance.
-     *
-     * @param Closure(static): mixed $callback
-     */
-    #[BootOnly]
-    public static function starting(Closure $callback): void
-    {
-        static::$bootstrappers[] = $callback;
-    }
-
-    /**
-     * Bootstrap the console application.
-     */
-    protected function bootstrap(): void
-    {
-        foreach (static::$bootstrappers as $bootstrapper) {
-            $bootstrapper($this);
-        }
-    }
-
-    /**
-     * Clear the console application bootstrappers.
-     *
-     * Clears worker-wide console bootstrappers; concurrent console application
-     * creation may observe different startup hooks.
-     */
-    #[BootOrTestsOnly]
-    public static function forgetBootstrappers(): void
-    {
-        static::$bootstrappers = [];
     }
 
     /**

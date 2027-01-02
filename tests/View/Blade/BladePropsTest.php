@@ -14,44 +14,39 @@ class BladePropsTest extends AbstractBladeTestCase
 {
     public function testPropsAreCompiled(): void
     {
-        $this->assertSame('<?php $attributes ??= new \Hypervel\View\ComponentAttributeBag;
+        $this->assertSame(<<<'PHP'
+<?php $attributes ??= new \Hypervel\View\ComponentAttributeBag;
+$__remaining = $attributes->all();
 
-$__newAttributes = [];
-$__propNames = \Hypervel\View\ComponentAttributeBag::extractPropNames(([\'one\' => true, \'two\' => \'string\']));
+foreach ((['one' => true, 'two' => 'string']) as $__key => $__value) {
+    $__name = is_int($__key) ? $__value : $__key;
+    $__kebab = \Hypervel\Support\Str::kebab($__name);
 
-foreach ($attributes->all() as $__key => $__value) {
-    if (in_array($__key, $__propNames)) {
-        $$__key = $$__key ?? $__value;
-    } else {
-        $__newAttributes[$__key] = $__value;
+    if (!isset($__hypervel_slots) || !array_key_exists($__name === 'slot' ? '__default' : $__name, $__hypervel_slots)) {
+        if (array_key_exists($__name, $__remaining)) {
+            $$__name = $__remaining[$__name];
+        } elseif (array_key_exists($__kebab, $__remaining)) {
+            $$__name = $__remaining[$__kebab];
+        } elseif (is_string($__key)) {
+            $$__name ??= $__value;
+        }
     }
+
+    unset($__remaining[$__name], $__remaining[$__kebab]);
 }
 
-$attributes = new \Hypervel\View\ComponentAttributeBag($__newAttributes);
-
-unset($__propNames);
-unset($__newAttributes);
-
-foreach (array_filter(([\'one\' => true, \'two\' => \'string\']), \'is_string\', ARRAY_FILTER_USE_KEY) as $__key => $__value) {
-    $$__key = $$__key ?? $__value;
-}
-
-$__defined_vars = get_defined_vars();
-
-foreach ($attributes->all() as $__key => $__value) {
-    if (array_key_exists($__key, $__defined_vars)) unset($$__key);
-}
-
-unset($__defined_vars, $__key, $__value); ?>', $this->compiler->compileString('@props([\'one\' => true, \'two\' => \'string\'])'));
+$attributes = new \Hypervel\View\ComponentAttributeBag($__remaining);
+unset($__remaining, $__key, $__value, $__name, $__kebab); ?>
+PHP, $this->compiler->compileString('@props([\'one\' => true, \'two\' => \'string\'])'));
     }
 
     public function testPropsAreExtractedFromParentAttributesCorrectly(): void
     {
         $test1 = $test2 = $test4 = null;
 
-        $attributes = new ComponentAttributeBag(['test1' => 'value1', 'test2' => 'value2', 'test3' => 'value3']);
+        $attributes = new ComponentAttributeBag(['test1' => 'value1', 'test2' => 'value2', 'test3' => 'value3', 'icon-name' => null, 'attributes' => 'literal']);
 
-        $template = $this->compiler->compileString('@props([\'test1\' => \'default\', \'test2\', \'test4\' => \'default\'])');
+        $template = $this->compiler->compileString('@props([\'test1\' => \'default\', \'test2\', \'test4\' => \'default\', \'iconName\' => \'fallback\'])');
 
         ob_start();
         eval(" ?> {$template} <?php ");
@@ -61,6 +56,9 @@ unset($__defined_vars, $__key, $__value); ?>', $this->compiler->compileString('@
         $this->assertSame('value2', $test2);
         $this->assertFalse(isset($test3));
         $this->assertSame('default', $test4);
+        $this->assertArrayHasKey('iconName', get_defined_vars());
+        $this->assertNull($iconName);
+        $this->assertSame(['test3' => 'value3', 'attributes' => 'literal'], $attributes->all());
 
         $this->assertNull($attributes->get('test1'));
         $this->assertNull($attributes->get('test2'));
@@ -85,7 +83,7 @@ unset($__defined_vars, $__key, $__value); ?>', $this->compiler->compileString('@
         $this->assertSame('Hello', $message);
         $this->assertNull($attributes->get('message'));
         $this->assertSame('font-bold', $attributes->get('class'));
-        $this->assertArrayNotHasKey('__defined_vars', $definedVariables);
+        $this->assertArrayNotHasKey('__remaining', $definedVariables);
         $this->assertArrayNotHasKey('__key', $definedVariables);
         $this->assertArrayNotHasKey('__value', $definedVariables);
     }

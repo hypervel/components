@@ -35,6 +35,7 @@ class StorageIsWritableTest extends TestCase
         File::makeDirectory($this->basePath, 0775, true);
         $this->app->setBasePath($this->basePath);
         $this->app->useStoragePath($this->basePath . '/storage');
+        config(['view.compiled' => $this->basePath . '/storage/framework/views']);
     }
 
     /**

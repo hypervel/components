@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\ComponentMakeCommand;
+use Hypervel\Foundation\Console\ViewMakeCommand;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -37,7 +38,7 @@ class ComponentMakeCommandTest extends TestCase
             'namespace App\View\Components;',
             'use Hypervel\View\Component;',
             'class Foo extends Component',
-            "return view('components.foo');",
+            "return 'components.foo';",
         ], 'app/View/Components/Foo.php');
 
         $this->assertFilenameExists('resources/views/components/foo.blade.php');
@@ -55,12 +56,7 @@ class ComponentMakeCommandTest extends TestCase
             'use Hypervel\View\RawTemplate;',
             'class Foo extends Component',
             'public function render(): RawTemplate',
-            "return new RawTemplate(<<<'blade'",
-            '{{--',
-        ], 'app/View/Components/Foo.php');
-
-        $this->assertFileNotContains([
-            '<!--',
+            'throw new \LogicException(',
         ], 'app/View/Components/Foo.php');
 
         $this->assertFilenameNotExists('resources/views/components/foo.blade.php');
@@ -85,7 +81,7 @@ class ComponentMakeCommandTest extends TestCase
             'namespace App\View\Components;',
             'use Hypervel\View\Component;',
             'class Foo extends Component',
-            "return view('custom.path.foo');",
+            "return 'custom.path.foo';",
         ], 'app/View/Components/Foo.php');
 
         $this->assertFilenameExists('resources/views/custom/path/foo.blade.php');
@@ -101,7 +97,7 @@ class ComponentMakeCommandTest extends TestCase
             'namespace App\View\Components\Nested;',
             'use Hypervel\View\Component;',
             'class Foo extends Component',
-            "return view('components.nested.foo');",
+            "return 'components.nested.foo';",
         ], 'app/View/Components/Nested/Foo.php');
 
         $this->assertFilenameExists('resources/views/components/nested/foo.blade.php');
@@ -117,11 +113,19 @@ class ComponentMakeCommandTest extends TestCase
             'namespace App\View\Components\Nested;',
             'use Hypervel\View\Component;',
             'class Foo extends Component',
-            "return view('custom.path.foo');",
+            "return 'custom.path.foo';",
         ], 'app/View/Components/Nested/Foo.php');
 
         $this->assertFilenameExists('resources/views/custom/path/foo.blade.php');
         $this->assertFilenameNotExists('tests/Feature/View/Components/Nested/FooTest.php');
+    }
+
+    public function testAnonymousComponentWithTestGeneratesTheViewTest(): void
+    {
+        $this->artisan('make:component', ['name' => 'Foo', '--view' => true, '--test' => true])->assertSuccessful();
+        $this->assertFilenameNotExists('app/View/Components/Foo.php');
+        $this->assertFilenameExists('resources/views/components/foo.blade.php');
+        $this->assertFileContains(['components.foo'], 'tests/Feature/View/Components/FooTest.php');
     }
 
     public function testViewPublicationFailureDoesNotReportSuccess(): void
@@ -134,6 +138,7 @@ class ComponentMakeCommandTest extends TestCase
         $command->setHypervel($this->app);
         $application = new ConsoleApplication;
         $application->addCommand($command);
+        $application->addCommand(new ViewMakeCommand($files));
         $tester = new CommandTester($command);
 
         try {
@@ -158,7 +163,7 @@ class ComponentMakeCommandTest extends TestCase
         $this->assertFileExists($classPath);
         $contents = file_get_contents($classPath);
         $this->assertStringContainsString('namespace Modules\Shop\View\Components;', $contents);
-        $this->assertStringContainsString("return view('shop::components.order-badge');", $contents);
+        $this->assertStringContainsString("return 'shop::components.order-badge';", $contents);
         $this->assertFileExists($module->path('resources/views/components/order-badge.blade.php'));
     }
 }

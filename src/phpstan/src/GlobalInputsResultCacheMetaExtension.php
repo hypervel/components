@@ -35,7 +35,7 @@ class GlobalInputsResultCacheMetaExtension implements ResultCacheMetaExtension /
     /**
      * The patterns of the environment variables that select the booted application.
      */
-    private const array BOOT_VARIABLE_PATTERNS = ['APP_*_CACHE', 'TESTBENCH_*'];
+    private const array BOOT_VARIABLE_PATTERNS = ['APP_*_CACHE'];
 
     /**
      * Create a new extension instance.

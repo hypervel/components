@@ -6,15 +6,13 @@ namespace Hypervel\PHPStan\Support;
 
 use Dotenv\Parser\Parser as DotenvParser;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Foundation\Bootstrap\LoadConfiguration;
+use Hypervel\Di\Bootstrap\GenerateProxies;
+use Hypervel\Foundation\Configuration\ApplicationEntry;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\PHPStan\Reflection\SourceFiles;
 use Hypervel\PHPStan\RuntimeInputsResultCacheValueExtension;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
-use Hypervel\Testbench\Bootstrapper;
-use Hypervel\Testbench\Foundation\Config as TestbenchConfig;
 use LogicException;
 use PHPStan\Analyser\DeclarationDependencyTracker;
 use PHPStan\Analyser\DependencyTracker;
@@ -27,9 +25,8 @@ use ReflectionClass;
 
 use function array_keys;
 use function array_map;
-use function array_merge;
 use function array_pop;
-use function class_exists;
+use function array_values;
 use function dirname;
 use function explode;
 use function file_get_contents;
@@ -38,7 +35,6 @@ use function get_declared_interfaces;
 use function get_declared_traits;
 use function get_included_files;
 use function is_file;
-use function is_string;
 use function json_decode;
 use function preg_match;
 use function realpath;
@@ -54,8 +50,7 @@ use function substr;
  *
  * Bindings, macros, drivers, commands and registrations come from code the boot ran, which no
  * analyzed file references, so the files the boot loaded and the environment variables it can
- * read are tracked instead. A Testbench package boots from a disposable runtime copy, so copied
- * paths are tracked through their skeleton source.
+ * read are tracked instead.
  *
  * @internal
  */
@@ -90,16 +85,12 @@ class RuntimeInputs
      */
     protected static array $classFiles = [];
 
-    /**
-     * The environment file an application boot selects from, or null for a Testbench package,
-     * whose application loads no environment file.
-     */
-    protected static ?string $environmentFile = null;
+    private static string $environmentFile;
 
-    /**
-     * Whether the analyzer booted a Testbench application for a package rather than an application's own.
-     */
-    protected static bool $packageApplication = false;
+    private static bool $packageApplication;
+
+    /** @var list<string> */
+    private static array $entryPaths;
 
     /**
      * The value-dependency key, built on first use.
@@ -110,20 +101,6 @@ class RuntimeInputs
      * The value-dependency key of the view directories' file names, built on first use.
      */
     private ?string $viewsKey = null;
-
-    /**
-     * The owned runtime copy, the skeleton it was made from and the working vendor directory, or false when there is none.
-     *
-     * @var null|array{string, string, string}|false
-     */
-    private array|false|null $runtimeCopy = null;
-
-    /**
-     * The tracked path for each runtime path.
-     *
-     * @var array<string, string>
-     */
-    private array $sourcePaths = [];
 
     /**
      * The tracked source files of each class below a base class.
@@ -152,29 +129,33 @@ class RuntimeInputs
      * Called by the analyzer's bootstrap file once the application has booted, before
      * analysis loads anything else.
      */
-    public static function captureBoot(Application $app, ?string $environmentFile, bool $packageApplication): void
+    public static function captureBoot(Application $app, string $environmentFile, ApplicationEntry $entry): void
     {
         static::$application = $app;
+        // PHPStan checks the previous run's dependencies before boot regenerates proxies.
+        $sources = GenerateProxies::proxySources();
         static::$includedFiles = get_included_files();
-        static::$environmentFile = $environmentFile;
-        static::$packageApplication = $packageApplication;
+        if ($sources !== []) {
+            static::$includedFiles = array_map(static fn (string $file): string => $sources[$file] ?? $file, static::$includedFiles);
+        }
+
+        self::$environmentFile = $environmentFile;
+        self::$packageApplication = $entry->package;
+        self::$entryPaths = $entry->checkedPaths;
 
         foreach ([...get_declared_classes(), ...get_declared_interfaces(), ...get_declared_traits()] as $class) {
             static::$classes[strtolower($class)] = true;
             $file = (new ReflectionClass($class))->getFileName();
 
             if ($file !== false) {
-                static::$classFiles[$file] = true;
+                static::$classFiles[$sources[$file] ?? $file] = true;
             }
         }
     }
 
-    /**
-     * Determine whether the analyzer booted a Testbench application for a package.
-     */
     public function isPackageApplication(): bool
     {
-        return static::$packageApplication;
+        return self::$packageApplication;
     }
 
     /**
@@ -221,9 +202,10 @@ class RuntimeInputs
     {
         $this->trackClass($dependent, $className);
 
-        $files = $this->classSources[$className . "\0" . $baseClass] ??= array_map(
-            $this->sourcePath(...),
-            SourceFiles::forInstance($this->reflectionProvider, $this->reflectionProvider->getClass($className), $baseClass),
+        $files = $this->classSources[$className . "\0" . $baseClass] ??= SourceFiles::forInstance(
+            $this->reflectionProvider,
+            $this->reflectionProvider->getClass($className),
+            $baseClass,
         );
 
         foreach ($files as $file) {
@@ -269,40 +251,10 @@ class RuntimeInputs
         $linkedDirectories = [];
 
         foreach ($directories as $directory) {
-            $source = $this->mapRuntimePath(
-                $this->trimDirectory($directory),
-                "linked-directory\t" . $pattern,
-                static fn (string $path): string => RuntimeInputsResultCacheValueExtension::directoryDigest($path, $pattern, followLinks: true),
-            );
-
-            $linkedDirectories[$source] = $pattern;
+            $linkedDirectories[$this->trimDirectory($directory)] = $pattern;
         }
 
         $scope->trackValueDependency(RuntimeInputsResultCacheValueExtension::class, $this->valueExtension->createKey(linkedDirectories: $linkedDirectories));
-    }
-
-    /**
-     * Get the path to track for a file the analysis reads.
-     *
-     * A file in the runtime copy is tracked through its skeleton source while the two are
-     * identical. A file the copy changed or added has no known source and keeps its runtime
-     * path, which disappears with the copy, so it is analyzed again on every run.
-     */
-    public function sourcePath(string $path): string
-    {
-        return $this->mapRuntimePath($path, 'file', RuntimeInputsResultCacheValueExtension::fileDigest(...));
-    }
-
-    /**
-     * Get the directory to track for files in it the analysis reads, as sourcePath() does for a file.
-     */
-    public function sourceDirectory(string $directory, string $pattern = '*'): string
-    {
-        return $this->mapRuntimePath(
-            $directory,
-            "directory\t" . $pattern,
-            static fn (string $path): string => RuntimeInputsResultCacheValueExtension::directoryDigest($path, $pattern),
-        );
     }
 
     /**
@@ -319,16 +271,11 @@ class RuntimeInputs
     private function createViewsKey(): string
     {
         $finder = $this->application()->make('view')->getFinder();
-        $directories = $finder->getPaths();
-
-        foreach ($finder->getHints() as $paths) {
-            $directories = [...$directories, ...$paths];
-        }
-
         $listings = [];
-
-        foreach ($directories as $directory) {
-            $listings[] = $this->mapRuntimePath($this->trimDirectory($directory), 'listing', RuntimeInputsResultCacheValueExtension::listingDigest(...));
+        foreach ([$finder->getPaths(), ...array_values($finder->getHints())] as $paths) {
+            foreach ($paths as $directory) {
+                $listings[] = $this->trimDirectory($directory);
+            }
         }
 
         return $this->valueExtension->createKey(listings: $listings);
@@ -343,7 +290,8 @@ class RuntimeInputs
         $analyzerPath = (string) realpath(dirname(__DIR__, 2));
         $tmpPath = realpath($this->tmpDir) ?: $this->tmpDir;
         $rootPath = (string) realpath(Composer::rootPackage()['install_path']);
-        $vendorPath = realpath(Composer::vendorPath($rootPath)) ?: Composer::vendorPath($rootPath);
+        $vendorPath = Composer::vendorPath($rootPath);
+        $vendorPath = realpath($vendorPath) ?: $vendorPath;
         $pathPackages = $this->pathPackageDirectories($vendorPath);
         [$providerPackages, $providerFiles] = $this->providerSources($app, $vendorPath);
 
@@ -375,86 +323,53 @@ class RuntimeInputs
             $scannedFiles[] = $file;
         }
 
-        $manifestVendorPath = $app->make(PackageManifest::class)->vendorPath;
-        $runtimeCopy = $this->runtimeCopy();
-        $vendors = [$vendorPath => true];
+        $manifest = $app->make(PackageManifest::class);
+        $vendors = [$vendorPath => true, $manifest->vendorPath => true];
         $presenceDirectories = [];
-
-        // Testbench copies or links the skeleton's vendor directory into the runtime copy, or links
-        // the working one when the skeleton has none. The copy's own directory goes with the copy,
-        // so both sources are tracked in its place, including while their metadata is missing.
-        if ($runtimeCopy !== false && $manifestVendorPath === $runtimeCopy[0] . '/vendor') {
-            $presenceDirectories[] = $runtimeCopy[1] . '/vendor';
-            $vendors[$runtimeCopy[1] . '/vendor'] = true;
-            $vendors[$runtimeCopy[2]] = true;
-        } else {
-            $vendors[$manifestVendorPath] = true;
-        }
 
         foreach (array_keys($vendors) as $vendor) {
             $files[] = $vendor . '/composer/installed.json';
             $files[] = $vendor . '/composer/installed.php';
         }
 
-        $files[] = $app->basePath('composer.json');
+        $files[] = $manifest->basePath . '/composer.json';
         $files[] = $app->bootstrapPath('providers.php');
-        $files = array_merge($files, $this->environmentFiles($app), $this->testbenchConfigurationFiles());
-
-        $outputs = [$app->getCachedConfigPath(), $app->getCachedPackagesPath(), $app->getCachedRoutesPath(), $app->getCachedEventsPath()];
-
-        // A cache file the boot loaded is listed by its resolved path, so either spelling identifies it.
-        $generated = [];
-
-        foreach ($outputs as $output) {
-            $generated[$output] = true;
-            $generated[realpath($output) ?: $output] = true;
-        }
-
-        $trackedFiles = [];
-
-        // Files keep their own paths: a key holding a symlink's target would miss the link being pointed elsewhere.
-        foreach ([...$files, ...$outputs] as $file) {
-            $source = $this->sourcePath($file);
-
-            // The boot writes these caches into the runtime copy from the inputs tracked here.
-            if ($source === $file && isset($generated[$file]) && $this->isInRuntimeCopy($file)) {
-                continue;
-            }
-
-            $trackedFiles[] = $source;
-        }
+        $files[] = $app->getCachedConfigPath();
+        $files[] = $app->getCachedPackagesPath();
+        $files[] = $app->getCachedRoutesPath();
+        $files[] = $app->getCachedEventsPath();
 
         $directories = [];
-
-        // The boot reads the configuration files only while configuration is not cached.
-        foreach ($app->configurationIsCached() ? [] : $this->configSourceResolver->getBootedConfigDirectories() as $directory) {
-            $directories[$this->sourceDirectory($directory, ConfigSourceResolver::CONFIG_FILE_PATTERN)] = ConfigSourceResolver::CONFIG_FILE_PATTERN;
+        if (! $app->configurationIsCached()) {
+            foreach ($this->configSourceResolver->getBootedConfigDirectories() as $directory) {
+                $directories[$directory] = ConfigSourceResolver::CONFIG_FILE_PATTERN;
+            }
         }
 
-        $presenceFiles = $this->presenceFiles($app);
+        $presenceFiles = self::$entryPaths;
 
         // Keep these convention paths in sync with ModulesServiceProvider,
         // EventServiceProvider (Listeners), and InertiaServiceProvider (resources/js/pages).
         foreach ($app->make(ModuleRegistry::class)->all() as $module) {
-            $directories[$this->sourceDirectory($module->path('config'), ConfigSourceResolver::CONFIG_FILE_PATTERN)] = ConfigSourceResolver::CONFIG_FILE_PATTERN;
+            $directories[$module->path('config')] = ConfigSourceResolver::CONFIG_FILE_PATTERN;
 
             foreach (['routes/web.php', 'routes/api.php', 'routes/console.php', 'routes/channels.php'] as $file) {
-                $presenceFiles[] = $this->sourcePath($module->path($file));
+                $presenceFiles[] = $module->path($file);
             }
 
             foreach (['resources/views', 'lang', 'database/migrations', 'resources/js/pages'] as $directory) {
-                $presenceDirectories[] = $this->sourceDirectory($module->path($directory));
+                $presenceDirectories[] = $module->path($directory);
             }
 
             foreach (['View/Components', 'Console/Commands', 'Listeners'] as $directory) {
-                $presenceDirectories[] = $this->sourceDirectory($module->sourcePath($directory));
+                $presenceDirectories[] = $module->sourcePath($directory);
             }
         }
 
         $variables = $this->environmentVariableScanner->scan($scannedFiles, static::$classes);
 
         return $this->valueExtension->createKey(
-            files: $trackedFiles,
+            files: [...$files, ...$this->environmentFiles($app)],
             presenceFiles: $presenceFiles,
             presenceDirectories: $presenceDirectories,
             directories: $directories,
@@ -533,12 +448,11 @@ class RuntimeInputs
     /**
      * Get the environment file the boot loaded, if any.
      *
-     * A Testbench package's application loads none, and LoadEnvironmentVariables skips the
-     * file while configuration is cached, so the tracked configuration cache decides instead.
+     * LoadEnvironmentVariables skips the file when configuration is cached.
      */
     private function environmentFile(Application $app): ?string
     {
-        return $app->configurationIsCached() ? null : static::$environmentFile;
+        return $app->configurationIsCached() ? null : self::$environmentFile;
     }
 
     /**
@@ -605,78 +519,6 @@ class RuntimeInputs
     }
 
     /**
-     * Get the Testbench configuration files a package boot reads.
-     *
-     * The loaded configuration names its directory: an earlier bootstrap in the process
-     * may have loaded it from elsewhere than the analyzer asked for.
-     *
-     * @return list<string>
-     */
-    private function testbenchConfigurationFiles(): array
-    {
-        if (! static::$packageApplication) {
-            return [];
-        }
-
-        $configuration = Bootstrapper::getConfiguration();
-        $path = $configuration instanceof TestbenchConfig ? $configuration->getConfigurationPath() : null;
-
-        return $path === null ? [] : [$path . '/testbench.yaml', $path . '/testbench.yaml.example', $path . '/testbench.yaml.dist'];
-    }
-
-    /**
-     * Get the files whose presence the boot checks.
-     *
-     * Testbench's configuration loader makes the testing connection the default when the
-     * configured SQLite database file is missing, so the file matters whatever the default
-     * is now. Only whether it exists matters; the database is never read.
-     *
-     * @return list<string>
-     */
-    private function presenceFiles(Application $app): array
-    {
-        if (! $app->make(LoadConfiguration::class) instanceof TestbenchLoadConfiguration) {
-            return [];
-        }
-
-        // @phpstan-ignore hypervel.untypedConfigRead (Only filesystem database paths contribute a runtime file dependency.)
-        $database = $app->make('config')->get('database.connections.sqlite.database');
-
-        // The boot rejects a relative filename before it checks the file, so only an absolute one is read.
-        if (! is_string($database) || ! str_starts_with($database, '/')) {
-            return [];
-        }
-
-        // The copy is taken just before the boot checks the file, so the skeleton's file decides.
-        $runtimeCopy = $this->runtimeCopy();
-
-        if ($runtimeCopy !== false && str_starts_with($database, $runtimeCopy[0] . '/')) {
-            return [$runtimeCopy[1] . substr($database, strlen($runtimeCopy[0]))];
-        }
-
-        return [$database];
-    }
-
-    /**
-     * Map a path in the runtime copy to its skeleton source when both have the same digest.
-     *
-     * @param string $comparison what the digest compares, which separates the memoized results
-     * @param callable(string): string $digest
-     */
-    private function mapRuntimePath(string $path, string $comparison, callable $digest): string
-    {
-        $runtimeCopy = $this->runtimeCopy();
-
-        if ($runtimeCopy === false || ! str_starts_with($path, $runtimeCopy[0] . '/')) {
-            return $path;
-        }
-
-        $source = $runtimeCopy[1] . substr($path, strlen($runtimeCopy[0]));
-
-        return $this->sourcePaths[$comparison . "\0" . $path] ??= $digest($path) === $digest($source) ? $source : $path;
-    }
-
-    /**
      * Get a directory path without trailing separators, which would shift the digested relative names.
      *
      * A symlinked directory keeps its own path rather than its target's, so the digest follows the link
@@ -687,43 +529,6 @@ class RuntimeInputs
         $trimmed = rtrim($directory, '/');
 
         return $trimmed === '' ? '/' : $trimmed;
-    }
-
-    /**
-     * Determine whether a path is in the owned runtime copy.
-     */
-    private function isInRuntimeCopy(string $path): bool
-    {
-        $runtimeCopy = $this->runtimeCopy();
-
-        return $runtimeCopy !== false && str_starts_with($path, $runtimeCopy[0] . '/');
-    }
-
-    /**
-     * Get the realpaths of the runtime copy this process owns and of the skeleton it was made from,
-     * and the working vendor directory the copy links when the skeleton has none, as Testbench spells it.
-     *
-     * @return array{string, string, string}|false
-     */
-    private function runtimeCopy(): array|false
-    {
-        if ($this->runtimeCopy !== null) {
-            return $this->runtimeCopy;
-        }
-
-        if (! class_exists(Bootstrapper::class)) {
-            return $this->runtimeCopy = false;
-        }
-
-        $basePath = $this->application()->basePath();
-        $sourcePath = Bootstrapper::runtimeSourcePath();
-        $vendorPath = Bootstrapper::runtimeVendorPath();
-
-        if ($sourcePath === null || $vendorPath === null || ! Bootstrapper::ownsRuntimePath($basePath)) {
-            return $this->runtimeCopy = false;
-        }
-
-        return $this->runtimeCopy = [(string) realpath($basePath), (string) realpath($sourcePath), $vendorPath];
     }
 
     /**

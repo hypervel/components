@@ -38,12 +38,14 @@ php artisan make:module blog
 
 You may pass the name in any casing (such as `OrderManagement` or `order-management`). Hypervel normalizes the directory and package name to kebab-case (`order-management`) and the PHP namespace to StudlyCase (`OrderManagement`).
 
-The command creates the module directory with its `composer.json`, service provider, `routes/web.php`, `database/seeders/DatabaseSeeder.php`, and starter directories, then runs `module:sync` to install the module through Composer.
+`modules.path` is relative to the Composer project root. In package development, module commands work on the package source and its `composer.json` even when the application runs in a separate writable directory.
+
+The command writes only `composer.json` and runs `module:sync` to install the module through Composer. Create the files you need. For example, `php artisan make:model Post --module=blog --test` creates `src/Models/Post.php` and its feature test inside the module. Add `routes/web.php` directly for web routes.
 
 > [!NOTE]
 > Modules are discovered through Hypervel's package discovery. If your application's `composer.json` disables discovery for all packages (`"dont-discover": ["*"]`), `make:module` and `module:sync` will refuse to run until you allow module discovery.
 
-To customize the generated `composer.json` or `routes/web.php` templates, publish your application's stubs with `php artisan stub:publish` and edit `stubs/module.composer.stub` or `stubs/module.routes.stub`.
+To customize the manifest, run `php artisan stub:publish` and edit `stubs/module.composer.stub`.
 
 <a name="configuration"></a>
 ### Configuration
@@ -247,23 +249,29 @@ $owner = Modules::forClass(Post::class);
 <a name="generators-and-artisan-commands"></a>
 ## Generators and Artisan Commands
 
-Every `make:*` generator command accepts `--module` (or `-M`) to create files inside a local module using that module's namespace and paths:
+Use `--module` (or `-M`) to [generate files](/docs/{{version}}/artisan#generator-destinations) in a local module using its namespace and paths.
 
 ```shell
-php artisan make:model Post -mfsc --module=blog
-php artisan make:controller PostController -M blog
+php artisan make:model Post -mfs --module=blog
+php artisan make:controller ShowPostController -M blog
 php artisan make:migration create_posts_table --module=blog
 php artisan make:policy PostPolicy --model=Post --module=blog
 php artisan make:config blog --module=blog
 php artisan make:test PostTest --module=blog
 ```
 
-Nested generator calls (such as `make:model -mfsc` or `--test`) automatically forward `--module` to the commands they invoke. View-generating commands (`make:component`, `make:mail`, `make:notification`, `make:view`) write views under the module's `resources/views` directory and reference them with the module's `blog::` view namespace. `make:provider --module=blog` also adds the new provider to the module's `composer.json` and runs `module:sync`.
+Nested generator calls (such as `make:model -mfs` or `--test`) automatically forward `--module` to the commands they invoke. View-generating commands (`make:component`, `make:mail`, `make:notification`, `make:view`) write views under the module's `resources/views` directory and reference them with the module's `blog::` view namespace. `make:provider --module=blog` adds the provider to the module's `composer.json`. When the module is installed in the project, Hypervel runs `module:sync` to refresh its metadata. A module you develop as the root package needs no sync.
 
-Other Artisan commands also support `--module`:
+To seed a module, generate its seeder and implement `run()` before running `db:seed`.
 
 ```shell
-# Run a module's DatabaseSeeder (or a specific seeder class inside it)...
+php artisan make:seeder DatabaseSeeder --module=blog
+```
+
+Other Artisan commands also support `--module`.
+
+```shell
+# Run the module's DatabaseSeeder or a specific seeder class.
 php artisan db:seed --module=blog
 php artisan db:seed --module=blog --class=PostSeeder
 
@@ -396,7 +404,7 @@ A module's classes are private by default. A class is part of its module's publi
 
 Adding `@internal` to a class marks it private even inside a public namespace.
 
-Because the skeleton ships `App\Models\User` and `make:policy --module` imports it, new applications allow `App\Models\User` in `phpstan.neon`:
+The skeleton allows `App\Models\User` in `phpstan.neon` so a module policy generated with `--model` can use the default guard’s user type.
 
 ```neon
 parameters:
@@ -442,7 +450,7 @@ To uninstall and delete a local module, run:
 php artisan module:remove billing
 ```
 
-Pass `--force` to skip the confirmation prompt. `module:remove` refuses to remove a module that another installed module lists in `require` or `require-dev`, and refuses to remove vendor-installed modules (use `composer remove` for those).
+Pass `--force` to skip the confirmation prompt. Only local modules in a subdirectory of the project can be removed. `module:remove` refuses to remove a module that another installed module lists in `require` or `require-dev`, and refuses to remove vendor-installed modules (use `composer remove` for those).
 
 > [!WARNING]
 > `module:remove` deletes the module's directory and removes it from Composer, but it does not drop the module's database tables. Roll back or drop any tables the module created before removing it.

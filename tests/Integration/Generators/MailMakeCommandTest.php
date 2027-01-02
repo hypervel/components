@@ -40,6 +40,7 @@ class MailMakeCommandTest extends TestCase
             'namespace App\Mail;',
             'use Hypervel\Mail\Mailable;',
             'class FooMail extends Mailable',
+            'throw new \LogicException(',
         ], 'app/Mail/FooMail.php');
 
         $this->assertFilenameNotExists('resources/views/foo-mail.blade.php');
@@ -61,13 +62,12 @@ class MailMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             '<x-mail::message>',
-            '<x-mail::button :url="\'\'">',
-            '</x-mail::button>',
+            "throw new \\LogicException('Mail content is not implemented.')",
             '</x-mail::message>',
         ], 'resources/views/foo-mail.blade.php');
     }
 
-    public function testErrorsWillBeDisplayedWhenMarkdownsAlreadyExist(): void
+    public function testExistingMarkdownViewIsReused(): void
     {
         $existingMarkdownPath = 'resources/views/existing-markdown.blade.php';
         $this->app->make('files')
@@ -76,7 +76,7 @@ class MailMakeCommandTest extends TestCase
                 '<x-mail::message>My existing markdown</x-mail::message>'
             );
         $this->artisan('make:mail', ['name' => 'FooMail', '--markdown' => 'existing-markdown'])
-            ->assertOutputContains('already exists.')
+            ->assertOutputContains('Using existing View')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -109,7 +109,7 @@ class MailMakeCommandTest extends TestCase
         $this->assertFilenameExists('resources/views/foo-mail.blade.php');
     }
 
-    public function testErrorsWillBeDisplayedWhenViewsAlreadyExist(): void
+    public function testExistingViewIsReused(): void
     {
         $existingViewPath = 'resources/views/existing-template.blade.php';
         $this->app->make('files')
@@ -118,7 +118,7 @@ class MailMakeCommandTest extends TestCase
                 '<div>My existing template</div>'
             );
         $this->artisan('make:mail', ['name' => 'FooMail', '--view' => 'existing-template'])
-            ->assertOutputContains('already exists.')
+            ->assertOutputContains('Using existing View')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -175,7 +175,7 @@ class MailMakeCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Mail/FooMail.php');
-        $this->assertFilenameDoesNotExists('resources/views/mail/foo-mail.blade.php');
+        $this->assertFilenameNotExists('resources/views/mail/foo-mail.blade.php');
     }
 
     public function testItCanGenerateMailWithViewWithNoInitialInput(): void

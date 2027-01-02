@@ -7,7 +7,8 @@ namespace {{ namespace }};
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 
-class {{ class }} implements CastsAttributes
+/** @implements CastsAttributes<mixed, mixed> */
+final class {{ class }} implements CastsAttributes
 {
     /**
      * Cast the given value.

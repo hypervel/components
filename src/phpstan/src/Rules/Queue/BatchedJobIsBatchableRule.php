@@ -27,7 +27,7 @@ use function sprintf;
  * Every job added to a batch must use the `Batchable` trait.
  *
  * The batch wires each job back to its parent batch so the job can read progress
- * and short circuit (`$this->batch()->cancelled()`), and so the batch can
+ * and short circuit (`$this->batch()?->cancelled()`), and so the batch can
  * reconcile its job count and fire its then/catch/finally callbacks. All of that
  * lives in `Batchable`, so `PendingBatch` throws when the batch is created with
  * a job that does not use it, and `Batch::add()` fails calling its missing

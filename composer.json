@@ -435,15 +435,13 @@
             "tests/PHPStan/Rules/Coroutine/data/worker-state-enum-cache-store.php",
             "tests/PHPStan/Rules/data/request-dependent-bindings.php",
             "tests/PHPStan/Rules/data/request-dependent-bindings-local-request.php"
-        ],
-        "files": [
-            "tests/Database/Fixtures/MigrationCreatorFakeMigration.php"
         ]
     },
     "bin": [
         "src/facade-documenter/facade.php",
         "src/sdk-generator/bin/hypervel-sdk",
-        "src/testbench/bin/testbench"
+        "src/testbench/bin/testbench",
+        "src/testing/bin/hypervel"
     ],
     "config": {
         "allow-plugins": {

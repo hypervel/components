@@ -8,15 +8,19 @@ use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\Translation\Translator;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function clearstatcache;
 use function file_put_contents;
+use function fileinode;
 use function is_null;
 use function trim;
 
@@ -25,6 +29,8 @@ class SupportServiceProviderTest extends TestCase
     use VerifiesDoubles;
 
     protected Application $app;
+
+    private ProviderRegistrations $registrations;
 
     protected function setUp(): void
     {
@@ -44,6 +50,7 @@ class SupportServiceProviderTest extends TestCase
         $one->boot();
         $two = new ServiceProviderForTestingTwo($app);
         $two->boot();
+        $this->registrations = $app->make(ProviderRegistrations::class);
     }
 
     public function testIsEnabledReturnsTrueByDefault(): void
@@ -73,9 +80,26 @@ class SupportServiceProviderTest extends TestCase
         $this->assertFalse($provider->isEnabled());
     }
 
+    public function testRegistrationsBelongToTheApplicationThatBootedTheProvider(): void
+    {
+        $other = (new Application)->make(ProviderRegistrations::class);
+        $other->publish(ServiceProviderForTestingTwo::class, ['other' => 'destination'], '0');
+
+        $this->assertSame(['0'], $other->publishableGroups());
+        $this->assertSame(['other' => 'destination'], $other->pathsToPublish());
+        $this->assertSame([], $this->registrations->pathsToPublish(group: '0'));
+    }
+
+    public function testTagMatchesOnlyTheProviderThatRegisteredIt(): void
+    {
+        $this->registrations->publish(ServiceProviderForTestingTwo::class, ['source/unmarked/one' => 'other'], '0');
+
+        $this->assertSame([], $this->registrations->pathsToPublish(ServiceProviderForTestingOne::class, '0'));
+    }
+
     public function testPublishableServiceProviders(): void
     {
-        $toPublish = ServiceProvider::publishableProviders();
+        $toPublish = $this->registrations->publishableProviders();
         $expected = [
             ServiceProviderForTestingOne::class,
             ServiceProviderForTestingTwo::class,
@@ -85,7 +109,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testPublishableGroups(): void
     {
-        $toPublish = ServiceProvider::publishableGroups();
+        $toPublish = $this->registrations->publishableGroups();
         $this->assertEquals([
             'some_tag',
             'tag_one',
@@ -98,7 +122,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testSimpleAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingOne::class);
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingOne::class);
         $this->assertArrayHasKey('source/unmarked/one', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertArrayHasKey('source/tagged/one', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertEquals([
@@ -113,7 +137,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testMultipleAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingTwo::class);
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingTwo::class);
         $this->assertArrayHasKey('source/unmarked/two/a', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertArrayHasKey('source/unmarked/two/b', $toPublish, 'Service provider does not return expected published path key.');
         $this->assertArrayHasKey('source/unmarked/two/c', $toPublish, 'Service provider does not return expected published path key.');
@@ -131,7 +155,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testSimpleTaggedAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingOne::class, 'some_tag');
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingOne::class, 'some_tag');
         $this->assertArrayNotHasKey('source/tagged/two/a', $toPublish, 'Service provider does return unexpected tagged path key.');
         $this->assertArrayNotHasKey('source/tagged/two/b', $toPublish, 'Service provider does return unexpected tagged path key.');
         $this->assertArrayHasKey('source/tagged/one', $toPublish, 'Service provider does not return expected tagged path key.');
@@ -140,7 +164,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testMultipleTaggedAssetsArePublishedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(ServiceProviderForTestingTwo::class, 'some_tag');
+        $toPublish = $this->registrations->pathsToPublish(ServiceProviderForTestingTwo::class, 'some_tag');
         $this->assertArrayHasKey('source/tagged/two/a', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayHasKey('source/tagged/two/b', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayNotHasKey('source/tagged/one', $toPublish, 'Service provider does return unexpected tagged path key.');
@@ -154,7 +178,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testMultipleTaggedAssetsAreMergedCorrectly(): void
     {
-        $toPublish = ServiceProvider::pathsToPublish(null, 'some_tag');
+        $toPublish = $this->registrations->pathsToPublish(null, 'some_tag');
         $this->assertArrayHasKey('source/tagged/two/a', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayHasKey('source/tagged/two/b', $toPublish, 'Service provider does not return expected tagged path key.');
         $this->assertArrayHasKey('source/tagged/one', $toPublish, 'Service provider does not return expected tagged path key.');
@@ -174,28 +198,28 @@ class SupportServiceProviderTest extends TestCase
         (fn () => $this->publishesMigrations(['source/tagged/four' => 'destination/tagged/four'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertContains('source/tagged/four', ServiceProvider::publishableMigrationPaths());
+        $this->assertTrue($this->registrations->updatesMigrationDates('source/tagged/four'));
 
         $this->app->make('config')->set('database.migrations.update_date_on_publish', false);
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', ServiceProvider::publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source/tagged/five'));
 
         $this->app->make('config')->set('database.migrations', 'migrations');
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', ServiceProvider::publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source/tagged/five'));
 
         $this->app->make('config')->set('database.migrations', null);
 
         (fn () => $this->publishesMigrations(['source/tagged/five' => 'destination/tagged/five'], 'tag_four'))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source/tagged/five', ServiceProvider::publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source/tagged/five'));
     }
 
     public function testPublishesMigrationsDoesNotUpdateDatesWhenSettingIsOmitted(): void
@@ -209,12 +233,12 @@ class SupportServiceProviderTest extends TestCase
         (fn () => $this->publishesMigrations(['source' => 'destination']))
             ->call($serviceProvider);
 
-        $this->assertNotContains('source', ServiceProvider::publishableMigrationPaths());
+        $this->assertFalse($this->registrations->updatesMigrationDates('source'));
     }
 
     public function testAllPathsAreReturnedWhenNoFilterIsSpecified(): void
     {
-        $allPaths = ServiceProvider::pathsToPublish();
+        $allPaths = $this->registrations->pathsToPublish();
 
         // Should contain paths from both providers
         $this->assertArrayHasKey('source/unmarked/one', $allPaths);
@@ -228,7 +252,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testEmptyArrayIsReturnedWhenProviderNotFound(): void
     {
-        $paths = ServiceProvider::pathsToPublish('NonExistent\Provider');
+        $paths = $this->registrations->pathsToPublish('NonExistent\Provider');
 
         $this->assertIsArray($paths);
         $this->assertEmpty($paths);
@@ -236,7 +260,7 @@ class SupportServiceProviderTest extends TestCase
 
     public function testEmptyArrayIsReturnedWhenGroupNotFound(): void
     {
-        $paths = ServiceProvider::pathsToPublish(null, 'nonexistent_group');
+        $paths = $this->registrations->pathsToPublish(null, 'nonexistent_group');
 
         $this->assertIsArray($paths);
         $this->assertEmpty($paths);
@@ -506,41 +530,36 @@ class SupportServiceProviderTest extends TestCase
                 $contents = <<<'PHP'
 <?php
 
+use App\Providers\TelescopeServiceProvider as Telescope;
+
 return [
     App\Providers\AppServiceProvider::class,
-    App\Providers\TelescopeServiceProvider::class,
+    Telescope::class,
 ];
 PHP
             );
             chmod($tempFile, 0640);
 
-            // Strict mode — should delete nothing (partial match doesn't work)
-            ServiceProvider::removeProviderFromBootstrapFile('TelescopeServiceProvider', $tempFile, true);
-            $this->assertStringEqualsStringIgnoringLineEndings($contents, trim(file_get_contents($tempFile)));
+            ServiceProvider::removeProviderFromBootstrapFile('TelescopeServiceProvider', $tempFile);
+            $this->assertSame($contents, file_get_contents($tempFile));
 
-            // Strict mode — exact match deletes the provider
-            ServiceProvider::removeProviderFromBootstrapFile('App\Providers\TelescopeServiceProvider', $tempFile, true);
-            $this->assertStringEqualsStringIgnoringLineEndings(<<<'PHP'
-<?php
+            ServiceProvider::removeProviderFromBootstrapFile('App\Providers\TelescopeServiceProvider', $tempFile);
+            $this->assertSame(['App\Providers\AppServiceProvider'], require $tempFile);
 
-return [
-    App\Providers\AppServiceProvider::class,
-];
-PHP, trim(file_get_contents($tempFile)));
-
-            // Fuzzy mode — partial match deletes the provider
-            ServiceProvider::removeProviderFromBootstrapFile('AppServiceProvider', $tempFile);
-            $this->assertStringEqualsStringIgnoringLineEndings(<<<'PHP'
-<?php
-
-return [
-
-];
-PHP, trim(file_get_contents($tempFile)));
+            ServiceProvider::removeProviderFromBootstrapFile(['App\Providers\AppServiceProvider'], $tempFile);
+            $this->assertSame([], require $tempFile);
             $this->assertSame(0640, fileperms($tempFile) & 0777);
         } finally {
             (new Filesystem)->deleteDirectory($tempDirectory);
         }
+    }
+
+    public function testProviderRemovalRejectsTheFormerStrictFlag(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        // @phpstan-ignore hypervel.extraArguments (verify rejection of the removed strict flag)
+        ServiceProvider::removeProviderFromBootstrapFile('AppServiceProvider', __FILE__, false);
     }
 
     public function testCanAddProviderAndPreserveFileMode(): void
@@ -555,9 +574,16 @@ PHP, trim(file_get_contents($tempFile)));
             file_put_contents($tempFile, <<<'PHP'
 <?php
 
+declare(strict_types=1);
+
+use App\Providers\AppServiceProvider;
+
 return [
-    App\Providers\AppServiceProvider::class,
+    // Keep this provider first.
+    App\Providers\ZooServiceProvider::class,
+    AppServiceProvider::class,
 ];
+// End of registered providers.
 PHP);
             chmod($tempFile, 0640);
 
@@ -568,11 +594,23 @@ PHP);
             $this->assertStringEqualsStringIgnoringLineEndings(<<<'PHP'
 <?php
 
+declare(strict_types=1);
+
+use App\Providers\AppServiceProvider;
+
 return [
-    App\Providers\AppServiceProvider::class,
-    App\Providers\TelescopeServiceProvider::class,
+    // Keep this provider first.
+    App\Providers\ZooServiceProvider::class,
+    AppServiceProvider::class,
+    \App\Providers\TelescopeServiceProvider::class,
 ];
+// End of registered providers.
 PHP, trim(file_get_contents($tempFile)));
+
+            $inode = fileinode($tempFile);
+            ServiceProvider::addProviderToBootstrapFile('App\Providers\AppServiceProvider', $tempFile);
+            clearstatcache(true, $tempFile);
+            $this->assertSame($inode, fileinode($tempFile));
             $this->assertSame(0640, fileperms($tempFile) & 0777);
         } finally {
             (new Filesystem)->deleteDirectory($tempDirectory);

@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Foundation\PackageManifest;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Modules\ModuleRegistry;
 
 use function array_keys;
@@ -32,15 +31,17 @@ class PackageDiscoverCommand extends Command
     {
         $this->components->info('Discovering packages');
 
-        $manifest->build();
+        $packages = $manifest->build();
+        foreach ($packages as $name => $package) {
+            $this->components->task($name);
+        }
 
-        (new Collection($manifest->manifest))
-            ->keys()
-            ->each(fn ($description) => $this->components->task($description))
-            ->whenNotEmpty(fn () => $this->newLine());
+        if ($packages !== []) {
+            $this->newLine();
+        }
 
         $config = $this->hypervel->make('config');
-        $modulesPath = $this->hypervel->basePath(trim($config->string('modules.path'), '/'));
+        $modulesPath = $this->hypervel->projectPath(trim($config->string('modules.path'), '/'));
 
         foreach ($manifest->outdatedModules() as $package) {
             $this->components->warn("Module [{$package}] is out of date. Run [php artisan module:sync] to update it.");

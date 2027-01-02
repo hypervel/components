@@ -7,9 +7,7 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 
-use function file_exists;
 use function str_replace;
-use function trim;
 
 class RuleMakeCommand extends GeneratorCommand
 {
@@ -54,9 +52,7 @@ class RuleMakeCommand extends GeneratorCommand
             ? '/stubs/rule.implicit.stub'
             : '/stubs/rule.stub';
 
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . $stub);
     }
 
     /**

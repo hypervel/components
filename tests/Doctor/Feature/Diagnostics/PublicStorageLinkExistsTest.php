@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
-use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Doctor\Diagnostics\PublicStorageLinkExists;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
-use Hypervel\Support\Facades\Artisan;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
@@ -19,6 +18,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 use function file_put_contents;
+use function is_link;
 use function readlink;
 use function symlink;
 use function touch;
@@ -70,7 +70,7 @@ class PublicStorageLinkExistsTest extends TestCase
         $fix = $diagnostic->fix(DiagnosticResult::fail('missing'));
 
         $this->assertSame('fail', $result->status->value);
-        $this->assertSame('Create the public storage link using `php artisan storage:link`?', $result->confirmation);
+        $this->assertSame('Create the missing public storage links?', $result->confirmation);
         $this->assertSame('Create the public storage link with `php artisan storage:link`.', $result->remediation);
         $this->assertEquals([Link::docs('filesystem', 'the-public-disk')], $result->links);
         $this->assertSame('pass', $fix->status->value);
@@ -147,6 +147,7 @@ class PublicStorageLinkExistsTest extends TestCase
         $this->assertSame('pass', $diagnostic->fix($result)->status->value);
         $this->assertSame('pass', $diagnostic->check()->status->value);
         $this->assertSame('assets', readlink($existing));
+        $this->assertFalse(is_link($this->basePath . '/unrelated'));
     }
 
     #[DataProvider('conflicts')]
@@ -167,15 +168,15 @@ class PublicStorageLinkExistsTest extends TestCase
             'filesystems.disks.public' => ['driver' => 'local', 'root' => $root],
             'filesystems.links' => [$link => $root, $this->basePath . '/missing' => $root],
         ]);
-        $kernel = Double::for(Kernel::class)->strict();
-        $kernel->expects('call')->never();
-        Artisan::swap($kernel);
+
         $diagnostic = $this->app->makeTransient(PublicStorageLinkExists::class);
         $result = $diagnostic->check();
 
         $this->assertSame('public-storage-link-exists.' . $code, $result->code);
         $this->assertFalse($result->fixable);
         $this->assertSame('fail', $diagnostic->fix($result)->status->value);
+
+        $this->assertFalse(is_link($this->basePath . '/missing'));
 
         match ($kind) {
             'wrong' => $this->assertSame($this->basePath, readlink($link)),
@@ -196,8 +197,8 @@ class PublicStorageLinkExistsTest extends TestCase
         ];
     }
 
-    #[DataProvider('commandFailures')]
-    public function testReportsWhenTheCommandDoesNotRepairTheLink(int $exitCode, ?string $exceptionClass): void
+    #[DataProvider('linkFailures')]
+    public function testReportsWhenCreationDoesNotRepairTheLink(bool $success, ?string $exceptionClass): void
     {
         $root = $this->basePath . '/assets';
         mkdir($root);
@@ -206,44 +207,38 @@ class PublicStorageLinkExistsTest extends TestCase
             'filesystems.disks.public' => ['driver' => 'local', 'root' => $root],
             'filesystems.links' => [$this->basePath . '/uploads' => $root],
         ]);
-        $kernel = Double::for(Kernel::class)->strict();
-        Artisan::swap($kernel);
-        $command = $kernel->expects('call')->with('storage:link');
+        $files = Double::for(Filesystem::class)->strict();
+        $create = $files->expects('link')->with($root, $this->basePath . '/uploads');
 
         if ($exceptionClass !== null) {
             $exception = new $exceptionClass('The link could not be created.');
-            $command->throws($exception);
+            $create->throws($exception);
 
             if ($exception instanceof CanceledException) {
                 $this->expectExceptionObject($exception);
             }
         } else {
-            $command->returns($exitCode);
-            $kernel->expects('output')->returns('The link could not be created.');
+            $create->returns($success);
         }
 
-        $diagnostic = $this->app->makeTransient(PublicStorageLinkExists::class);
+        $diagnostic = $this->app->make(PublicStorageLinkExists::class, ['files' => $files]);
 
         $result = $diagnostic->fix($diagnostic->check());
 
         $this->assertSame('fail', $result->status->value);
-        $this->assertStringContainsString('The link could not be created.', $result->details);
-
-        if ($exceptionClass === null) {
-            $this->assertStringContainsString($this->basePath . '/uploads', $result->details);
-        }
+        $this->assertStringContainsString(
+            $exceptionClass === null ? $this->basePath . '/uploads' : 'The link could not be created.',
+            $result->details,
+        );
     }
 
-    /**
-     * Provide unsuccessful repairs, including a zero exit without a link.
-     */
-    public static function commandFailures(): array
+    public static function linkFailures(): array
     {
         return [
-            'zero exit without link' => [0, null],
-            'nonzero exit' => [1, null],
-            'exception' => [1, RuntimeException::class],
-            'cancellation' => [1, CanceledException::class],
+            'success without link' => [true, null],
+            'failure' => [false, null],
+            'exception' => [false, RuntimeException::class],
+            'cancellation' => [false, CanceledException::class],
         ];
     }
 

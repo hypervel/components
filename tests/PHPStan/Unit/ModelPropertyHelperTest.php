@@ -52,7 +52,6 @@ use PHPUnit\Framework\Attributes\Test;
 use SplFileInfo;
 
 use function dirname;
-use function Hypervel\Testbench\default_migration_path;
 use function sys_get_temp_dir;
 
 class ModelPropertyHelperTest extends PHPStanTestCase
@@ -321,8 +320,8 @@ class ModelPropertyHelperTest extends PHPStanTestCase
         $expected = [];
 
         $paths = $container->getByType(MigrationHelper::class)->getMigrationPaths();
-        self::assertArrayHasKey(default_migration_path(), $paths);
-        self::assertArrayHasKey('workbench/database/migrations', $paths);
+        self::assertArrayHasKey(dirname(__DIR__, 3) . '/src/testbench/hypervel/migrations', $paths);
+        self::assertArrayHasKey(dirname(__DIR__, 3) . '/src/testbench/workbench/database/migrations', $paths);
 
         foreach ($paths as $directory => $pattern) {
             self::assertSame('*_*.php', $pattern);

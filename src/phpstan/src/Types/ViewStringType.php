@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Types;
 
 use Hypervel\View\Factory;
+use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Type\AcceptsResult;
 use PHPStan\Type\CompoundType;
 use PHPStan\Type\IsSuperTypeOfResult;
@@ -22,12 +24,14 @@ use function view;
  */
 class ViewStringType extends StringType
 {
-    /**
-     * Describe the type.
-     */
     public function describe(VerbosityLevel $level): string
     {
         return 'view-string';
+    }
+
+    public function toPhpDocNode(): TypeNode
+    {
+        return new IdentifierTypeNode('view-string');
     }
 
     /**

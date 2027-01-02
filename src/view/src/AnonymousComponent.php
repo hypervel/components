@@ -6,19 +6,11 @@ namespace Hypervel\View;
 
 use Hypervel\Contracts\View\View;
 
-use function array_merge;
-
 class AnonymousComponent extends Component
 {
-    /**
-     * Create a new anonymous component instance.
-     *
-     * @param array<string, mixed> $data
-     */
-    public function __construct(
-        protected View|string $view,
-        protected array $data = []
-    ) {
+    /** @param View|view-string $view */
+    public function __construct(protected readonly View|string $view)
+    {
     }
 
     /**
@@ -29,20 +21,9 @@ class AnonymousComponent extends Component
         return $this->view;
     }
 
-    /**
-     * Get the data that should be supplied to the view.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array{attributes: ComponentAttributeBag} */
     public function data(): array
     {
-        $this->attributes = $this->attributes ?: $this->newAttributeBag();
-
-        return array_merge(
-            ($this->data['attributes'] ?? null)?->getAttributes() ?: [],
-            $this->attributes->getAttributes(),
-            $this->data,
-            ['attributes' => $this->attributes]
-        );
+        return ['attributes' => $this->attributes ??= $this->newAttributeBag()];
     }
 }

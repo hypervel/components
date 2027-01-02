@@ -22,7 +22,7 @@ class MiddlewareMakeCommandTest extends TestCase
             'use Hypervel\Http\Request;',
             'class Foo',
             'public function handle(Request $request, Closure $next)',
-            'return $next($request);',
+            'throw new \LogicException(',
         ], 'app/Http/Middleware/Foo.php');
 
         $this->assertFilenameNotExists('tests/Feature/Http/Middleware/FooTest.php');

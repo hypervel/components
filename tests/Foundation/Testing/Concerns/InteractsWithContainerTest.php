@@ -16,7 +16,7 @@ class InteractsWithContainerTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testSwap(): void
+    public function testInstanceReplacesAnExistingService(): void
     {
         $this->app->instance(InstanceStub::class, new InstanceStub);
 
@@ -25,7 +25,7 @@ class InteractsWithContainerTest extends TestCase
         $stub = Double::for(InstanceStub::class)->strict();
         $stub->expects('execute')->returns('bar');
 
-        $this->swap(InstanceStub::class, $stub);
+        $this->instance(InstanceStub::class, $stub);
 
         $this->assertSame('bar', $this->app->make(InstanceStub::class)->execute());
     }

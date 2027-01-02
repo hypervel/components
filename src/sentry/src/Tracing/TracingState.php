@@ -6,6 +6,7 @@ namespace Hypervel\Sentry\Tracing;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\NonCopyableContext;
+use Hypervel\Contracts\View\View;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\TransactionBeginning;
@@ -33,6 +34,9 @@ class TracingState implements NonCopyableContext
 
     /** @var list<null|array{span: Span, parent: Span}> */
     public array $responses = [];
+
+    /** @var list<array{view: View, span: Span, parent: Span}> */
+    public array $views = [];
 
     /**
      * Completion callbacks can start another transaction on the same connection before the old
@@ -176,6 +180,11 @@ class TracingState implements NonCopyableContext
     private function cleanup(): void
     {
         CoroutineContext::forget(self::CONTEXT_KEY);
+
+        while (($entry = array_pop($this->views)) !== null) {
+            SentrySdk::getCurrentHub()->setSpan($entry['parent']);
+            self::finishAbandonedSpan($entry['span']);
+        }
 
         while ($this->responses !== []) {
             if (($span = $this->popResponse()) !== null) {

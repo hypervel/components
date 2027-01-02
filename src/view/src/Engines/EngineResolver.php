@@ -62,6 +62,12 @@ class EngineResolver
         throw new InvalidArgumentException("Engine [{$engine}] not found.");
     }
 
+    /** @internal */
+    public function getResolved(string $engine): ?Engine
+    {
+        return $this->resolved[$engine] ?? null;
+    }
+
     /**
      * Remove a resolved engine.
      *

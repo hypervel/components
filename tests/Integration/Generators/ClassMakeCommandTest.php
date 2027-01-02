@@ -18,8 +18,7 @@ class ClassMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             'namespace App;',
-            'class Reverb',
-            'public function __construct()',
+            'final class Reverb',
         ], 'app/Reverb.php');
     }
 
@@ -30,8 +29,7 @@ class ClassMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             'namespace App;',
-            'class Notification',
-            'public function __construct()',
+            'final class Notification',
             'public function __invoke()',
         ], 'app/Notification.php');
     }

@@ -1,3 +1,4 @@
+@props(['subcopy'])
 <x-mail::layout>
 {{-- Header --}}
 <x-slot:header>

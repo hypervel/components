@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench\Workbench;
 
-use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Database\Eloquent\Factories\Factory;
@@ -263,9 +263,7 @@ class Workbench
                 is_subclass_of($command, Command::class)
                 && ! (new ReflectionClass($command))->isAbstract()
             ) {
-                Artisan::starting(static function ($artisan) use ($command) {
-                    $artisan->resolve($command);
-                });
+                $app->make(Kernel::class)->addCommands([$command]);
             }
         }
     }

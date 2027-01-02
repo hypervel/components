@@ -112,23 +112,16 @@ There are two primary ways of working with session data in Hypervel: the global 
 
 namespace App\Http\Controllers;
 
+use Hypervel\Contracts\View\View;
 use Hypervel\Http\Request;
-use Hypervel\View\View;
 
-class UserController extends Controller
+final class ShowProfileController
 {
-    /**
-     * Show the profile for the given user.
-     */
-    public function show(Request $request, string $id): View
+    public function __invoke(Request $request): View
     {
-        $value = $request->session()->get('key');
-
-        // ...
-
-        $user = $this->users->find($id);
-
-        return view('user.profile', ['user' => $user]);
+        return view('user.profile', [
+            'tab' => $request->session()->get('profile_tab', 'overview'),
+        ]);
     }
 }
 ```

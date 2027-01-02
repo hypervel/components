@@ -12,7 +12,7 @@ use Hypervel\Support\Str;
 /**
  * @extends Factory<User>
  */
-class UserFactory extends Factory
+final class UserFactory extends Factory
 {
     /**
      * The current password being used by the factory.
@@ -27,15 +27,15 @@ class UserFactory extends Factory
     public function definition(): array
     {
         // Rehash when an earlier application, such as a previous test, used different hashing settings.
-        if (! isset(static::$password) || Hash::needsRehash(static::$password)) {
-            static::$password = Hash::make('password');
+        if (! isset(self::$password) || Hash::needsRehash(self::$password)) {
+            self::$password = Hash::make('password');
         }
 
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password,
+            'password' => self::$password,
             'remember_token' => Str::random(10),
         ];
     }

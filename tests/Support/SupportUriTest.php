@@ -801,16 +801,6 @@ class CustomUrlGeneratorResolver implements UrlGenerator
     {
         return $this;
     }
-
-    public function getRootControllerNamespace(): ?string
-    {
-        return 'App\Http\Controllers';
-    }
-
-    public function setRootControllerNamespace(string $rootNamespace): static
-    {
-        return $this;
-    }
 }
 
 class CountingUriStringable implements Stringable

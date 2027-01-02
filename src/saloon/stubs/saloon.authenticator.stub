@@ -7,21 +7,10 @@ namespace {{ namespace }};
 use Hypervel\Saloon\Contracts\Authenticator;
 use Hypervel\Saloon\Http\PendingRequest;
 
-class {{ class }} implements Authenticator
+final class {{ class }} implements Authenticator
 {
-    /**
-     * Create a new authenticator instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
-     * Apply the authentication to the request.
-     */
     public function set(PendingRequest $pendingRequest): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

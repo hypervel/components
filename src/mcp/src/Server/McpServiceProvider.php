@@ -20,6 +20,7 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Server\Middleware\AddAuthorizationFramingHeaders;
 use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -86,16 +87,7 @@ class McpServiceProvider extends ServiceProvider
             __DIR__ . '/../../resources/views/mcp/components/app.blade.php' => resource_path('views/vendor/mcp/components/app.blade.php'),
         ], 'mcp-views');
 
-        $this->publishes([
-            __DIR__ . '/../../stubs/mcp-prompt.stub' => base_path('stubs/mcp-prompt.stub'),
-            __DIR__ . '/../../stubs/mcp-resource.stub' => base_path('stubs/mcp-resource.stub'),
-            __DIR__ . '/../../stubs/mcp-server.stub' => base_path('stubs/mcp-server.stub'),
-            __DIR__ . '/../../stubs/mcp-tool.stub' => base_path('stubs/mcp-tool.stub'),
-            __DIR__ . '/../../stubs/mcp-app-resource.stub' => base_path('stubs/mcp-app-resource.stub'),
-            __DIR__ . '/../../stubs/mcp-app-resource.view.stub' => base_path('stubs/mcp-app-resource.view.stub'),
-            __DIR__ . '/../../stubs/mcp-skill.stub' => base_path('stubs/mcp-skill.stub'),
-            __DIR__ . '/../../stubs/mcp-skill.md.stub' => base_path('stubs/mcp-skill.md.stub'),
-        ], 'mcp-stubs');
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../../stubs');
 
         $this->publishes([
             __DIR__ . '/../../config/mcp.php' => config_path('mcp.php'),

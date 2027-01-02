@@ -75,7 +75,7 @@ use App\Models\User;
 use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\Response;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Show the profile for a given user.

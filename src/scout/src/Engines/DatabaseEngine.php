@@ -55,6 +55,7 @@ use function min;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
+use function strtr;
 use function substr;
 
 /**
@@ -366,7 +367,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                 }
             }
 
-            $likeOperator = $connectionType === 'pgsql' ? 'ilike' : 'like';
+            $baseQuery = $query->getQuery();
+            $prefixPattern = $containsPattern = null;
             $groupedRelations = [];
 
             foreach ($columns as $column) {
@@ -393,14 +395,14 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                     continue;
                 }
 
+                $prefixPattern ??= strtr($builder->query, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
                 $pattern = in_array($column, $prefixColumns, true)
-                    ? $builder->query . '%'
-                    : '%' . $builder->query . '%';
+                    ? $prefixPattern
+                    : ($containsPattern ??= '%' . $prefixPattern);
 
-                $query->orWhere(
-                    $query->qualifyColumn($column),
-                    $likeOperator,
-                    $pattern
+                $baseQuery->orWhereRaw(
+                    $baseQuery->getGrammar()->compileEscapedLike($baseQuery, $query->qualifyColumn($column), $pattern),
+                    [$pattern]
                 );
             }
 
@@ -453,7 +455,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             }
 
             // A non-blank search that generates no predicates must not leave an empty group that matches every row.
-            if ($query->getQuery()->wheres === []) {
+            if ($baseQuery->wheres === []) {
                 $query->whereRaw('1 = 0');
             }
         });

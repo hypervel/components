@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace {{ namespace }};
 
 use Hypervel\Foundation\Testing\Attributes\UnitTest;
-use Tests\TestCase;
+use {{ testCase }};
 
-class {{ class }} extends TestCase
+final class {{ class }} extends TestCase
 {
     #[UnitTest]
-    public function test_example(): void
+    public function testExample(): void
     {
+        $this->fail('Replace this failure with assertions for the expected behavior.');
     }
 }

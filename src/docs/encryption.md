@@ -63,7 +63,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Crypt;
 
-class DigitalOceanTokenController extends Controller
+class DigitalOceanTokenController
 {
     /**
      * Store a DigitalOcean API token for the user.

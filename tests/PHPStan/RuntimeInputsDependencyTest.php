@@ -8,6 +8,7 @@ use Hypervel\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\Large;
 use Symfony\Component\Process\Process;
 
+use function copy;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
@@ -166,6 +167,26 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
             ['MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
             $this->analyse($applicationPath, parameters: self::PARAMETERS),
         );
+    }
+
+    public function testProxiedBootInputChangesAffectTheNextAnalysis(): void
+    {
+        $applicationPath = $this->copyApplication();
+        $target = $applicationPath . '/AspectGreeter.php';
+        copy(__DIR__ . '/Fixtures/Bootstrap/AspectGreeter.php', $target);
+        file_put_contents($applicationPath . '/bootstrap/providers.php', <<<'PHP'
+            <?php
+            return [Hypervel\Tests\PHPStan\Fixtures\RuntimeInputs\ProxiedGreeterServiceProvider::class];
+            PHP);
+
+        $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, parameters: self::SINGLE_PROCESS_PARAMETERS));
+        $this->edit($target, 'Hello', 'Bonjour');
+        $expected = ['Usage.php:33 staticMethod.notFound', 'Usage.php:38 return.type'];
+        $this->assertDiagnostics($expected, $this->analyse($applicationPath, parameters: self::SINGLE_PROCESS_PARAMETERS));
+
+        $warm = $this->analyse($applicationPath, parameters: self::SINGLE_PROCESS_PARAMETERS);
+        $this->assertDiagnostics($expected, $warm);
+        $this->assertReanalyzed(0, $warm);
     }
 
     public function testMacroBodyDependenciesReanalyzeTheirConsumers(): void
@@ -479,8 +500,23 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
     {
         $applicationPath = $this->copyApplication();
         $viewsPath = $applicationPath . '/resources/views';
+        file_put_contents($applicationPath . '/app/Page.php', <<<'PHP'
+<?php
+namespace RuntimeInputs;
 
-        $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, parameters: self::PARAMETERS));
+class Page extends \Hypervel\View\Component
+{
+    public function render(): string
+    {
+        return 'fixture-page';
+    }
+}
+PHP);
+
+        $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, parameters: self::PARAMETERS), [
+            ...self::VIEW_DIAGNOSTICS,
+            'Page.php:8 return.type',
+        ]);
 
         // A free function's parameter, a class member's, a namespaced view and a global alias's.
         file_put_contents($viewsPath . '/fixture-page.blade.php', 'Page');
@@ -491,10 +527,10 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
 
         $process = $this->analyse($applicationPath, parameters: self::PARAMETERS);
         $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $process, []);
-        $this->assertReanalyzed(4, $process);
+        $this->assertReanalyzed(5, $process);
 
         unlink($viewsPath . '/fixture-page.blade.php');
-        $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, parameters: self::PARAMETERS), ['ViewUsage.php:11 argument.type']);
+        $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, parameters: self::PARAMETERS), ['Page.php:8 return.type', 'ViewUsage.php:11 argument.type']);
 
         file_put_contents($viewsPath . '/fixture-page.blade.php', 'Page');
         $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, parameters: self::PARAMETERS), []);

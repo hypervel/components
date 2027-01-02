@@ -189,6 +189,19 @@ class MeilisearchEngineTest extends TestCase
         $engine->update(new EloquentCollection([$model]));
     }
 
+    public function testUpdateRejectsBooleanDimensionsBeforeAddingDocuments(): void
+    {
+        $client = Double::for(Client::class)->strict();
+        $client->expects('index')->with('table')->returns(Double::for(Indexes::class)->strict());
+        $engine = $this->engineWithEmbedding($client, ['embedder' => 'default', 'dimensions' => true]);
+        $model = new SearchableModelWithPrecomputedEmbedding(['id' => 1, 'name' => 'First']);
+
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIs('Meilisearch embedding [dimensions] must be a positive integer.');
+
+        $engine->update($model->newCollection([$model]));
+    }
+
     public function testUpdateAddsPrecomputedEmbeddingsToVectorsBeforePreparingDocuments(): void
     {
         Embeddings::fake()->preventStrayEmbeddings();

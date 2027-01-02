@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\View;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\View\View as ViewContract;
+use Hypervel\Contracts\View\ViewCompilationException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\View;
@@ -16,7 +19,7 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\View\Compilers\Compiler;
 use Hypervel\View\Component;
 use Hypervel\View\ComponentAttributeBag;
-use Hypervel\View\DynamicComponent;
+use Hypervel\View\Factory;
 use Hypervel\View\RawTemplate;
 use Hypervel\View\ViewException;
 use InvalidArgumentException;
@@ -30,12 +33,14 @@ use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 
 use function compact;
+use function hash;
 use function Hypervel\Filesystem\join_paths;
 use function ob_get_clean;
 use function ob_start;
 use function realpath;
 use function str_contains;
 use function str_repeat;
+use function str_replace;
 use function trim;
 
 class BladeTest extends TestCase
@@ -56,6 +61,38 @@ class BladeTest extends TestCase
     public function testRenderingBladeString(): void
     {
         $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor']));
+    }
+
+    public function testFragmentSelectionRendersOnceInRequestedOrder(): void
+    {
+        $renders = 0;
+        $view = $this->app->make(Factory::class)->inlineView(
+            '@fragment("first"){{ $next() }}@endfragment @fragment("empty")@endfragment @fragment("last"){{ "0" }}@endfragment',
+            ['next' => static function () use (&$renders): int {
+                return ++$renders;
+            }],
+        );
+
+        $this->assertSame('010', $view->fragmentsIf(true, ['last', 'empty', 'first', 'last']));
+        $this->assertSame(1, $renders);
+        $this->assertSame('', $view->fragments([]));
+        $this->assertSame('20', $view->fragments());
+        $this->assertSame('', $view->fragment('empty')->toHtml());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('missing');
+        $view->fragment('missing');
+    }
+
+    public function testNestedFragmentSelectionsStayWithTheirOwnView(): void
+    {
+        $factory = $this->app->make(Factory::class);
+        $inner = $factory->inlineView('@fragment("inner"){{ "child" }}@endfragment', []);
+        $outer = $factory->inlineView('@fragment("outer"){{ "parent" }}@endfragment @fragment("selected"){{ $select() }}@endfragment', [
+            'select' => $inner->fragments(...),
+        ]);
+
+        $this->assertSame('parentchild', $outer->fragments());
     }
 
     public function testClassDirectiveEscapesAttributeValue(): void
@@ -138,6 +175,43 @@ BLADE);
         $this->assertSame('next;', Blade::render('@once("42")next;@endonce'));
     }
 
+    #[DefineEnvironment('withViewCacheDisabled')]
+    public function testOnceIdsSurviveRecompilationAndNestedDirectives(): void
+    {
+        Blade::directive('insertOnce', static fn (): string => Blade::compileString('@once<i></i>@endonce'));
+        $render = static fn (): string => Blade::render('@insertOnce @insertOnce @once<b></b>@endonce');
+
+        $this->assertSame('<i></i> <i></i> <b></b>|', Blade::render('{!! $render() !!}|{!! trim($render()) !!}', compact('render')));
+    }
+
+    public function testOnceChecksAndRecordsTheSameId(): void
+    {
+        $calls = 0;
+        $next = static function () use (&$calls): string {
+            return 'key' . ++$calls;
+        };
+
+        $this->assertSame('first', trim(Blade::render('@once($next())first @endonce @once("key1")duplicate @endonce', compact('next'))));
+        $this->assertSame(1, $calls);
+    }
+
+    public function testPrecompilerCanNestCompiledComponentsLoopsAndVerbatimBlocks(): void
+    {
+        Blade::precompiler(static function (string $template): string {
+            if (! str_contains($template, '<extra/>')) {
+                return $template;
+            }
+
+            $inner = Blade::compileString('@forelse([] as $item) x @empty<x-link href="/">Home</x-link>@endforelse');
+
+            return Blade::compileString('<x-slot-panel title="Page">@verbatim inner@endverbatim' . str_replace('<extra/>', $inner, $template) . '</x-slot-panel>');
+        });
+
+        $html = Blade::render('@verbatim outer@endverbatim @forelse([1] as $item)<extra/>@empty outer-empty @endforelse');
+
+        $this->assertSame('<div >Page|inner outer <a href="/">Home</a>|hidden</div>', trim($html));
+    }
+
     public function testCaughtComponentFailureRestoresConsumableData(): void
     {
         $outer = function (): HtmlString {
@@ -177,7 +251,7 @@ BLADE);
             View::addLocation($directory);
 
             $this->assertTrue(View::exists('literal-collision'));
-            $this->assertSame('literal-collision', Blade::render('literal-collision', deleteCachedView: true));
+            $this->assertSame('literal-collision', Blade::renderUncached('literal-collision'));
             $this->assertTrue($files->exists($viewPath));
             $this->assertSame('Named application view', View::make('literal-collision')->render());
         } finally {
@@ -186,56 +260,70 @@ BLADE);
     }
 
     #[DefineEnvironment('withViewCacheEnabled')]
-    public function testRenderingAndDeletingSameBladeStringTwiceWithViewCacheEnabled(): void
+    public function testRenderingSameUncachedBladeStringTwiceWithViewCacheEnabled(): void
     {
-        $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
-        $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
+        $this->assertSame('Hello Taylor', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Taylor']));
+        $this->assertSame('Hello Taylor', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Taylor']));
     }
 
     #[DefineEnvironment('withViewCacheDisabled')]
-    public function testRenderingAndDeletingSameBladeStringTwiceWithViewCacheDisabled(): void
+    public function testRenderingSameUncachedBladeStringTwiceWithViewCacheDisabled(): void
     {
-        $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
-        $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
+        $this->assertSame('Hello Taylor', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Taylor']));
+        $this->assertSame('Hello Taylor', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Taylor']));
     }
 
-    public function testDeletableRendersLeaveNoRememberedCompiledPaths(): void
+    public function testRenderRejectsTheFormerDeletionFlag(): void
+    {
+        $this->expectException(ArgumentCountError::class);
+        $this->expectExceptionMessageIsOrContains('renderUncached');
+
+        Blade::render('hello', [], true);
+    }
+
+    public function testUncachedRendersLeaveNoRememberedCompiledPaths(): void
     {
         $compiler = $this->app->make('blade.compiler');
         $remembered = new ReflectionProperty(Compiler::class, 'compiledPaths');
 
-        $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
+        $this->assertSame('Hello Taylor', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Taylor']));
 
         try {
-            Blade::render('{{ throw new \RuntimeException("failed") }}', deleteCachedView: true);
+            $inner = "start\n{{ throw new \\RuntimeException(\"failed\") }}";
+            $outer = '{{ $render() }}';
+            Blade::renderUncached($outer, ['render' => static fn (): string => Blade::renderUncached($inner)]);
             $this->fail('Expected the render to fail.');
         } catch (ViewException $exception) {
-            $this->assertStringContainsString('failed', $exception->getMessage());
+            $this->assertSame(2, $exception->getLine());
+            $this->assertSame(
+                'failed (View: __components::' . hash('xxh128', $inner) . ') (View: __components::' . hash('xxh128', $outer) . ')',
+                $exception->getMessage(),
+            );
         }
 
         $this->assertSame([], $remembered->getValue($compiler));
     }
 
     #[DefineEnvironment('withViewCacheDisabled')]
-    public function testDeletingARenderedBladeStringDoesNotBreakOtherRendersOfTheSameTemplate(): void
+    public function testUncachedRenderDoesNotBreakOtherRendersOfTheSameTemplate(): void
     {
         $component = new HelloComponent('Taylor');
         $compiledFiles = fn (): array => scandir(config('view.compiled'));
 
         $this->assertSame('Hello Taylor', Blade::renderComponent($component));
         $files = $compiledFiles();
-        $this->assertSame('Hello Ana', Blade::render('Hello {{ $name }}', ['name' => 'Ana'], true));
+        $this->assertSame('Hello Ana', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Ana']));
         $this->assertSame('Hello Taylor', Blade::renderComponent($component));
 
         $overlapped = false;
         View::composer('__components::*', function () use (&$overlapped): void {
             if (! $overlapped) {
                 $overlapped = true;
-                $this->assertSame('Hello Ben', Blade::render('Hello {{ $name }}', ['name' => 'Ben'], true));
+                $this->assertSame('Hello Ben', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Ben']));
             }
         });
 
-        $this->assertSame('Hello Ana', Blade::render('Hello {{ $name }}', ['name' => 'Ana'], true));
+        $this->assertSame('Hello Ana', Blade::renderUncached('Hello {{ $name }}', ['name' => 'Ana']));
         $this->assertTrue($overlapped);
         $this->assertSame($files, $compiledFiles());
     }
@@ -268,11 +356,71 @@ BLADE);
         $this->assertSame('Hello Taylor', Blade::renderComponent($component));
     }
 
-    public function testRenderingRawTemplateComponentInstance(): void
+    public function testComponentDataReachesViewsReturnedDirectlyOrByClosure(): void
     {
-        $component = new RawTemplateHelloComponent('Taylor');
+        $component = new class extends Component {
+            public string $name = 'Taylor';
 
-        $this->assertSame('Hello Taylor', Blade::renderComponent($component));
+            public bool $deferred = false;
+
+            public function render(): ViewContract|Closure
+            {
+                return $this->deferred ? static fn (): ViewContract => view('hello') : view('hello');
+            }
+        };
+
+        $this->assertSame('Hello Taylor', trim(Blade::renderComponent($component)));
+        $component->deferred = true;
+        $component->name = 'Ashley';
+        $this->assertSame('Hello Ashley', trim(Blade::renderComponent($component)));
+    }
+
+    public function testMissingComponentViewFailsUntilTheViewExists(): void
+    {
+        $component = new class extends Component {
+            public function render(): string
+            {
+                return 'greeting';
+            }
+        };
+
+        try {
+            Blade::renderComponent($component);
+            $this->fail('A missing component view must not render its name as text.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('View [greeting] not found', $exception->getMessage());
+        }
+
+        $directory = ParallelTesting::tempDir('ComponentGreeting');
+        $files = new Filesystem;
+        $files->ensureDirectoryExists($directory);
+        try {
+            $files->put($directory . '/greeting.blade.php', 'Hello');
+            View::addLocation($directory);
+            $this->assertSame('Hello', Blade::renderComponent($component));
+        } finally {
+            $files->deleteDirectory($directory);
+        }
+    }
+
+    public function testComponentClosureCanChooseNamedAndInlineViewsWithTheSameText(): void
+    {
+        $component = new class extends Component {
+            public string $name = 'World';
+
+            public bool $inline = false;
+
+            public function render(): Closure
+            {
+                return static fn (array $data): RawTemplate|string => $data['inline'] ? new RawTemplate('hello') : 'hello';
+            }
+        };
+
+        $this->assertSame('Hello World', trim(Blade::renderComponent($component)));
+        $component->inline = true;
+        $this->assertSame('hello', Blade::renderComponent($component));
+        $component->inline = false;
+        $this->assertSame('Hello World', trim(Blade::renderComponent($component)));
     }
 
     public function testRenderingRawTemplateClosureComponentInstance(): void
@@ -383,6 +531,32 @@ BLADE);
 <div>Slot: F, Color: yellow, Default: foo</div>', trim($view));
     }
 
+    public function testAwareReadsTheNearestExplicitInputDuringSlotCaptureAndDirectRendering(): void
+    {
+        $component = new class extends Component {
+            public string $color = 'green';
+
+            public function render(): RawTemplate
+            {
+                return new RawTemplate('<x-link href="/" color="blue"><x-menu-item>A</x-menu-item></x-link><x-menu-item>B</x-menu-item>');
+            }
+        };
+
+        $this->assertSame(
+            '<a href="/"><div>Slot: A, Color: blue, Default: foo</div></a><div>Slot: B, Color: green, Default: foo</div>',
+            trim(Blade::renderComponent($component))
+        );
+    }
+
+    public function testAnonymousAttributesStayInTheBagAndCannotReplaceSlots(): void
+    {
+        $content = Blade::render(<<<'BLADE'
+            <x-slot-panel title="hint" slot="header" data-foo="value" __env="wrong"><x-slot:title>Title</x-slot:title>Body</x-slot-panel>
+            BLADE);
+
+        $this->assertSame('<div slot="header" data-foo="value" __env="wrong">Title|Body|hidden</div>', trim($content));
+    }
+
     public function testNameAttributeCanBeUsedIfUsingShortSlotNames(): void
     {
         $content = Blade::render('<x-input-with-slot>
@@ -390,7 +564,7 @@ BLADE);
 </x-input-with-slot>');
 
         $this->assertSame('<div>
-    <input type="text" class="input text-input-lg" data-test="data" name="my_form_field" />
+    <input type="text" class="input text-input-lg" name="my_form_field" data-test="data" />
 </div>', trim($content));
     }
 
@@ -412,7 +586,7 @@ BLADE);
 </x-input-with-slot>');
 
         $this->assertSame('<div>
-    <input type="text" class="input text-input-lg" data-test="data" name="my_form_field" />
+    <input type="text" class="input text-input-lg" name="my_form_field" data-test="data" />
 </div>', trim($content));
     }
 
@@ -425,6 +599,14 @@ BLADE);
         $this->assertSame('<div>
     <input type="text" class="input text-input-lg" name="my_form_field" data-test="data" />
 </div>', trim($content));
+    }
+
+    public function testDynamicComponentForwardsTextAndNullSlots(): void
+    {
+        $template = '<x-dynamic-component component="slot-panel" title="fallback">@slot("title", $title)Body</x-dynamic-component>';
+
+        $this->assertSame('<div >&lt;Title&gt;|Body|hidden</div>', trim(Blade::render($template, ['title' => '<Title>'])));
+        $this->assertSame('<div >|Body|hidden</div>', trim(Blade::render($template, ['title' => null])));
     }
 
     public function testDynamicComponentSlotAttributesAreNotCompiledAsBlade(): void
@@ -444,10 +626,20 @@ BLADE);
         $this->assertSame(trim($static), trim($dynamic));
     }
 
+    #[DefineEnvironment('withViewCacheDisabled')]
+    public function testDynamicComponentUsesUpdatedRegistration(): void
+    {
+        Blade::component('greeting', HelloComponent::class);
+        $template = '<x-dynamic-component component="greeting" name="Sam" />';
+        $this->assertSame('Hello Sam', trim(Blade::render($template)));
+
+        Blade::component('greeting', AttributesHelloComponent::class);
+        $this->assertSame('<div >Hello Sam</div>', trim(Blade::render($template)));
+    }
+
     public function testDynamicComponentRendersBoundAttributesLikeClassComponentTag(): void
     {
         Blade::component('attributes-hello', AttributesHelloComponent::class);
-        DynamicComponent::flushState();
 
         $data = [
             'name' => 'Taylor & Co',
@@ -468,15 +660,62 @@ BLADE);
         );
     }
 
+    public function testForwardingSeparatesPropsAndEvaluatesExpressionsInTheParentScopeOnce(): void
+    {
+        Blade::component('item', NestedItemComponent::class);
+        $attributes = new ComponentAttributeBag(['icon-name' => 'ambient', 'extra' => 'other']);
+        $calls = 0;
+        $next = static function () use (&$calls): string {
+            ++$calls;
+
+            return 'Sam & Pat';
+        };
+
+        $rendered = Blade::render(<<<'BLADE'
+            <x-item><x-item {{ $attributes->only("icon-name") }} :data-parent="$component->iconName" />{{ $component->iconName }}</x-item>
+            <x-item :icon-name="null" :attributes="$attributes" />
+            <x-dynamic-component component="item" :attributes="$attributes" />
+            <x-panel :name="$next()" />
+            BLADE, compact('attributes', 'next'));
+
+        $this->assertStringContainsString('[default ][ambient data-parent="default"]default', $rendered);
+        $this->assertStringContainsString('[null extra="other"]', $rendered);
+        $this->assertStringContainsString('[ambient extra="other"]', $rendered);
+        $this->assertStringContainsString('Hello Sam &amp; Pat', $rendered);
+        $this->assertSame(1, $calls);
+    }
+
+    public function testQuotedComponentAttributesPreserveLiteralAndRuntimeText(): void
+    {
+        Blade::stringable(static fn (HtmlString $label): string => 'A & ' . $label->toHtml());
+
+        $rendered = Blade::render(<<<'BLADE'
+            <x-panel @click="save()" @error="fail()" :name="'<x-panel />'" :title="'{{ name }}</x-slot>'" data-note="@verbatim O'Brien@endverbatim" />
+            <x-panel name="one" title="C:\files\&quot; {{ $label }}" data-label="{!! $label !!}" data-example="&lbrace;&lbrace; text &rbrace;&rbrace;" />
+            BLADE, ['label' => new HtmlString('B &amp; C')]);
+
+        $this->assertStringContainsString('title="C:\files\&quot; A &amp; B &amp;amp; C"', $rendered);
+        $this->assertStringContainsString('data-label="A &amp; B &amp;amp; C"', $rendered);
+        $this->assertStringContainsString('data-example="{{ text }}"', $rendered);
+        $this->assertStringContainsString('@click="save()" @error="fail()" title="{{ name }}&lt;/x-slot&gt;" data-note=" O&#039;Brien"', $rendered);
+        $this->assertStringContainsString('Hello &lt;x-panel /&gt;', $rendered);
+    }
+
+    public function testDuplicateBagsCannotSilentlyDiscardAttributes(): void
+    {
+        $this->expectException(ViewCompilationException::class);
+        Blade::compileString('<x-panel {{ $attributes }} :attributes="$other" />');
+    }
+
     public function testDynamicComponentNamesAreNotCompiledAsBlade(): void
     {
         $cases = [
             ['<x-dynamic-component :component="$payload" />', 'mail::a{{ 7191 * 2 }}'],
             ['<x-dynamic-component component="link" href="#"><x-slot :name="$payload">inner</x-slot></x-dynamic-component>', 'h"><?php echo 7191 * 2; ?>'],
-            ['<x-dynamic-component component="link" :attributes="new \Hypervel\View\ComponentAttributeBag([\'href\' => \'#\', $payload => 1])" />', "y'])?><?=7191*2?><?php if(0):?>"],
+            ['<x-dynamic-component component="panel" :attributes="new \Hypervel\View\ComponentAttributeBag([\'name\' => \'Sam\', $payload => 1])" />', "y'])?><?=7191*2?><?php if(0):?>"],
             ['<x-dynamic-component :component="$payload" />', "link\n"],
             ['<x-dynamic-component component="link" href="#"><x-slot :name="$payload">inner</x-slot></x-dynamic-component>', "title\n"],
-            ['<x-dynamic-component component="link" :attributes="new \Hypervel\View\ComponentAttributeBag([\'href\' => \'#\', $payload => 1])" />', "data\n"],
+            ['<x-dynamic-component component="panel" :attributes="new \Hypervel\View\ComponentAttributeBag([\'name\' => \'Sam\', $payload => 1])" />', "data\n"],
         ];
 
         foreach ($cases as [$template, $payload]) {
@@ -486,7 +725,11 @@ BLADE);
                 Blade::render($template, ['payload' => $payload]);
                 $this->fail('Expected the invalid name to be rejected.');
             } catch (ViewException $e) {
-                $this->assertInstanceOf(InvalidArgumentException::class, $e->getPrevious());
+                while ($e instanceof ViewException) {
+                    $e = $e->getPrevious();
+                }
+
+                $this->assertInstanceOf(InvalidArgumentException::class, $e);
             } finally {
                 $this->assertStringNotContainsString('14382', ob_get_clean());
             }
@@ -579,6 +822,18 @@ BLADE);
     }
 }
 
+final class NestedItemComponent extends Component
+{
+    public function __construct(public ?string $iconName = 'default')
+    {
+    }
+
+    public function render(): RawTemplate
+    {
+        return new RawTemplate('[{{ $iconName ?? "null" }} {{ $attributes }}]{{ $slot }}');
+    }
+}
+
 class HelloComponent extends Component
 {
     public string $name;
@@ -594,9 +849,9 @@ class HelloComponent extends Component
     /**
      * Get the greeting template.
      */
-    public function render(): string
+    public function render(): RawTemplate
     {
-        return 'Hello {{ $name }}';
+        return new RawTemplate('Hello {{ $name }}');
     }
 }
 
@@ -612,27 +867,9 @@ class AttributesHelloComponent extends Component
     /**
      * Get the greeting template with the component attributes.
      */
-    public function render(): string
-    {
-        return '<div {{ $attributes }}>Hello {{ $name }}</div>';
-    }
-}
-
-class RawTemplateHelloComponent extends Component
-{
-    /**
-     * Create a greeting component.
-     */
-    public function __construct(public string $name)
-    {
-    }
-
-    /**
-     * Get the greeting template.
-     */
     public function render(): RawTemplate
     {
-        return new RawTemplate('Hello {{ $name }}');
+        return new RawTemplate('<div {{ $attributes }}>Hello {{ $name }}</div>');
     }
 }
 

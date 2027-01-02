@@ -7,7 +7,7 @@ namespace Hypervel\Mcp\Console\Commands;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputOption;
 
-use function file_exists;
+use function dirname;
 
 class MakePromptCommand extends GeneratorCommand
 {
@@ -22,9 +22,7 @@ class MakePromptCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return file_exists($customPath = $this->getHypervel()->basePath('stubs/mcp-prompt.stub'))
-            ? $customPath
-            : __DIR__ . '/../../../stubs/mcp-prompt.stub';
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-prompt.stub');
     }
 
     /**

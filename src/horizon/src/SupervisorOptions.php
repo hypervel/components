@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use Hypervel\Console\Application as ConsoleApplication;
+use Hypervel\Support\ProcessUtils;
+
 use function in_array;
 use function json_encode;
+use function sprintf;
 
 class SupervisorOptions
 {
@@ -132,7 +136,13 @@ class SupervisorOptions
      */
     public function toSupervisorCommand(): string
     {
-        return SupervisorCommandString::fromOptions($this);
+        return sprintf(
+            'exec %s %s %s %s',
+            ConsoleApplication::formatCommandString('horizon:supervisor'),
+            ProcessUtils::escapeArgument($this->name),
+            ProcessUtils::escapeArgument($this->connection),
+            QueueCommandString::toSupervisorOptionsString($this)
+        );
     }
 
     /**
@@ -140,7 +150,12 @@ class SupervisorOptions
      */
     public function toWorkerCommand(): string
     {
-        return WorkerCommandString::fromOptions($this);
+        return sprintf(
+            'exec %s %s %s',
+            ConsoleApplication::formatCommandString('horizon:work'),
+            ProcessUtils::escapeArgument($this->connection),
+            QueueCommandString::toWorkerOptionsString($this)
+        );
     }
 
     /**

@@ -96,7 +96,7 @@ class PasskeyLoginTest extends TestCase
                     'response' => '',
                 ],
             ])
-            ->assertInvalid([
+            ->assertJsonValidationErrors([
                 'credential.id',
                 'credential.rawId',
                 'credential.type',
@@ -118,7 +118,7 @@ class PasskeyLoginTest extends TestCase
                 ],
                 'remember' => 'string',
             ])
-            ->assertInvalid([
+            ->assertJsonValidationErrors([
                 'credential.id',
                 'credential.rawId',
                 'credential.type',

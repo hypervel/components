@@ -32,10 +32,10 @@ use function array_keys;
 use function basename;
 use function bin2hex;
 use function class_exists;
+use function dirname;
 use function file;
 use function filemtime;
 use function random_bytes;
-use function rawurlencode;
 use function realpath;
 use function strrpos;
 use function substr;
@@ -264,7 +264,8 @@ class GenerateProxiesTest extends TestCase
             (new IsolatedProxyGenerator)->bootstrap($second);
 
             $secondProxy = IsolatedProxyGenerator::getProxyMap()[$className];
-            $this->assertNotSame($firstProxy, $secondProxy);
+            $this->assertSame($first->bootstrapPath('cache/aop'), dirname($firstProxy));
+            $this->assertSame($second->bootstrapPath('cache/aop'), dirname($secondProxy));
             require $firstProxy;
 
             $this->assertSame('intercepted:original-source', (new $className)->value());
@@ -378,6 +379,7 @@ class GenerateProxiesTest extends TestCase
             AspectCollector::setAround('TestAspect', [$className . '::value']);
 
             (new IsolatedProxyGenerator)->generate($proxyDir);
+            $originalProxy = IsolatedProxyGenerator::getProxyMap()[$className];
             $sourceMtime = filemtime($sourceFile);
 
             $this->writeProxySource($sourceFile, $className, 'same-mtime-source');
@@ -385,6 +387,7 @@ class GenerateProxiesTest extends TestCase
             (new IsolatedProxyGenerator)->generate($proxyDir);
 
             $proxyFile = IsolatedProxyGenerator::getProxyMap()[$className];
+            $this->assertSame($originalProxy, $proxyFile);
             $this->assertStringContainsString('same-mtime-source', $this->filesystem->get($proxyFile));
         });
     }
@@ -395,6 +398,7 @@ class GenerateProxiesTest extends TestCase
             AspectCollector::setAround('TestAspect', [$className . '::value']);
 
             (new IsolatedProxyGenerator)->generate($proxyDir);
+            $originalProxy = IsolatedProxyGenerator::getProxyMap()[$className];
             $this->writeProxySource($overrideFile, $className, 'override-source');
             touch($overrideFile, (int) filemtime($sourceFile) - 100);
             $this->loader->addClassMap([$className => $overrideFile]);
@@ -402,6 +406,8 @@ class GenerateProxiesTest extends TestCase
             (new IsolatedProxyGenerator)->generate($proxyDir);
 
             $proxyFile = IsolatedProxyGenerator::getProxyMap()[$className];
+            $this->assertNotSame($originalProxy, $proxyFile);
+            $this->assertStringContainsString('original-source', $this->filesystem->get($originalProxy));
             $this->assertStringContainsString('override-source', $this->filesystem->get($proxyFile));
         });
     }
@@ -422,7 +428,7 @@ class GenerateProxiesTest extends TestCase
             $this->assertStringContainsString('original-source', $this->filesystem->get($ordinaryProxy));
             $this->assertSame([$className => $overrideFile], ClassMapManager::getEntries());
             $replacementProxy = (new ReflectionMethod($className, 'value'))->getFileName();
-            $this->assertSame(rawurlencode($className) . '.replacement.proxy.php', basename($replacementProxy));
+            $this->assertNotSame($ordinaryProxy, $replacementProxy);
             $this->assertSame([
                 realpath($ordinaryProxy) => realpath($sourceFile),
                 $replacementProxy => realpath($overrideFile),
@@ -497,19 +503,24 @@ class GenerateProxiesTest extends TestCase
         });
     }
 
-    public function testRegeneratesProxyWhenAspectRulesChange(): void
+    public function testDelayedAutoloadUsesTheRulesThatGeneratedItsProxy(): void
     {
         $this->withProxyFixture(function (string $className, string $sourceFile, string $overrideFile, string $proxyDir): void {
-            AspectCollector::setAround('FirstAspect', [$className . '::value']);
-
+            AspectCollector::setAround(OverrideSourceAspect::class, [$className . '::value']);
             (new IsolatedProxyGenerator)->generate($proxyDir);
-            $proxyFile = IsolatedProxyGenerator::getProxyMap()[$className];
-            $first = $this->filesystem->get($proxyFile);
+            $firstProxy = IsolatedProxyGenerator::getProxyMap()[$className];
 
-            AspectCollector::setAround('SecondAspect', [$className . '::value']);
+            AspectCollector::forgetAspect(OverrideSourceAspect::class);
+            AspectCollector::setAround(OverrideSourceAspect::class, [$className . '::other']);
             (new IsolatedProxyGenerator)->generate($proxyDir);
+            $secondProxy = IsolatedProxyGenerator::getProxyMap()[$className];
 
-            $this->assertNotSame($first, $this->filesystem->get($proxyFile));
+            AspectCollector::forgetAspect(OverrideSourceAspect::class);
+            AspectCollector::setAround(OverrideSourceAspect::class, [$className . '::value']);
+            require $firstProxy;
+
+            $this->assertSame('intercepted:original-source', (new $className)->value());
+            $this->assertNotSame($firstProxy, $secondProxy);
         });
     }
 
@@ -529,17 +540,20 @@ class GenerateProxiesTest extends TestCase
             AstVisitorRegistry::insert(FingerprintVisitorTwo::class, 20);
             (new IsolatedProxyGenerator)->generate($proxyDir);
 
-            $this->assertNotSame($first, $this->filesystem->get($proxyFile));
+            $secondProxy = IsolatedProxyGenerator::getProxyMap()[$className];
+            $this->assertNotSame($proxyFile, $secondProxy);
+            $this->assertFileExists($secondProxy);
+            $this->assertSame($first, $this->filesystem->get($proxyFile));
         });
     }
 
-    public function testUsesCollisionFreeEncodedProxyFilenames(): void
+    public function testSeparatesClassesWithTheSameShortName(): void
     {
         $proxyDir = $this->tempDirectory . '/aop';
-        $firstClass = 'Hypervel\Tests\Di\Bootstrap\Fixtures\Encoded\One_Two';
-        $secondClass = 'Hypervel\Tests\Di\Bootstrap\Fixtures\Encoded_One\Two';
-        $firstSource = $this->tempDirectory . '/One_Two.php';
-        $secondSource = $this->tempDirectory . '/Two.php';
+        $firstClass = 'Hypervel\Tests\Di\Bootstrap\Fixtures\First\Example';
+        $secondClass = 'Hypervel\Tests\Di\Bootstrap\Fixtures\Second\Example';
+        $firstSource = $this->tempDirectory . '/First.php';
+        $secondSource = $this->tempDirectory . '/Second.php';
 
         $this->writeProxySource($firstSource, $firstClass, 'first');
         $this->writeProxySource($secondSource, $secondClass, 'second');
@@ -554,10 +568,10 @@ class GenerateProxiesTest extends TestCase
         $firstProxy = IsolatedProxyGenerator::getProxyMap()[$firstClass];
         $secondProxy = IsolatedProxyGenerator::getProxyMap()[$secondClass];
         $this->assertNotSame($firstProxy, $secondProxy);
-        $this->assertSame(rawurlencode($firstClass) . '.proxy.php', basename($firstProxy));
-        $this->assertSame(rawurlencode($secondClass) . '.proxy.php', basename($secondProxy));
-        $this->assertFileExists($firstProxy);
-        $this->assertFileExists($secondProxy);
+        $this->assertStringStartsWith('Example.', basename($firstProxy));
+        $this->assertStringStartsWith('Example.', basename($secondProxy));
+        $this->assertStringContainsString("'first'", $this->filesystem->get($firstProxy));
+        $this->assertStringContainsString("'second'", $this->filesystem->get($secondProxy));
     }
 
     public function testReusesAProxyFromItsFingerprintHeaderWithoutParsingItsBody(): void
@@ -613,9 +627,9 @@ PHP);
         $this->assertSame([], IsolatedProxyGenerator::proxySources());
         $this->assertSame($validSource, $this->loader->getClassMap()[$validClass]);
         $this->assertSame($invalidSource, $this->loader->getClassMap()[$invalidClass]);
-        $this->assertFileDoesNotExist(
-            $proxyDir . DIRECTORY_SEPARATOR . rawurlencode($invalidClass) . '.proxy.php'
-        );
+        $files = $this->filesystem->files($proxyDir);
+        $this->assertCount(1, $files);
+        $this->assertStringStartsWith('ValidProxySource.', $files[0]->getFilename());
     }
 
     /**

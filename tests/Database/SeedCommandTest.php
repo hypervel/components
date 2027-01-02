@@ -60,10 +60,10 @@ class SeedCommandTest extends TestCase
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            'DatabaseSeeder' => $seeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance('DatabaseSeeder', $seeder);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -84,12 +84,12 @@ class SeedCommandTest extends TestCase
     {
         $seeder = new RecordsRootSeeder;
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            'DatabaseSeeder' => $seeder,
-            'Database\Seeders\DatabaseSeeder' => $seeder,
-            RecordsRootSeeder::class => $seeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance('DatabaseSeeder', $seeder);
+        $app->instance('Database\Seeders\DatabaseSeeder', $seeder);
+        $app->instance(RecordsRootSeeder::class, $seeder);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -132,11 +132,11 @@ class SeedCommandTest extends TestCase
     {
         $seeder = new RecordsRootSeeder;
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            ModuleRegistry::class => ModuleFixtures::registry(vendor: ['reports']),
-            $class => $seeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry(vendor: ['reports']));
+        $app->instance($class, $seeder);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -174,7 +174,8 @@ class SeedCommandTest extends TestCase
     public function testRootSeederConstructorCanMassAssignModels(): void
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $app = new ApplicationDatabaseSeedStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
@@ -191,7 +192,8 @@ class SeedCommandTest extends TestCase
     {
         $exception = new RuntimeException('Seeder resolution failed');
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $app = new ApplicationDatabaseSeedStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->bind(RecordsRootSeeder::class, fn () => throw $exception);
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -223,10 +225,10 @@ class SeedCommandTest extends TestCase
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            ThrowingSeeder::class => new ThrowingSeeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance(ThrowingSeeder::class, new ThrowingSeeder);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -268,10 +270,10 @@ class SeedCommandTest extends TestCase
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            UserWithoutModelEventsSeeder::class => $seeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance(UserWithoutModelEventsSeeder::class, $seeder);
 
         $dispatcher = new Dispatcher;
         Model::setEventDispatcher($dispatcher);
@@ -295,9 +297,9 @@ class SeedCommandTest extends TestCase
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -316,7 +318,9 @@ class SeedCommandTest extends TestCase
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $command = new SeedCommand($resolver, $this->scope);
-        $command->setHypervel(new ApplicationDatabaseSeedStub);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $command->setHypervel($app);
 
         $code = $command->run(new ArrayInput($input + ['--force' => true]), new NullOutput);
 
@@ -344,10 +348,10 @@ class SeedCommandTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->expects('getDefaultConnection')->returns('tenant_reporting');
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            'DatabaseSeeder' => $seeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance('DatabaseSeeder', $seeder);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -369,10 +373,10 @@ class SeedCommandTest extends TestCase
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            'DatabaseSeeder' => $seeder,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance('DatabaseSeeder', $seeder);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -388,7 +392,9 @@ class SeedCommandTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->expects('getDefaultConnection')->never();
         $command = new SeedCommand($resolver, $this->scope);
-        $command->setHypervel(new ApplicationDatabaseSeedStub([]));
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $command->setHypervel($app);
 
         $this->assertSame(1, $command->run(new ArrayInput(['--force' => true, '--database' => '']), new NullOutput));
     }
@@ -406,11 +412,11 @@ class SeedCommandTest extends TestCase
 
         $config = new Repository(['database' => ['default' => 'pgsql']]);
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-            'DatabaseSeeder' => $seeder,
-            'config' => $config,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
+        $app->instance('DatabaseSeeder', $seeder);
+        $app->instance('config', $config);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -431,9 +437,9 @@ class SeedCommandTest extends TestCase
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
-        $app = new ApplicationDatabaseSeedStub([
-            ConnectionResolverInterface::class => $resolver,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance(ConnectionResolverInterface::class, $resolver);
 
         $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
@@ -452,25 +458,6 @@ class SeedCommandTest extends TestCase
             RecordsRootSeeder::$instances[0],
             RecordsRootSeeder::$instances[1],
         );
-    }
-}
-
-class ApplicationDatabaseSeedStub extends Application
-{
-    public function __construct(array $data = [])
-    {
-        $this->instance('env', 'development');
-
-        foreach ($data as $abstract => $instance) {
-            $this->instance($abstract, $instance);
-        }
-
-        static::setInstance($this);
-    }
-
-    public function environment(...$environments): bool|string
-    {
-        return 'development';
     }
 }
 

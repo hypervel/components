@@ -14,15 +14,9 @@ use Throwable;
 use function array_keys;
 use function basename;
 use function explode;
-use function fgets;
-use function glob;
 use function hash;
-use function hash_equals;
 use function Hypervel\Filesystem\glob_quote;
-use function is_string;
 use function preg_grep;
-use function preg_match;
-use function rawurlencode;
 use function realpath;
 use function rtrim;
 use function serialize;
@@ -31,7 +25,6 @@ use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function substr;
-use function trim;
 
 class ProxyManager
 {
@@ -53,12 +46,10 @@ class ProxyManager
      *
      * @param array<string, string> $classMap Map of class names to their source file paths
      * @param string $proxyDir Directory where proxy files are written
-     * @param array<string, string> $replacements Source overrides whose proxies need separate files
      */
     public function __construct(
         protected array $classMap = [],
-        protected string $proxyDir = '',
-        protected array $replacements = []
+        protected string $proxyDir = ''
     ) {
         $this->filesystem = new Filesystem;
         $this->proxies = $this->generateProxyFiles($this->initProxiesByReflectionClassMap(
@@ -113,39 +104,36 @@ class ProxyManager
         return $proxyFiles;
     }
 
-    /**
-     * Generate or reuse a content-addressed proxy file.
-     */
     protected function putProxyFile(Ast $ast, string $className): string
     {
         [$sourceFilePath, $sourceCode] = $this->readSource($className, $this->classMap[$className]);
 
-        $proxyFilePath = $this->getProxyFilePath($className);
-        $fingerprint = $this->fingerprint($className, $sourceFilePath, $sourceCode);
+        $proxyFilePath = $this->getProxyFilePath($className, $sourceFilePath);
+        $header = "<?php\n" . self::FINGERPRINT_HEADER . hash('xxh128', $sourceCode) . "\n";
 
-        if (hash_equals($fingerprint, $this->readEmbeddedFingerprint($proxyFilePath) ?? '')) {
+        if (@file_get_contents($proxyFilePath, length: strlen($header)) === $header) {
             return $proxyFilePath;
         }
 
         $proxyCode = $ast->proxy($className, $sourceFilePath, $sourceCode);
-        $this->filesystem->replace(
-            $proxyFilePath,
-            $this->embedFingerprint($proxyCode, $fingerprint)
-        );
+        if (! str_starts_with($proxyCode, "<?php\n")) {
+            throw new InvalidDefinitionException('The generated AOP proxy does not begin with a PHP opening tag.');
+        }
+
+        $this->filesystem->replace($proxyFilePath, $header . substr($proxyCode, strlen("<?php\n")));
 
         return $proxyFilePath;
     }
 
     /**
-     * Get the proxy file path for a class.
+     * Another process can generate different rules or replacements before this one autoloads the class.
      */
-    protected function getProxyFilePath(string $className): string
+    protected function getProxyFilePath(string $className, string $sourceFilePath): string
     {
-        return rtrim($this->getProxyDir(), '/')
-            . DIRECTORY_SEPARATOR
-            . rawurlencode($className)
-            . (isset($this->replacements[$className]) ? '.replacement' : '')
-            . '.proxy.php';
+        $common = $this->commonFingerprint ??= $this->buildCommonFingerprint();
+        $key = hash('xxh128', $common . "\0" . $className . "\0" . $sourceFilePath);
+
+        return rtrim($this->getProxyDir(), '/') . DIRECTORY_SEPARATOR . class_basename($className) . ".{$key}.proxy.php";
     }
 
     /**
@@ -213,19 +201,6 @@ class ProxyManager
     }
 
     /**
-     * Build the complete proxy-generation fingerprint.
-     */
-    private function fingerprint(string $className, string $sourceFilePath, string $sourceCode): string
-    {
-        return hash('xxh128', serialize([
-            'common' => $this->commonFingerprint ??= $this->buildCommonFingerprint(),
-            'class' => $className,
-            'source_path' => $sourceFilePath,
-            'source_code' => $sourceCode,
-        ]));
-    }
-
-    /**
      * Fingerprint every worker-stable input shared by generated proxies.
      */
     private function buildCommonFingerprint(): string
@@ -278,57 +253,10 @@ class ProxyManager
     {
         $sources = [];
 
-        // @phpstan-ignore foreach.nonIterable (the pattern names the generator's own source files)
-        foreach (glob(glob_quote(__DIR__) . '/*.php') as $path) {
+        foreach ($this->filesystem->glob(glob_quote(__DIR__) . '/*.php') as $path) {
             $sources[basename($path)] = $this->filesystem->get($path);
         }
 
         return hash('xxh128', serialize($sources));
-    }
-
-    /**
-     * Read only the fingerprint header from an existing proxy.
-     */
-    private function readEmbeddedFingerprint(string $proxyFilePath): ?string
-    {
-        $handle = @fopen($proxyFilePath, 'rb');
-
-        if ($handle === false) {
-            return null;
-        }
-
-        try {
-            $openingTag = fgets($handle);
-            $header = fgets($handle);
-        } finally {
-            fclose($handle);
-        }
-
-        if ($openingTag !== "<?php\n" || ! is_string($header)) {
-            return null;
-        }
-
-        $fingerprint = trim(substr($header, strlen(self::FINGERPRINT_HEADER)));
-
-        return str_starts_with($header, self::FINGERPRINT_HEADER)
-            && preg_match('/^[a-f0-9]{32}$/D', $fingerprint) === 1
-                ? $fingerprint
-                : null;
-    }
-
-    /**
-     * Embed a fingerprint header in generated PHP code.
-     */
-    private function embedFingerprint(string $proxyCode, string $fingerprint): string
-    {
-        if (! str_starts_with($proxyCode, "<?php\n")) {
-            throw new InvalidDefinitionException('The generated AOP proxy does not begin with a PHP opening tag.');
-        }
-
-        return "<?php\n"
-            . self::FINGERPRINT_HEADER
-            . $fingerprint
-            . "\n"
-            . substr($proxyCode, strlen("<?php\n"));
     }
 }

@@ -11,6 +11,7 @@ class ListenerMakeCommandTest extends TestCase
     use CreatesTemporaryModules;
 
     protected $files = [
+        'app/Events/FooListenerCreated.php',
         'app/Listeners/FooListener.php',
         'tests/Feature/Listeners/FooListenerTest.php',
     ];
@@ -33,6 +34,7 @@ class ListenerMakeCommandTest extends TestCase
 
     public function testItCanGenerateListenerFileForEvent(): void
     {
+        $this->artisan('make:event', ['name' => 'FooListenerCreated'])->assertSuccessful();
         $this->artisan('make:listener', ['name' => 'FooListener', '--event' => 'FooListenerCreated'])
             ->assertExitCode(0);
 
@@ -42,6 +44,16 @@ class ListenerMakeCommandTest extends TestCase
             'class FooListener',
             'public function handle(FooListenerCreated $event)',
         ], 'app/Listeners/FooListener.php');
+    }
+
+    public function testExternalEventInterfaceResolvesWithOrWithoutLeadingBackslash(): void
+    {
+        foreach (['Psr\EventDispatcher\StoppableEventInterface', '\Psr\EventDispatcher\StoppableEventInterface'] as $event) {
+            $this->artisan('make:listener', ['name' => 'FooListener', '--event' => $event, '--force' => true])
+                ->assertSuccessful();
+
+            $this->assertFileContains(['use Psr\EventDispatcher\StoppableEventInterface;'], 'app/Listeners/FooListener.php');
+        }
     }
 
     public function testItCanGenerateListenerFileForHypervelEvent(): void
@@ -73,6 +85,7 @@ class ListenerMakeCommandTest extends TestCase
 
     public function testItCanGenerateQueuedListenerFileForEvent(): void
     {
+        $this->artisan('make:event', ['name' => 'FooListenerCreated'])->assertSuccessful();
         $this->artisan('make:listener', ['name' => 'FooListener', '--queued' => true, '--event' => 'FooListenerCreated'])
             ->assertExitCode(0);
 
@@ -132,6 +145,7 @@ class ListenerMakeCommandTest extends TestCase
     public function testItCanGenerateListenerFileForAModule(): void
     {
         $module = $this->createTemporaryModule();
+        $this->artisan('make:event', ['name' => 'OrderPlaced', '--module' => $module->name])->assertSuccessful();
 
         $this->artisan('make:listener', [
             'name' => 'SendReceipt',

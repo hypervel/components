@@ -6,7 +6,6 @@ namespace {{ namespace }};
 
 use Hypervel\Saloon\Http\Response;
 
-class {{ class }} extends Response
+final class {{ class }} extends Response
 {
-    //
 }

@@ -376,7 +376,7 @@ protected function overrideApplicationBindings(Application $app): array
 }
 ```
 
-If your package needs to run an additional bootstrapper after Hypervel's service providers have booted, override `getPackageBootstrappers`:
+Override `getPackageBootstrappers()` to run setup after the application's `booted()` callbacks finish. A callback may already have opened the console by then. Register command directories and console route files earlier with [`withCommands()`](/docs/{{version}}/artisan#registering-commands) in the application builder. In a test provider, call the console kernel's `addCommandPaths()` or `addCommandRoutePaths()` in `register()`. For command classes, use the provider's `commands()` method.
 
 ```php
 use Courier\Bootstrap\PrepareCourier;
@@ -1261,23 +1261,14 @@ class CourierPublishCommandTest extends TestCase
 }
 ```
 
-Available file assertions include:
+Use existence assertions to check paths alone. Content assertions require the file to exist and a nonempty list of substrings. Use nonempty strings to check what a file contains.
 
-```php
-$this->assertFileContains([...], 'config/courier.php');
-$this->assertFileDoesNotContains([...], 'config/courier.php');
-$this->assertFilenameExists('config/courier.php');
-$this->assertFilenameDoesNotExists('config/courier.php');
-```
-
-Migration-specific assertions are also available:
-
-```php
-$this->assertMigrationFileContains([...], 'create_courier_tables.php');
-$this->assertMigrationFileDoesNotContains([...], 'create_courier_tables.php');
-$this->assertMigrationFileExists('create_courier_tables.php');
-$this->assertMigrationFileDoesNotExists('create_courier_tables.php');
-```
+| Check | File relative to the application root | Migration filename suffix |
+| --- | --- | --- |
+| Exists | `assertFilenameExists` | `assertMigrationFileExists` |
+| Missing | `assertFilenameNotExists` | `assertMigrationFileNotExists` |
+| Contains every substring | `assertFileContains` | `assertMigrationFileContains` |
+| Contains none of the substrings | `assertFileNotContains` | `assertMigrationFileNotContains` |
 
 Each migration assertion accepts an optional directory argument when the migration was published outside the default `database/migrations` directory:
 

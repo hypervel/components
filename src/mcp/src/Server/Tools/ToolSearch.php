@@ -93,16 +93,17 @@ class ToolSearch
             ->filter(fn (Tool $tool): bool => $tool->eligibleForRegistration())
             ->values()
             ->map(function (Tool $tool, int $index) use ($terms): array {
-                $definition = $tool->toArray();
-                $schema = $definition['inputSchema'] ?? ['type' => 'object', 'properties' => (object) []];
-                $name = mb_strtolower($tool->name());
-                $description = mb_strtolower($tool->description());
+                $schema = $tool->inputSchema();
+                $name = $tool->name();
+                $description = $tool->description();
+                $lowerName = mb_strtolower($name);
+                $lowerDescription = mb_strtolower($description);
                 $schemaText = mb_strtolower(json_encode($schema, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE));
-                $score = $terms !== [] && $terms === $this->terms($name) ? 8 : 0;
+                $score = $terms !== [] && $terms === $this->terms($lowerName) ? 8 : 0;
 
                 foreach ($terms as $term) {
-                    $score += str_contains($name, $term) ? 4 : 0;
-                    $score += str_contains($description, $term) ? 2 : 0;
+                    $score += str_contains($lowerName, $term) ? 4 : 0;
+                    $score += str_contains($lowerDescription, $term) ? 2 : 0;
                     $score += str_contains($schemaText, $term) ? 1 : 0;
                 }
 
@@ -112,8 +113,8 @@ class ToolSearch
                     'index' => $index,
                     'score' => $score,
                     'tool' => [
-                        'name' => $tool->name(),
-                        'description' => $tool->description(),
+                        'name' => $name,
+                        'description' => $description,
                         'inputSchema' => $schema,
                         ...$annotations !== [] ? ['annotations' => $annotations] : [],
                     ],

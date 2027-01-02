@@ -8,13 +8,10 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Scope;
 
-class {{ class }} implements Scope
+final class {{ class }} implements Scope
 {
-    /**
-     * Apply the scope to a given Eloquent query builder.
-     */
     public function apply(Builder $builder, Model $model): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

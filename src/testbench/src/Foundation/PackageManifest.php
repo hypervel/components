@@ -78,8 +78,6 @@ class PackageManifest extends FoundationPackageManifest
      */
     public static function swap(ApplicationContract $app, ?object $testbench = null): void
     {
-        FoundationPackageManifest::ignorePackageDiscoveriesFrom([]);
-
         // Built on first use because the swap runs before environment variables load,
         // and APP_PACKAGES_CACHE may come from .env, Testbench env values or #[WithEnv].
         $app->singleton(FoundationPackageManifest::class, static fn (ApplicationContract $app): static => new static(

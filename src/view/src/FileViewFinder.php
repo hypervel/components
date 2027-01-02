@@ -8,6 +8,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_first;
 use function array_map;
 use function array_merge;
 use function array_search;
@@ -125,8 +126,9 @@ class FileViewFinder implements ViewFinderInterface
      */
     protected function findInPaths(string $name, array $paths): string
     {
+        $files = $this->getPossibleViewFiles($name);
         foreach ($paths as $path) {
-            foreach ($this->getPossibleViewFiles($name) as $file) {
+            foreach ($files as $file) {
                 $viewPath = $path . '/' . $file;
 
                 if (strlen($viewPath) < (PHP_MAXPATHLEN - 1) && $this->files->exists($viewPath)) {
@@ -145,7 +147,9 @@ class FileViewFinder implements ViewFinderInterface
      */
     protected function getPossibleViewFiles(string $name): array
     {
-        return array_map(fn ($extension) => str_replace('.', '/', $name) . '.' . $extension, $this->extensions);
+        $prefix = str_replace('.', '/', $name) . '.';
+
+        return array_map(static fn (string $extension): string => $prefix . $extension, $this->extensions);
     }
 
     /**
@@ -170,6 +174,7 @@ class FileViewFinder implements ViewFinderInterface
     public function prependLocation(string $location): void
     {
         array_unshift($this->paths, $this->resolvePath($location));
+        $this->flush();
     }
 
     /**
@@ -210,7 +215,12 @@ class FileViewFinder implements ViewFinderInterface
         $hints = array_map($this->resolvePath(...), (array) $hints);
 
         if (isset($this->hints[$namespace])) {
+            if ($hints === []) {
+                return;
+            }
+
             $hints = array_merge($hints, $this->hints[$namespace]);
+            $this->flush();
         }
 
         $this->hints[$namespace] = $hints;
@@ -225,7 +235,13 @@ class FileViewFinder implements ViewFinderInterface
     #[BootOnly(whenShared: true)]
     public function replaceNamespace(string $namespace, string|array $hints): void
     {
-        $this->hints[$namespace] = array_map($this->resolvePath(...), (array) $hints);
+        $hints = array_map($this->resolvePath(...), (array) $hints);
+
+        if (isset($this->hints[$namespace]) && $this->hints[$namespace] !== $hints) {
+            $this->flush();
+        }
+
+        $this->hints[$namespace] = $hints;
     }
 
     /**
@@ -237,11 +253,16 @@ class FileViewFinder implements ViewFinderInterface
     #[BootOnly(whenShared: true)]
     public function addExtension(string $extension): void
     {
-        if (($index = array_search($extension, $this->extensions)) !== false) {
+        if (array_first($this->extensions) === $extension) {
+            return;
+        }
+
+        if (($index = array_search($extension, $this->extensions, true)) !== false) {
             unset($this->extensions[$index]);
         }
 
         array_unshift($this->extensions, $extension);
+        $this->flush();
     }
 
     /**
@@ -280,7 +301,10 @@ class FileViewFinder implements ViewFinderInterface
     #[BootOnly(whenShared: true)]
     public function setPaths(array $paths): static
     {
-        $this->paths = $paths;
+        if ($this->paths !== $paths) {
+            $this->paths = $paths;
+            $this->flush();
+        }
 
         return $this;
     }

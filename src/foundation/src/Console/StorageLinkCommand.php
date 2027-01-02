@@ -7,8 +7,12 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use RuntimeException;
 
+use function dirname;
 use function file_exists;
+use function Hypervel\Filesystem\realpath_allow_missing;
 use function is_link;
+use function readlink;
+use function str_starts_with;
 
 class StorageLinkCommand extends Command
 {
@@ -21,22 +25,29 @@ class StorageLinkCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): void
+    public function handle(): int
     {
         $relative = $this->option('relative');
         $force = (bool) $this->option('force');
         $files = $this->hypervel->make('files');
 
-        foreach ($this->links() as $link => $target) {
-            if ((file_exists($link) || is_link($link)) && ! $this->isRemovableSymlink($link, $force)) {
-                $this->components->error("The [{$link}] link already exists.");
-                continue;
-            }
+        $status = self::SUCCESS;
 
-            if (is_link($link) && ! $files->delete($link)) {
-                if (file_exists($link) || is_link($link)) {
+        foreach ($this->links() as $link => $target) {
+            $isLink = is_link($link);
+            if ($isLink && $force) {
+                if (! $files->delete($link) && (file_exists($link) || is_link($link))) {
                     throw new RuntimeException("Unable to delete the existing link [{$link}].");
                 }
+            } elseif ($isLink || file_exists($link)) {
+                if ($this->linksTo($link, $target)) {
+                    $this->components->info("The [{$link}] link already exists.");
+                } else {
+                    $this->components->error("The path [{$link}] already exists and does not link to [{$target}].");
+                    $status = self::FAILURE;
+                }
+
+                continue;
             }
 
             if ($relative) {
@@ -45,12 +56,14 @@ class StorageLinkCommand extends Command
                 throw new RuntimeException("Unable to create a link from [{$link}] to [{$target}].");
             }
 
-            if (! file_exists($link) && ! is_link($link)) {
+            if (! $this->linksTo($link, $target)) {
                 throw new RuntimeException("Unable to create a link from [{$link}] to [{$target}].");
             }
 
             $this->components->info("The [{$link}] link has been connected to [{$target}].");
         }
+
+        return $status;
     }
 
     /**
@@ -63,11 +76,20 @@ class StorageLinkCommand extends Command
         return $this->hypervel->make('config')->array('filesystems.links');
     }
 
-    /**
-     * Determine if the provided path is a symlink that can be removed.
-     */
-    protected function isRemovableSymlink(string $link, bool $force): bool
+    private function linksTo(string $link, string $target): bool
     {
-        return is_link($link) && $force;
+        if (! is_link($link)) {
+            return false;
+        }
+
+        $destination = readlink($link);
+        if ($destination === false) {
+            return false;
+        }
+
+        // Storage may be mounted after deployment.
+        $path = str_starts_with($destination, '/') ? $destination : dirname($link) . '/' . $destination;
+
+        return realpath_allow_missing($path) === realpath_allow_missing($target);
     }
 }

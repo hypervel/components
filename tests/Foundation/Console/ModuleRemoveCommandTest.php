@@ -53,6 +53,27 @@ class ModuleRemoveCommandTest extends TestCase
         $composer->unused();
     }
 
+    public function testRefusesToDeleteTheProjectWhenTheRootPackageIsAModule(): void
+    {
+        $module = PackageManifest::moduleMetadata([
+            'name' => 'modules/shop',
+            'autoload' => ['psr-4' => ['Modules\Shop\\' => 'src/']],
+            'install-path' => $this->app->projectPath(),
+            'dist' => ['type' => 'path'],
+        ]);
+        $this->app->instance(ModuleRegistry::class, new ModuleRegistry([
+            'modules/shop' => ['module' => $module],
+        ], $this->app->projectPath('vendor')));
+        $composer = Double::for(Composer::class)->strict();
+        $this->app->instance('composer', $composer);
+
+        $this->artisan('module:remove', ['name' => 'shop', '--force' => true])
+            ->assertOutputContains('is the root package')
+            ->assertExitCode(1);
+
+        $composer->unused();
+    }
+
     public function testRefusesModuleOutsideApplicationIncludingSymlinkedModule(): void
     {
         $files = new Filesystem;

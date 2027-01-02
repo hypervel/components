@@ -68,7 +68,7 @@ If you would like to generate a [database migration](/docs/{{version}}/migration
 php artisan make:model Flight --migration
 ```
 
-You may generate various other types of classes when generating a model, such as factories, seeders, policies, controllers, and form requests. In addition, these options may be combined to create multiple classes at once:
+Combine options to generate a model and its companion files. Generate each [controller](/docs/{{version}}/controllers#single-action-controllers) separately for its route.
 
 ```shell
 # Generate a model and a FlightFactory class...
@@ -79,24 +79,16 @@ php artisan make:model Flight -f
 php artisan make:model Flight --seed
 php artisan make:model Flight -s
 
-# Generate a model and a FlightController class...
-php artisan make:model Flight --controller
-php artisan make:model Flight -c
-
-# Generate a model, FlightController resource class, and form request classes...
-php artisan make:model Flight --controller --resource --requests
-php artisan make:model Flight -crR
-
-# Generate a model and an API resource controller class...
-php artisan make:model Flight --api
+# Generate a model, StoreFlightRequest and UpdateFlightRequest
+php artisan make:model Flight --requests
 
 # Generate a model and a FlightPolicy class...
 php artisan make:model Flight --policy
 
-# Generate a model and a migration, factory, seeder, and controller...
-php artisan make:model Flight -mfsc
+# Generate a model and a migration, factory and seeder
+php artisan make:model Flight -mfs
 
-# Shortcut to generate a model, migration, factory, seeder, policy, controller, and form requests...
+# Shortcut to generate a model, migration, factory, seeder, policy and form requests
 php artisan make:model Flight --all
 php artisan make:model Flight -a
 
@@ -873,7 +865,7 @@ use App\Models\Flight;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class FlightController extends Controller
+class FlightController
 {
     /**
      * Store a new flight in the database.
@@ -1474,7 +1466,9 @@ use Hypervel\Support\Facades\Schedule;
 Schedule::command('model:prune')->daily();
 ```
 
-Behind the scenes, the `model:prune` command will automatically detect "Prunable" models within your application's `app/Models` directory. If your models are in a different location, you may use the `--model` option to specify the model class names:
+`model:prune` scans `app/Models` and the model directories of enabled modules. Use `--path` to scan a different PSR-4 directory relative to the project root. Discovery fails if a PHP file does not define the expected class, interface, enum or trait. The same rule applies when Scout discovers models for tenancy.
+
+Use `--model` to prune specific classes.
 
 ```php
 Schedule::command('model:prune', [
@@ -2096,61 +2090,31 @@ Use protected or public hooks so subclasses inherit them. If you override an att
 <a name="defining-observers"></a>
 #### Defining Observers
 
-If you are listening for many events on a given model, you may use observers to group all of your listeners into a single class. Observer classes have method names which reflect the Eloquent events you wish to listen for. Each of these methods receives the affected model as their only argument. The `make:observer` Artisan command is the easiest way to create a new observer class:
+Use an observer to group event handlers for one model. Each method takes the affected model as its only argument.
 
 ```shell
 php artisan make:observer UserObserver --model=User
 ```
 
-This command will place the new observer in your `app/Observers` directory. If this directory does not exist, Artisan will create it for you. Your fresh observer will look like the following:
+In `app/Observers/UserObserver.php`, delete methods for events you don’t need. Hypervel registers every matching method, and unfinished handlers throw when the event fires. This observer logs only new users.
 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\Observers;
 
 use App\Models\User;
+use Psr\Log\LoggerInterface;
 
-class UserObserver
+final readonly class UserObserver
 {
-    /**
-     * Handle the User "created" event.
-     */
+    public function __construct(private LoggerInterface $logger) {}
+
     public function created(User $user): void
     {
-        // ...
-    }
-
-    /**
-     * Handle the User "updated" event.
-     */
-    public function updated(User $user): void
-    {
-        // ...
-    }
-
-    /**
-     * Handle the User "deleted" event.
-     */
-    public function deleted(User $user): void
-    {
-        // ...
-    }
-
-    /**
-     * Handle the User "restored" event.
-     */
-    public function restored(User $user): void
-    {
-        // ...
-    }
-
-    /**
-     * Handle the User "forceDeleted" event.
-     */
-    public function forceDeleted(User $user): void
-    {
-        // ...
+        $this->logger->info('User created.', ['user_id' => $user->getKey()]);
     }
 }
 ```

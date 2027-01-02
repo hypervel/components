@@ -13,6 +13,11 @@ use function dirname;
 
 class TranslationServiceProvider extends ServiceProvider
 {
+    public static function frameworkLangPath(): string
+    {
+        return dirname(__DIR__) . '/lang';
+    }
+
     /**
      * Register the service provider.
      */
@@ -44,7 +49,7 @@ class TranslationServiceProvider extends ServiceProvider
             return new FileLoader(
                 $app->make(Filesystem::class),
                 [
-                    dirname(__DIR__) . DIRECTORY_SEPARATOR . 'lang',
+                    self::frameworkLangPath(),
                     $app->langPath(),
                 ]
             );

@@ -6,21 +6,10 @@ namespace {{ namespace }};
 
 use {{ namespacedUserModel }};
 
-class {{ class }}
+final class {{ class }}
 {
-    /**
-     * Create a new channel instance.
-     */
-    public function __construct()
+    public function join({{ userModel }} $user): bool
     {
-        //
-    }
-
-    /**
-     * Authenticate the user's access to the channel.
-     */
-    public function join({{ userModel }} $user): array|bool
-    {
-        //
+        return false;
     }
 }

@@ -8,11 +8,8 @@ use Hypervel\Saloon\Http\PendingRequest;
 
 trait {{ class }}
 {
-    /**
-     * Boot the plugin for the pending request.
-     */
     public function boot{{ class }}(PendingRequest $pendingRequest): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

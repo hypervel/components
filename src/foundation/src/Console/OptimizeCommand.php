@@ -7,7 +7,7 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Support\Collection;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Stringable;
 
 use function trim;
@@ -24,9 +24,11 @@ class OptimizeCommand extends Command
      */
     protected string $description = 'Cache framework bootstrap, configuration, and metadata to increase performance';
 
-    /**
-     * Execute the console command.
-     */
+    public function __construct(private readonly ProviderRegistrations $registrations)
+    {
+        parent::__construct();
+    }
+
     public function handle(): void
     {
         EnvironmentDetector::ensureStartupEnvironment($this->input);
@@ -62,7 +64,7 @@ class OptimizeCommand extends Command
             'events' => 'event:cache',
             'routes' => 'route:cache',
             'views' => 'view:cache',
-            ...ServiceProvider::$optimizeCommands,
+            ...$this->registrations->optimizeCommands,
         ];
     }
 }

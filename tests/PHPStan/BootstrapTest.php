@@ -8,7 +8,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\BootstrapFixtureServiceProvider;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
 use function array_column;
@@ -19,13 +18,11 @@ use function count;
 use function dirname;
 use function file;
 use function file_put_contents;
-use function Hypervel\Testbench\default_migration_path;
 use function implode;
-use function in_array;
 use function json_decode;
 use function json_encode;
 use function sort;
-use function str_replace;
+use function var_export;
 
 class BootstrapTest extends TestCase
 {
@@ -47,11 +44,33 @@ class BootstrapTest extends TestCase
         parent::tearDown();
     }
 
-    public function testPackageAnalysisBootsTestbenchInEveryProcess(): void
+    /** @param list<string> $migrations */
+    private function writePackageEntry(string $root, array $migrations = []): void
+    {
+        (new Filesystem)->ensureDirectoryExists($root . '/tests');
+        $paths = var_export($migrations, true);
+        file_put_contents($root . '/tests/app.php', <<<PHP
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\\Foundation\\Application;
+
+            return static fn (string \$runtimePath): Application => Application::configure(\$runtimePath)
+                ->booted(static function (Application \$app): void {
+                    foreach ({$paths} as \$path) {
+                        \$app->make('migrator')->path(\$path);
+                    }
+                })
+                ->create();
+            PHP);
+    }
+
+    public function testPackageAnalysisBootsThePackageInEveryProcess(): void
     {
         $packagePath = $this->tempDir . '/package';
         mkdir($packagePath);
-        file_put_contents($packagePath . '/testbench.yaml', 'env: []');
+        $this->writePackageEntry($packagePath);
         // The provider is declared only in the package's own Composer metadata, as an
         // installing application would discover it.
         file_put_contents($packagePath . '/composer.json', json_encode([
@@ -76,41 +95,65 @@ class BootstrapTest extends TestCase
         foreach ($evidence as $boot) {
             $this->assertTrue($boot['booted']);
             $this->assertTrue($boot['macro']);
-            $this->assertStringContainsString('/hypervel-components-testbench-', $boot['basePath']);
-            $this->assertDirectoryDoesNotExist($boot['basePath']);
+            $this->assertSame($packagePath . '/.cache/hypervel/analysis', $boot['basePath']);
         }
+
+        $this->assertDirectoryExists($packagePath . '/.cache/hypervel/analysis');
+        $this->assertDirectoryDoesNotExist($packagePath . '/.cache/hypervel/cli');
     }
 
-    #[DataProvider('migrationSettings')]
-    public function testPackageAnalysisRegistersTestbenchMigrations(string $settings, bool $listed, bool $defaults): void
+    public function testPackageAnalysisOnlyRegistersRequestedMigrations(): void
     {
         $directory = $this->tempDir . '/migrations';
         mkdir($directory);
-        file_put_contents($this->tempDir . '/testbench.yaml', str_replace('@path', $directory, $settings));
+        $code = 'echo json_encode($app->make("migrator")->paths());';
 
-        $process = $this->runBootstrap($this->tempDir, code: 'echo json_encode($app->make("migrator")->paths());');
-
+        $this->writePackageEntry($this->tempDir);
+        $process = $this->runBootstrap($this->tempDir, code: $code);
         $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
-        $paths = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame($listed, in_array($directory, $paths, true));
-        $this->assertSame($defaults, in_array(default_migration_path(), $paths, true));
+        $this->assertSame([], json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR));
+
+        $this->writePackageEntry($this->tempDir, [$directory]);
+        $process = $this->runBootstrap($this->tempDir, code: $code);
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertSame([$directory], json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR));
     }
 
-    /**
-     * Get migration settings for a package without discovered providers.
-     */
-    public static function migrationSettings(): array
+    public function testPackageEntryCannotSilentlyLoseDiscoveryExclusions(): void
     {
-        return [
-            'listed and default' => ["migrations: ['@path']", true, true],
-            'disabled' => ['migrations: false', false, false],
-            'installation disabled' => ["migrations: ['@path']\nworkbench: {install: false}", true, false],
-            'defaults disabled' => ["migrations: ['@path']\nenv: {TESTBENCH_WITHOUT_DEFAULT_MIGRATIONS: true}", true, false],
-        ];
+        mkdir($this->tempDir . '/tests');
+        file_put_contents($this->tempDir . '/tests/app.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+            use Hypervel\Foundation\PackageManifest;
+
+            return static function (string $runtimePath): Application {
+                $app = Application::configure($runtimePath)->create();
+                $app->make(PackageManifest::class)->ignorePackageDiscoveriesFrom(['*']);
+
+                return $app;
+            };
+            PHP);
+
+        $process = $this->runBootstrap($this->tempDir);
+
+        $this->assertSame(1, $process->getExitCode());
+        $this->assertStringContainsString('beforeBootstrapping(RegisterProviders::class', $process->getErrorOutput());
+    }
+
+    public function testMissingEntryDoesNotBootAnUnrelatedComposerProject(): void
+    {
+        $process = $this->runBootstrap($this->tempDir);
+        $this->assertSame(1, $process->getExitCode());
+        $this->assertStringContainsString('No bootstrap/app.php or tests/app.php', $process->getErrorOutput());
     }
 
     public function testPackageAnalysisUsesItsShippedBlueprintDescriptions(): void
     {
+        $this->writePackageEntry($this->tempDir);
         file_put_contents($this->tempDir . '/composer.json', json_encode([
             'name' => 'acme/billing',
             'extra' => ['hypervel' => ['providers' => [BillingServiceProvider::class]]],
@@ -125,11 +168,10 @@ class BootstrapTest extends TestCase
     {
         $repositoryPath = dirname(__DIR__, 2);
 
-        // Testbench's contract-suite configuration, which Testbench selects for the components repo, excludes them.
         $process = $this->runBootstrap($repositoryPath, code: <<<'PHP'
             echo json_encode([
-                Hypervel\Testbench\Bootstrapper::getConfiguration()?->getConfigurationPath(),
-                isset(Hypervel\Support\Facades\Facade::getFacadeApplication()->getLoadedProviders()[Hypervel\Telescope\TelescopeServiceProvider::class]),
+                $app->make(Hypervel\Foundation\PackageManifest::class)->basePath,
+                isset($app->getLoadedProviders()[Hypervel\Telescope\TelescopeServiceProvider::class]),
             ]);
             PHP);
 
@@ -174,6 +216,7 @@ class BootstrapTest extends TestCase
         $packagePath = $this->tempDir . '/package';
         mkdir($packagePath);
 
+        $this->writePackageEntry($packagePath);
         $process = $this->runBootstrap($packagePath, ['-d', 'swoole.use_shortname=On']);
 
         $this->assertSame(1, $process->getExitCode());

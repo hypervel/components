@@ -6,23 +6,12 @@ namespace {{ namespace }};
 
 use Hypervel\Console\Command;
 
-class {{ class }} extends Command
+final class {{ class }} extends Command
 {
-    /**
-     * The name and signature of the console command.
-     */
     protected ?string $signature = '{{ command }}';
 
-    /**
-     * The console command description.
-     */
-    protected string $description = 'Command description';
-
-    /**
-     * Execute the console command.
-     */
-    public function handle()
+    public function handle(): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

@@ -41,7 +41,6 @@ use function finfo_file;
 use function finfo_open;
 use function func_get_args;
 use function function_exists;
-use function glob;
 use function hash_equals;
 use function is_array;
 use function is_dir;
@@ -635,11 +634,12 @@ class Filesystem
     /**
      * Find path names matching a given pattern.
      *
-     * @return false|list<string>
+     * @return list<string>
+     * @throws RuntimeException
      */
-    public function glob(string $pattern, int $flags = 0): array|false
+    public function glob(string $pattern, int $flags = 0): array
     {
-        return @glob($pattern, $flags);
+        return glob_paths($pattern, $flags);
     }
 
     /**

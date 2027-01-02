@@ -159,7 +159,7 @@ namespace App\Http\Controllers;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class FlightController extends Controller
+class FlightController
 {
     /**
      * Update the flight information for an existing flight.
@@ -586,7 +586,7 @@ use Hypervel\Http\Request;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Support\Facades\Auth;
 
-class LoginController extends Controller
+class LoginController
 {
     /**
      * Handle an authentication attempt.

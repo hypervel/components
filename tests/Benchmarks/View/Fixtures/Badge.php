@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Benchmarks\View\Fixtures;
 
 use Hypervel\View\Component;
+use Hypervel\View\RawTemplate;
 
 class Badge extends Component
 {
@@ -18,9 +19,9 @@ class Badge extends Component
     /**
      * Render the badge with both kinds of method variable.
      */
-    public function render(): string
+    public function render(): RawTemplate
     {
-        return '<span>{{ $title }}{{ $count(3) }}</span>';
+        return new RawTemplate('<span>{{ $title }}{{ $count(3) }}</span>');
     }
 
     /**

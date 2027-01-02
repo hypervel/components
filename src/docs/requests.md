@@ -45,7 +45,7 @@ namespace App\Http\Controllers;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Store a new user.
@@ -94,7 +94,7 @@ namespace App\Http\Controllers;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Update the specified user.

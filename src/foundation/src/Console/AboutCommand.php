@@ -22,7 +22,9 @@ use function Hypervel\Filesystem\glob_quote;
 use function in_array;
 use function is_array;
 use function is_callable;
+use function is_dir;
 use function is_link;
+use function is_readable;
 use function is_string;
 use function phpversion;
 use function swoole_version;
@@ -165,7 +167,11 @@ class AboutCommand extends Command
         self::$data = [];
 
         $formatEnabledStatus = fn ($value) => $value ? '<fg=yellow;options=bold>ENABLED</>' : 'OFF';
-        $formatCachedStatus = fn ($value) => $value ? '<fg=green;options=bold>CACHED</>' : '<fg=yellow;options=bold>NOT CACHED</>';
+        $formatCachedStatus = static fn (?bool $cached): string => match ($cached) {
+            true => '<fg=green;options=bold>CACHED</>',
+            false => '<fg=yellow;options=bold>NOT CACHED</>',
+            null => '<fg=yellow;options=bold>UNKNOWN</>',
+        };
         $formatStorageLinkedStatus = fn ($value) => $value ? '<fg=green;options=bold>LINKED</>' : '<fg=yellow;options=bold>NOT LINKED</>';
 
         static::addToSection('Environment', fn () => [
@@ -267,14 +273,16 @@ class AboutCommand extends Command
             ->all();
     }
 
-    /**
-     * Determine whether the given directory has PHP files.
-     */
-    protected function hasPhpFiles(string $path): bool
+    private function hasPhpFiles(string $path): ?bool
     {
         $files = @glob(glob_quote($path) . '/*.php');
 
-        return $files !== false && $files !== [];
+        // glob can return an empty list for a directory we cannot read.
+        if ($files === false || ($files === [] && is_dir($path) && ! is_readable($path))) {
+            return null;
+        }
+
+        return $files !== [];
     }
 
     /**

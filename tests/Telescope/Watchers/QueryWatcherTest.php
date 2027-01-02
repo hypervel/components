@@ -8,6 +8,7 @@ use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Redactor;
@@ -351,7 +352,7 @@ TEXT;
 
     public function testQueryWatcherUsesConfiguredPackageAndPathStackFilters(): void
     {
-        $watcher = new class($this->app->make(Redactor::class), ['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends QueryWatcher {
+        $watcher = new class($this->app->make(Redactor::class), $this->app->make(PackageManifest::class), ['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends QueryWatcher {
             public function stackTraceIgnoredPaths(): array
             {
                 return $this->ignoredPaths();
@@ -359,7 +360,7 @@ TEXT;
         };
 
         $this->assertSame([
-            base_path('vendor' . DIRECTORY_SEPARATOR),
+            dirname(__DIR__, 3) . '/vendor/',
             '/custom/path',
         ], $watcher->stackTraceIgnoredPaths());
 
@@ -369,7 +370,7 @@ TEXT;
         ]);
 
         $this->assertSame([
-            base_path('vendor' . DIRECTORY_SEPARATOR . 'hypervel'),
+            dirname(__DIR__, 3) . '/vendor/hypervel',
             '/custom/path',
         ], $watcher->stackTraceIgnoredPaths());
     }
@@ -379,7 +380,7 @@ TEXT;
         // This repository keeps framework sources in src/, where applications have vendor/.
         $repositoryPath = dirname(__DIR__, 3);
         $sourceFile = (new ReflectionClass(ProxyFrameQueryWatcher::class))->getFileName();
-        $watcher = new ProxyFrameQueryWatcher($this->app->make(Redactor::class), [
+        $watcher = new ProxyFrameQueryWatcher($this->app->make(Redactor::class), $this->app->make(PackageManifest::class), [
             'ignore_paths' => [
                 $repositoryPath . '/src',
                 $repositoryPath . '/vendor',

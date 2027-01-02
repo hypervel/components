@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Testing;
 
+use Error;
+use ErrorException;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
+use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Facade;
@@ -23,6 +29,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_key_exists;
+use function dirname;
 
 /**
  * Prove base application tests bootstrap the app during setUp().
@@ -152,6 +159,89 @@ PHP);
         }
     }
 
+    public function testProviderRouteNamesWorkWithoutApplicationRoutes(): void
+    {
+        $app = Application::configure($this->appBasePath)->withProviders([FirstProvider::class])->create();
+        $app->make(Kernel::class)->bootstrap();
+
+        $this->assertTrue($app->make(Router::class)->has('package.home'));
+    }
+
+    public function testMissingBootstrapProviderFailsRegistration(): void
+    {
+        $this->filesystem->put($this->appBasePath . '/bootstrap/providers.php', '<?php return [MissingProvider::class];');
+
+        $this->expectException(Error::class);
+        $this->expectExceptionMessageIsOrContains('MissingProvider');
+
+        Application::configure($this->appBasePath)->create()->make(Kernel::class)->bootstrap();
+    }
+
+    public function testProviderAdditionsAndBootstrapFileChoiceBelongToEachApplication(): void
+    {
+        $this->filesystem->put($this->appBasePath . '/bootstrap/providers.php', '<?php return [' . FileProvider::class . '::class];');
+
+        $first = Application::configure($this->appBasePath)
+            ->withProviders([FirstProvider::class])
+            ->withProviders([SecondProvider::class], withBootstrapProviders: false)
+            ->withExceptions()
+            ->create();
+        $second = Application::configure($this->appBasePath)->withExceptions()->create();
+
+        $first->make(Kernel::class)->bootstrap();
+        $this->assertTrue($first->providerIsLoaded(FirstProvider::class));
+        $this->assertTrue($first->providerIsLoaded(SecondProvider::class));
+        $this->assertFalse($first->providerIsLoaded(FileProvider::class));
+
+        $second->make(Kernel::class)->bootstrap();
+        $this->assertFalse($second->providerIsLoaded(FirstProvider::class));
+        $this->assertFalse($second->providerIsLoaded(SecondProvider::class));
+        $this->assertTrue($second->providerIsLoaded(FileProvider::class));
+    }
+
+    #[TestWith([Kernel::class])]
+    #[TestWith([HttpKernel::class])]
+    public function testConsoleRoutesWaitForProviderBoot(string $bootKernel): void
+    {
+        $path = $this->appBasePath . '/routes/console.php';
+        $this->filesystem->put($path, <<<'PHP'
+<?php
+
+$this->command('test:example', static fn (): int => 0);
+PHP);
+
+        $app = Application::configure($this->appBasePath)->withRouting(commands: $path)->withExceptions()->create();
+        $kernel = $app->make(Kernel::class);
+
+        $app->booting(function () use ($kernel): void {
+            $this->assertArrayNotHasKey('test:example', $kernel->all());
+        });
+
+        $app->make($bootKernel)->bootstrap();
+        $this->assertArrayHasKey('test:example', $kernel->all());
+    }
+
+    #[TestWith(['web'])]
+    #[TestWith(['api'])]
+    #[TestWith(['channels'])]
+    #[TestWith(['commands'])]
+    public function testExplicitRouteFilesAreRequired(string $group): void
+    {
+        $missing = $this->appBasePath . '/routes/missing.php';
+        $routes = match ($group) {
+            'web', 'api' => [$this->appBasePath . '/routes/web.php', $missing],
+            default => $missing,
+        };
+
+        $this->expectException(ErrorException::class);
+        $this->expectExceptionMessageIsOrContains($missing);
+
+        Application::configure($this->appBasePath)
+            ->withRouting(...[$group => $routes])
+            ->withExceptions()
+            ->create()->make(Kernel::class)->bootstrap();
+    }
+
     public function testFoundationTestCaseBootstrapsCreatedApplication(): void
     {
         $testCase = new class('testApplicationBootstraps') extends FoundationTestCase {
@@ -190,6 +280,13 @@ PHP);
             $this->assertSame($this->appBasePath, $app->basePath());
             $this->assertSame($app, Facade::getFacadeApplication());
             $this->assertSame('Foundation Bootstrap Test', Config::get('app.name'));
+
+            $directory = $app->storagePath('framework/views');
+            $testing = $app->make(ParallelTesting::class);
+            if ($testing->inParallel()) {
+                $directory .= '/test_' . $testing->token();
+            }
+            $this->assertSame($directory, dirname($app->make('test.boot_compiled_path')));
         } finally {
             if ($testCase->hasApplication()) {
                 $testCase->runTearDown();
@@ -371,10 +468,27 @@ PHP);
     }
 }
 
+final class FirstProvider extends ServiceProvider
+{
+    public function boot(Router $router): void
+    {
+        $router->get('/package', static fn () => 'home')->name('package.home');
+    }
+}
+
+final class SecondProvider extends ServiceProvider
+{
+}
+
+final class FileProvider extends ServiceProvider
+{
+}
+
 class DatabaseQueryingTestServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        $this->app->instance('test.boot_compiled_path', $this->app->make('blade.compiler')->getCompiledPath('early'));
         $this->app->instance('test.boot_database_resolver', $this->app->make('db.resolver'));
         $this->app->instance(
             'test.boot_model_resolver_matches',

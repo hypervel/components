@@ -8,7 +8,7 @@ use Hypervel\Database\Console\Seeds\WithoutModelEvents;
 use Hypervel\Database\Seeder;
 use {{ WorkbenchUserFactory }};
 
-class DatabaseSeeder extends Seeder
+final class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 

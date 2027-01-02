@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
-use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\WipeCommand;
@@ -38,10 +37,10 @@ class DatabaseWipeCommandTest extends TestCase
         $db->expects('connection')->times(4)->with('pgsql')->returns($connection);
         $db->expects('purge')->never();
 
-        $app = new ApplicationDatabaseWipeStub([
-            'db' => $db,
-            'config' => new Repository,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance('db', $db);
+        $app->instance('config', new Repository);
 
         $command = new WipeCommand;
         $command->setHypervel($app);
@@ -57,8 +56,10 @@ class DatabaseWipeCommandTest extends TestCase
 
     public function testBareDatabaseOptionCannotWipeTheDefaultConnection(): void
     {
-        $app = new ApplicationDatabaseWipeStub(['db' => Double::for(DatabaseManager::class)->strict()]);
-        $app->make('config')->set('database.default', 'primary');
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance('db', Double::for(DatabaseManager::class)->strict());
+        $app->instance('config', new Repository(['database' => ['default' => 'primary']]));
         $command = new WipeCommand;
         $command->setHypervel($app);
 
@@ -81,9 +82,9 @@ class DatabaseWipeCommandTest extends TestCase
         $db->expects('connection')->times(2)->with('pgsql')->returns($connection);
         $db->expects('purge')->never();
 
-        $app = new ApplicationDatabaseWipeStub([
-            'db' => $db,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance('db', $db);
         $app->instance('config', new Repository([
             'database' => [
                 'connections' => [
@@ -120,9 +121,9 @@ class DatabaseWipeCommandTest extends TestCase
         $db->expects('connection')->times(2)->with('pgsql')->returns($connection);
         $db->expects('purge')->never();
 
-        $app = new ApplicationDatabaseWipeStub([
-            'db' => $db,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance('db', $db);
         $app->instance('config', new Repository([
             'database' => [
                 'default' => 'pgsql-pooled',
@@ -158,9 +159,9 @@ class DatabaseWipeCommandTest extends TestCase
         $db->expects('connection')->times(2)->with('tenant-direct')->returns($connection);
         $db->expects('purge')->never();
 
-        $app = new ApplicationDatabaseWipeStub([
-            'db' => $db,
-        ]);
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
+        $app->instance('db', $db);
         $app->instance('config', new Repository([
             'database' => [
                 'default' => 'pgsql',
@@ -188,26 +189,5 @@ class DatabaseWipeCommandTest extends TestCase
     protected function runCommand($command, array $input = []): int
     {
         return $command->run(new ArrayInput($input), new NullOutput);
-    }
-}
-
-class ApplicationDatabaseWipeStub extends Application
-{
-    public function __construct(array $data = [])
-    {
-        $this->instance('env', 'development');
-        $this->instance('config', new Repository);
-        $this->alias('config', ConfigRepository::class);
-
-        foreach ($data as $abstract => $instance) {
-            $this->instance($abstract, $instance);
-        }
-
-        static::setInstance($this);
-    }
-
-    public function environment(...$environments): bool|string
-    {
-        return 'development';
     }
 }

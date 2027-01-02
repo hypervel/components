@@ -17,11 +17,8 @@ class MakeAgentCommandTest extends TestCase
         File::delete([
             app_path('Ai/Agents/TestAgent.php'),
             app_path('Ai/Agents/StructuredAgent.php'),
-            base_path('stubs/agent.stub'),
-            base_path('stubs/structured-agent.stub'),
-            base_path('stubs/tool.stub'),
-            base_path('stubs/agent-middleware.stub'),
         ]);
+        File::deleteDirectory(base_path('stubs'));
 
         parent::tearDown();
     }
@@ -51,10 +48,7 @@ class MakeAgentCommandTest extends TestCase
 
     public function testMayPublishCustomStubs(): void
     {
-        $this->artisan('vendor:publish', [
-            '--tag' => 'ai-stubs',
-            '--force' => true,
-        ])->assertExitCode(0);
+        $this->artisan('stub:publish')->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/agent.stub'));
         $this->assertFileExists(base_path('stubs/structured-agent.stub'));

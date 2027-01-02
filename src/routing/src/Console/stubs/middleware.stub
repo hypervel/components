@@ -8,15 +8,13 @@ use Closure;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-class {{ class }}
+final class {{ class }}
 {
     /**
-     * Handle an incoming request.
-     *
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
-        return $next($request);
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

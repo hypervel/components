@@ -317,7 +317,7 @@ namespace App\Http\Controllers;
 
 use Hypervel\Support\Facades\Cache;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Show a list of all users of the application.

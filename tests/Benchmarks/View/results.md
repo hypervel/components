@@ -91,7 +91,7 @@ Compared with `9b3dce341` using the same settings as above. The compiler now rem
 | `mail-render` | 22,207.3 | 20,783.5 | 21,602–22,965 / 20,303–21,443 |
 | `loop-500` | 468,556.2 | 464,712.4 | 461,613–474,086 / 461,091–472,503 |
 
-A single view took 12% less time and 50 includes took 10% less. The loop renders one view, so its ranges overlapped. A deletable `Blade::render()` uses a new file name on every call and forgets its path afterwards, so the list only holds files that can be rendered again.
+A single view took 12% less time and 50 includes took 10% less. The loop renders one view, so its ranges overlapped.
 
 A rewrite with no remembered state (byte functions for the prefix) took 650 → 471 ns in a tight loop and showed nothing on these cases. Temporary cases with 50 and 500 includes that each push to a stack cost 9.0 and 8.7 µs per include, so the pushed string the saved parent state shares is not copied at a visible cost.
 

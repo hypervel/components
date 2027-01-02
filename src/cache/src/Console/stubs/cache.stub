@@ -15,7 +15,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('{{table}}', function (Blueprint $table) {
+        Schema::create('{{ table }}', function (Blueprint $table) {
             if ($table->getGrammar() instanceof MySqlGrammar) {
                 $table->binary('key', 1020)->primary();
                 $table->mediumBinary('value');
@@ -37,6 +37,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('{{table}}');
+        Schema::dropIfExists('{{ table }}');
     }
 };

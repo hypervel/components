@@ -11,10 +11,8 @@ use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Events\MasterSupervisorLooped;
 use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Horizon\MasterSupervisorCommands\AddSupervisor;
-use Hypervel\Horizon\PhpBinary;
 use Hypervel\Horizon\SupervisorOptions;
 use Hypervel\Horizon\SupervisorProcess;
-use Hypervel\Horizon\WorkerCommandString;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Commands\FakeMasterCommand;
@@ -329,11 +327,9 @@ class MasterSupervisorTest extends IntegrationTestCase
      */
     protected function supervisorOptions(): SupervisorOptions
     {
-        return tap(new SupervisorOptions(MasterSupervisor::name() . ':name', 'redis'), function ($options) {
-            $phpBinary = PhpBinary::path();
-            $options->directory = realpath(__DIR__ . '/../Fixtures');
+        $options = new SupervisorOptions(MasterSupervisor::name() . ':name', 'redis');
+        $options->directory = realpath(__DIR__ . '/../Fixtures');
 
-            WorkerCommandString::$command = 'exec ' . $phpBinary . ' worker.php';
-        });
+        return $options;
     }
 }

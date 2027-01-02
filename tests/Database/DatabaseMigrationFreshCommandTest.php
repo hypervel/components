@@ -559,10 +559,11 @@ class DatabaseMigrationFreshCommandTest extends TestCase
         $migrator->expects('repositoryExists')->times(count($connections))->returns($repositoryExists);
     }
 
-    private function makeApplication(string $environment = 'development'): ApplicationDatabaseFreshStub
+    private function makeApplication(string $environment = 'development'): Application
     {
-        $app = new ApplicationDatabaseFreshStub(['env' => $environment, 'config' => new Repository]);
-        $app->setBasePath(__DIR__);
+        $app = new Application(__DIR__);
+        $app->instance('env', $environment);
+        $app->instance('config', new Repository);
         $app->useDatabasePath(__DIR__);
 
         return $app;
@@ -574,20 +575,6 @@ class DatabaseMigrationFreshCommandTest extends TestCase
         ?OutputInterface $output = null,
     ): int {
         return $command->run(new ArrayInput($input), $output ?? new NullOutput);
-    }
-}
-
-class ApplicationDatabaseFreshStub extends Application
-{
-    public function __construct(array $data = [])
-    {
-        $this->instance('env', 'development');
-
-        foreach ($data as $abstract => $instance) {
-            $this->instance($abstract, $instance);
-        }
-
-        static::setInstance($this);
     }
 }
 

@@ -8,9 +8,14 @@ use Closure;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\View;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Str;
+use Hypervel\View\Component;
+use Hypervel\View\ComponentAttributeBag;
 use Hypervel\View\ComponentSlot;
+use Hypervel\View\RawTemplate;
 use Hypervel\View\RenderState;
 use InvalidArgumentException;
+use LogicException;
 
 use function array_key_exists;
 use function array_merge;
@@ -28,14 +33,12 @@ trait ManagesComponents
      *
      * @param array<string, mixed> $data
      */
-    public function startComponent(View|Htmlable|Closure|string $view, array $data = []): void
+    public function startComponent(View|Htmlable|RawTemplate|Closure|string $view, array $data = []): void
     {
         if (ob_start()) {
             $state = RenderState::current();
             $state->componentStack[] = $view;
-            $current = $this->currentComponent();
-            $state->componentData[$current] = $data;
-            $state->slots[$current] = [];
+            $state->componentData[] = $data;
         }
     }
 
@@ -60,10 +63,25 @@ trait ManagesComponents
     public function renderComponent(): string
     {
         $state = RenderState::current();
-        $view = array_pop($state->componentStack);
-        $previousComponentData = $state->currentComponentData;
-        $data = $this->componentData();
-        $state->currentComponentData = $previousComponentData === [] ? $data : array_merge($previousComponentData, $data);
+        $view = array_pop($state->componentStack) ?? throw new LogicException('Cannot end a component that was not started.');
+        return $this->renderComponentView($view, $this->componentData($state), $state);
+    }
+
+    /** @internal */
+    public function renderComponentInstance(Component $component): string
+    {
+        if (! $component->shouldRender()) {
+            return '';
+        }
+
+        return $this->renderComponentView($component->render(), $component->data(), RenderState::existing());
+    }
+
+    /** @param array<string, mixed> $data */
+    private function renderComponentView(View|Htmlable|RawTemplate|Closure|string $view, array $data, ?RenderState $parent): string
+    {
+        $state = $parent ?? RenderState::current();
+        $state->componentData[] = $data;
 
         try {
             $view = value($view, $data);
@@ -74,13 +92,17 @@ trait ManagesComponents
             if ($view instanceof Htmlable) {
                 return $view->toHtml();
             }
-            return $this->make($view, $data)->render();
+            return $view instanceof RawTemplate
+                ? $this->inlineView($view->template, $data)->render()
+                : $this->make($view, $data)->render();
         } finally {
-            // A nested render can restore its parent or finish the outermost render.
-            $state = RenderState::existing();
-            if ($state !== null || $previousComponentData !== []) {
-                $state ??= RenderState::current();
-                $state->currentComponentData = $previousComponentData;
+            // A failed nested render can restore a copy of the parent state.
+            if ($state = RenderState::existing()) {
+                if ($parent === null) {
+                    $this->flushState();
+                } else {
+                    array_pop($state->componentData);
+                }
             }
         }
     }
@@ -90,13 +112,13 @@ trait ManagesComponents
      *
      * @return array<string, mixed>
      */
-    protected function componentData(): array
+    private function componentData(RenderState $state): array
     {
         // @phpstan-ignore argument.type (the buffer opened when the component started is still active)
         $defaultSlot = new ComponentSlot(trim(ob_get_clean()));
-        $state = RenderState::current();
         $index = count($state->componentStack);
         $currentSlots = $state->slots[$index] ?? [];
+        unset($state->slots[$index], $state->slotStack[$index]);
         $slots = ['__default' => $defaultSlot];
 
         if ($currentSlots !== []) {
@@ -104,7 +126,7 @@ trait ManagesComponents
         }
 
         return array_merge(
-            $state->componentData[$index] ?? [],
+            array_pop($state->componentData) ?? [],
             ['slot' => $defaultSlot],
             $currentSlots,
             ['__hypervel_slots' => $slots]
@@ -122,15 +144,23 @@ trait ManagesComponents
             return value($default);
         }
 
-        if (array_key_exists($key, $state->currentComponentData)) {
-            return $state->currentComponentData[$key];
-        }
-
-        for ($index = count($state->componentStack) - 1; $index >= 0; --$index) {
-            $data = $state->componentData[$index] ?? [];
-
+        for ($index = count($state->componentData) - 1; $index >= 0; --$index) {
+            $data = $state->componentData[$index];
             if (array_key_exists($key, $data)) {
                 return $data[$key];
+            }
+
+            $bag = $data['attributes'] ?? null;
+            if ($bag instanceof ComponentAttributeBag) {
+                $attributes = $bag->all();
+                if (array_key_exists($key, $attributes)) {
+                    return $attributes[$key];
+                }
+
+                $kebab ??= Str::kebab($key);
+                if (array_key_exists($kebab, $attributes)) {
+                    return $attributes[$kebab];
+                }
             }
         }
 
@@ -185,7 +215,6 @@ trait ManagesComponents
         if ($state = RenderState::existing()) {
             $state->componentStack = [];
             $state->componentData = [];
-            $state->currentComponentData = [];
             $state->slots = [];
             $state->slotStack = [];
         }

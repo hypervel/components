@@ -44,7 +44,7 @@ class TestConfigurationTest extends PHPStanTestCase
     {
         $errors = $this->analyseFixture('test-configuration.php', withExtension: false);
 
-        $this->assertCount(5, $errors);
+        $this->assertCount(8, $errors);
         $this->assertSame('method.resultDiscarded', $errors[0]->getIdentifier());
         $this->assertSame(17, $errors[0]->getLine());
         $this->assertSame('hypervel.removedMethod', $errors[1]->getIdentifier());
@@ -53,6 +53,11 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('assertNotFound()', $errors[2]->getMessage());
         $this->assertSame('arguments.count', $errors[3]->getIdentifier());
         $this->assertSame('argument.missing', $errors[4]->getIdentifier());
+        $this->assertSame('hypervel.objectOffsetAccess', $errors[5]->getIdentifier());
+        $this->assertSame('hypervel.objectOffsetAccess', $errors[6]->getIdentifier());
+        $this->assertSame('hypervel.removedMethod', $errors[7]->getIdentifier());
+        $this->assertStringContainsString('json() or viewData()', $errors[5]->getMessage());
+        $this->assertStringContainsString('json() or viewData()', $errors[7]->getMessage());
     }
 
     public function testReportsDoublesCreatedWithoutAnExplicitMode(): void

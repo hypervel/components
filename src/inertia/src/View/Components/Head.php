@@ -7,6 +7,7 @@ namespace Hypervel\Inertia\View\Components;
 use Hypervel\Inertia\InertiaState;
 use Hypervel\Inertia\Ssr\Response;
 use Hypervel\View\Component;
+use Hypervel\View\RawTemplate;
 
 class Head extends Component
 {
@@ -23,14 +24,14 @@ class Head extends Component
     /**
      * Render the component.
      */
-    public function render(): string
+    public function render(): RawTemplate
     {
-        return <<<'blade'
+        return new RawTemplate(<<<'blade'
 @if($response)
 {!! $response->head !!}
 @else
 {!! $slot !!}
 @endif
-blade;
+blade);
     }
 }

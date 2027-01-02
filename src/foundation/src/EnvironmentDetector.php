@@ -6,6 +6,8 @@ namespace Hypervel\Foundation;
 
 use Closure;
 use Hypervel\Console\ManuallyFailedException;
+use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Support\DotenvManager;
 use InvalidArgumentException;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
@@ -25,6 +27,20 @@ class EnvironmentDetector
     public function detect(Closure $callback, ?array $consoleArgs = null): string
     {
         return self::getEnvironmentArgument($consoleArgs ?? []) ?? $callback();
+    }
+
+    /**
+     * Reload the environment without changing the project or its writable runtime.
+     *
+     * @internal
+     * @return array<string, false|string>
+     */
+    public static function freshCommandEnvironment(ApplicationContract $app): array
+    {
+        return [
+            'HYPERVEL_AUTOLOAD_PATH' => $app->make(PackageManifest::class)->vendorPath . '/autoload.php',
+            'HYPERVEL_PACKAGE_RUNTIME' => $app->basePath(),
+        ] + DotenvManager::freshProcessEnvironment();
     }
 
     /** @internal */

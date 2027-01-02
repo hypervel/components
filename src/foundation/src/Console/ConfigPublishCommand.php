@@ -7,43 +7,32 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
-use Hypervel\Support\Collection;
-use RuntimeException;
 use Symfony\Component\Finder\Finder;
 
 use function array_keys;
 use function basename;
-use function dirname;
 use function file_exists;
 use function Hypervel\Prompts\select;
-use function intval;
 use function is_null;
+use function ksort;
 
-class ConfigPublishCommand extends Command
+final class ConfigPublishCommand extends Command
 {
-    /**
-     * The console command signature.
-     */
     protected ?string $signature = 'config:publish
                     {name? : The name of the configuration file to publish}
                     {--all : Publish all configuration files}
                     {--force : Overwrite any existing configuration files}';
 
-    /**
-     * The console command description.
-     */
     protected string $description = 'Publish configuration files to your application';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): int
+    public function handle(Filesystem $files): int
     {
+        $publisher = new FilePublisher($files, $this->option('force'));
         $config = $this->getBaseConfigurationFiles();
 
         if (is_null($this->argument('name')) && $this->option('all')) {
             foreach ($config as $key => $file) {
-                $this->publish($key, $file, $this->hypervel->configPath() . '/' . $key . '.php');
+                $this->publish($publisher, $key, $file);
             }
 
             return self::SUCCESS;
@@ -60,49 +49,22 @@ class ConfigPublishCommand extends Command
             return self::FAILURE;
         }
 
-        $this->publish($name, $config[$name], $this->hypervel->configPath() . '/' . $name . '.php');
+        $this->publish($publisher, $name, $config[$name]);
 
         return self::SUCCESS;
     }
 
-    /**
-     * Publish the given file to the given destination.
-     */
-    protected function publish(string $name, string $file, string $destination): void
+    private function publish(FilePublisher $publisher, string $name, string $file): void
     {
-        $files = $this->hypervel->make(Filesystem::class);
-
-        if ($files->exists($destination) && ! $this->option('force')) {
-            $this->components->error("The '{$name}' configuration file already exists.");
-
-            return;
+        if ($publisher->publish($file, $this->hypervel->configPath($name . '.php'))) {
+            $this->components->info("Published '{$name}' configuration file.");
+        } else {
+            $this->components->info("The '{$name}' configuration file already exists.");
         }
-
-        $files->ensureDirectoryExists(dirname($destination));
-
-        $mode = null;
-
-        if ($files->exists($destination)) {
-            $permissions = $files->chmod($destination);
-
-            if ($permissions === false) {
-                throw new RuntimeException("Unable to determine permissions for [{$destination}].");
-            }
-
-            $mode = intval($permissions, 8);
-        }
-
-        $files->replace($destination, $files->get($file), $mode);
-
-        $this->components->info("Published '{$name}' configuration file.");
     }
 
-    /**
-     * Get an array containing the base configuration files.
-     *
-     * @return array<string, string>
-     */
-    protected function getBaseConfigurationFiles(): array
+    /** @return array<string, string> */
+    private function getBaseConfigurationFiles(): array
     {
         $config = [];
 
@@ -112,11 +74,13 @@ class ConfigPublishCommand extends Command
             $path = $file->getPathname();
             $name = basename($path, '.php');
 
-            $config[$name] = ($shouldMergeConfiguration === true && file_exists($stubPath = LoadConfiguration::frameworkConfigStubPath() . '/' . $name . '.php'))
+            $config[$name] = ($shouldMergeConfiguration && file_exists($stubPath = LoadConfiguration::frameworkConfigStubPath() . '/' . $name . '.php'))
                 ? $stubPath
                 : $path;
         }
 
-        return (new Collection($config))->sortKeys()->all();
+        ksort($config);
+
+        return $config;
     }
 }

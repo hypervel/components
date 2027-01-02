@@ -20,13 +20,7 @@ final class WithCachedViews implements AfterEach, BeforeEach
      */
     public function beforeEach(ApplicationContract $app): void
     {
-        // BeforeEach attributes run after the parallel setUpTestCase callbacks, which
-        // have already selected the worker's own compiled view path.
         $this->runCommand($app, 'view:cache');
-
-        if ($app->bound('view')) {
-            $app->make('view')->flushFinderCache();
-        }
     }
 
     /**

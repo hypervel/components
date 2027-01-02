@@ -56,7 +56,7 @@ use function array_slice;
 use function basename;
 use function count;
 use function explode;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
@@ -76,8 +76,8 @@ use const SORT_NATURAL;
  * Types config values from the sources Hypervel loads: the application's config files,
  * the framework's config files beneath them, and the package files providers merge.
  * A package's analysis leaves merged package values unknown, since the applications
- * using the package replace them, and keeps its Testbench application's files and the
- * framework's. The merges and writes the analysis finds widen the composed types. A
+ * using the package replace them. It still types the test application's config files
+ * and the framework defaults. The merges and writes the analysis finds widen the composed types. A
  * write it cannot follow, such as one through a local variable in a branch the analysis
  * boot does not run, is not modeled.
  */
@@ -1153,12 +1153,9 @@ class ConfigParser
     {
         foreach ($dependencies as $path => $directory) {
             if ($directory) {
-                $scope->trackDirectoryDependency(
-                    $this->runtimeInputs->sourceDirectory($path, ConfigSourceResolver::CONFIG_FILE_PATTERN),
-                    ConfigSourceResolver::CONFIG_FILE_PATTERN,
-                );
+                $scope->trackDirectoryDependency($path, ConfigSourceResolver::CONFIG_FILE_PATTERN);
             } else {
-                $scope->trackFileDependency($this->runtimeInputs->sourcePath($path));
+                $scope->trackFileDependency($path);
             }
 
             foreach (array_keys($this->dependencyCollectors) as $index) {
@@ -1234,7 +1231,7 @@ class ConfigParser
         $this->configFiles = $configFiles;
 
         if ($this->configSourceResolver->shouldMergeFrameworkConfiguration()) {
-            foreach (glob(glob_quote(LoadConfiguration::frameworkConfigPath()) . '/*.php') ?: [] as $file) {
+            foreach (glob_paths(glob_quote(LoadConfiguration::frameworkConfigPath()) . '/*.php') as $file) {
                 $this->frameworkConfigFiles[basename($file, '.php')] = $this->fileHelper->normalizePath($file);
             }
         }

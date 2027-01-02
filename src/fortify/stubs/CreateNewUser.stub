@@ -10,9 +10,10 @@ use Hypervel\Support\Facades\Hash;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\Rule;
 use Hypervel\Validation\ValidationException;
+use RuntimeException;
 use SensitiveParameter;
 
-class CreateNewUser implements CreatesNewUsers
+final class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules;
 
@@ -37,10 +38,16 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
-        return User::create([
+        $user = new User([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => Hash::make($input['password']),
         ]);
+
+        if (! $user->save()) {
+            throw new RuntimeException('Registration was canceled.');
+        }
+
+        return $user;
     }
 }

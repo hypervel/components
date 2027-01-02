@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Testbench\Attributes;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\Define;
 use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
@@ -20,7 +21,12 @@ use PHPUnit\Framework\Attributes\Test;
 class AttributeClosureTest extends TestCase
 {
     #[Test]
-    public function itCanDefineEnvironmentUsingClassClosure(): void
+    #[ResolvesHypervel(static function (ApplicationContract $app): void {
+        $app->registered(static function (): void {
+            Event::fake();
+        });
+    })]
+    public function itCanDefineEnvironmentUsingClassClosureWithFakedEvents(): void
     {
         $this->assertSame('testbench', config('testbench.class'));
     }

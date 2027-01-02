@@ -183,9 +183,4 @@ interface Factory
      */
     #[BootOnly(whenShared: true)]
     public function addExtension(string $extension, string $engine, ?Closure $resolver = null): void;
-
-    /**
-     * Flush the cache of located views.
-     */
-    public function flushFinderCache(): void;
 }

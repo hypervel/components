@@ -8,9 +8,10 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputOption;
 
+use function array_map;
 use function dirname;
 use function explode;
-use function file_exists;
+use function implode;
 use function str_replace;
 
 class MakeAppResourceCommand extends GeneratorCommand
@@ -24,17 +25,16 @@ class MakeAppResourceCommand extends GeneratorCommand
     /**
      * Generate the app resource and its view.
      */
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        $result = parent::handle();
+        parent::generate();
 
-        if ($result === false) {
-            return false;
-        }
-
-        $this->createBladeView();
-
-        return $result;
+        $this->queueFile(
+            $this->viewPath('mcp/' . $this->getKebabName()) . '.blade.php',
+            $this->files->get($this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-app-resource.view.stub')),
+            'View',
+            reuse: true,
+        );
     }
 
     /**
@@ -42,8 +42,7 @@ class MakeAppResourceCommand extends GeneratorCommand
      */
     protected function buildClass(string $name): string
     {
-        $viewName = collect(explode('/', $this->getKebabName()))
-            ->implode('.');
+        $viewName = str_replace('/', '.', $this->getKebabName());
 
         return str_replace(
             '{{ view }}',
@@ -57,7 +56,7 @@ class MakeAppResourceCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStub('mcp-app-resource.stub');
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/mcp-app-resource.stub');
     }
 
     /**
@@ -69,59 +68,11 @@ class MakeAppResourceCommand extends GeneratorCommand
     }
 
     /**
-     * Create the linked Blade view.
-     */
-    protected function createBladeView(): void
-    {
-        $viewPath = $this->getViewPath();
-
-        if ($this->files->exists($viewPath) && ! $this->option('force')) {
-            $this->components->warn("View [{$viewPath}] already exists.");
-
-            return;
-        }
-
-        $this->files->ensureDirectoryExists(dirname($viewPath));
-
-        $this->files->put($viewPath, $this->files->get($this->getViewStub()));
-
-        $this->components->info("View [{$viewPath}] created successfully.");
-    }
-
-    /**
-     * Get the view stub.
-     */
-    protected function getViewStub(): string
-    {
-        return $this->resolveStub('mcp-app-resource.view.stub');
-    }
-
-    /**
-     * Resolve a published or package stub.
-     */
-    protected function resolveStub(string $name): string
-    {
-        return file_exists($customPath = $this->getHypervel()->basePath("stubs/{$name}"))
-            ? $customPath
-            : __DIR__ . "/../../../stubs/{$name}";
-    }
-
-    /**
-     * Get the linked view path.
-     */
-    protected function getViewPath(): string
-    {
-        return $this->viewPath('mcp/' . $this->getKebabName() . '.blade.php');
-    }
-
-    /**
      * Convert the resource name into view path segments.
      */
     protected function getKebabName(): string
     {
-        return collect(explode('/', str_replace('\\', '/', $this->getNameInput())))
-            ->map(fn (string $segment) => Str::kebab($segment))
-            ->implode('/');
+        return implode('/', array_map(Str::kebab(...), explode('\\', $this->relativeClassName())));
     }
 
     /**

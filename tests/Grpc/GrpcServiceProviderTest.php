@@ -20,7 +20,7 @@ use Hypervel\Server\Event;
 use Hypervel\Server\Exceptions\InvalidArgumentException as ServerInvalidArgumentException;
 use Hypervel\Server\ServerConfig;
 use Hypervel\Server\ServerInterface;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -205,10 +205,10 @@ class GrpcServiceProviderTest extends TestCase
 
         $this->assertSame([
             dirname(__DIR__, 2) . '/src/grpc/src/../config/grpc.php' => config_path('grpc.php'),
-        ], ServiceProvider::pathsToPublish(GrpcServiceProvider::class, 'grpc-config'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(GrpcServiceProvider::class, 'grpc-config'));
         $this->assertSame([
             dirname(__DIR__, 2) . '/src/grpc/src/../stubs/grpc.php' => base_path('routes/grpc.php'),
-        ], ServiceProvider::pathsToPublish(GrpcServiceProvider::class, 'grpc-routes'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(GrpcServiceProvider::class, 'grpc-routes'));
     }
 
     public function testLoadsIsolatedRoutesDuringServerBootstrapEvenWhenApplicationRoutesAreCached(): void

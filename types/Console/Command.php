@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Hypervel\Console\Application;
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\ContainerCommandLoader;
@@ -46,7 +45,6 @@ $command->trap(15, fn (): bool => false);
 $command->line('example', 'fg=green');
 $command->info('example', 'custom');
 $command->info('example', 100);
-Application::starting(fn (Application $application): Application => $application);
 
 // Command loaders accept container service IDs as well as class names.
 $container = new Container;

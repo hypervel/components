@@ -4,18 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Support\Str;
+use Hypervel\View\Compilers\CompilationState;
 
 use function trim;
 
 trait CompilesConditionals
 {
-    /**
-     * Identifier for the first case in the switch statement.
-     */
-    protected const string FIRST_CASE_IN_SWITCH_CONTEXT_KEY = '__view.first_case_in_switch';
-
     /**
      * Compile the if-auth statements into valid PHP.
      */
@@ -197,7 +191,7 @@ trait CompilesConditionals
      */
     protected function compileSwitch(string $expression): string
     {
-        CoroutineContext::set(static::FIRST_CASE_IN_SWITCH_CONTEXT_KEY, true);
+        CompilationState::current()->firstCase = true;
 
         return "<?php switch{$expression}:";
     }
@@ -207,8 +201,9 @@ trait CompilesConditionals
      */
     protected function compileCase(string $expression): string
     {
-        if (CoroutineContext::get(static::FIRST_CASE_IN_SWITCH_CONTEXT_KEY)) {
-            CoroutineContext::set(static::FIRST_CASE_IN_SWITCH_CONTEXT_KEY, false);
+        $state = CompilationState::current();
+        if ($state->firstCase) {
+            $state->firstCase = false;
 
             return "case {$expression}: ?>";
         }
@@ -237,15 +232,23 @@ trait CompilesConditionals
      */
     protected function compileOnce(?string $id = null): string
     {
-        $id = $id ? $this->stripParentheses($id) : "'" . (string) Str::uuid() . "'";
+        return $this->onceCondition($id === null ? '' : $this->stripParentheses($id)) . ' ?>';
+    }
 
-        return '<?php if (! $__env->hasRenderedOnce(' . $id . ')): $__env->markAsRenderedOnce(' . $id . '); ?>';
+    private function onceCondition(string $id): string
+    {
+        $id = trim($id);
+        if ($id === '') {
+            $id = "'" . CompilationState::current()->nextOnceId() . "'";
+        }
+
+        return '<?php if ($__env->markAsRenderedOnce(' . $id . ')):';
     }
 
     /**
      * Compile an end-once block into valid PHP.
      */
-    public function compileEndOnce(): string
+    protected function compileEndOnce(): string
     {
         return '<?php endif; ?>';
     }

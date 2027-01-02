@@ -8,15 +8,17 @@ use Dotenv\Parser\Entry;
 use Dotenv\Parser\Parser;
 use Dotenv\Store\StringStore;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Foundation\Env;
+use Override;
 
 use function implode;
 
 /**
  * @internal
  */
-final class LoadEnvironmentVariablesFromArray
+final class LoadEnvironmentVariablesFromArray extends LoadEnvironmentVariables
 {
     /**
      * Construct a new environment bootstrapper.
@@ -31,8 +33,13 @@ final class LoadEnvironmentVariablesFromArray
     /**
      * Bootstrap the given application.
      */
+    #[Override]
     public function bootstrap(Application $app): void
     {
+        if ($this->environmentVariables === []) {
+            return;
+        }
+
         $store = new StringStore(implode(PHP_EOL, $this->environmentVariables));
         $parser = new Parser;
 

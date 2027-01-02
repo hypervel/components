@@ -12,5 +12,6 @@ function listen(QueueManager $manager, callable $listener): void
     $manager->before($listener);
     $manager->exceptionOccurred($listener);
     Queue::stopping($listener);
+    $manager->starting($listener);
     $manager->whenJobRunsLongerThan(100, $listener);
 }

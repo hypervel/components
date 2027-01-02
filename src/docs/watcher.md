@@ -74,6 +74,8 @@ The default configuration uses the `ScanFileDriver` to check common application 
 ```php
 use Hypervel\Watcher\Driver\ScanFileDriver;
 
+use function Hypervel\Support\artisan_binary;
+
 return [
     'driver' => ScanFileDriver::class,
     'scan_interval' => 2000,
@@ -88,14 +90,14 @@ return [
     ],
 
     'bin' => PHP_BINARY,
-    'command' => ['artisan', 'serve'],
+    'command' => [artisan_binary(), 'serve'],
 ];
 ```
 
 <a name="watch-paths"></a>
 ### Watch Paths
 
-The `watch` option accepts directories, glob patterns, and specific files relative to your application's base directory:
+The `watch` option accepts directories, glob patterns, and specific files relative to the project root.
 
 ```php
 'watch' => [
@@ -110,7 +112,7 @@ The `watch` option accepts directories, glob patterns, and specific files relati
 
 At least one path must be provided through the configuration or the command line. Paths may not be empty or absolute.
 
-Use `.` to watch the application root. A path may also begin with `..` to watch a directory outside your application, such as a package you are developing alongside it. Redundant separators, trailing separators, and `.` path segments are ignored:
+Use `.` to watch the project root. A path may also begin with `..` to watch a directory outside your application, such as a package you are developing alongside it. Redundant separators, trailing separators, and `.` path segments are ignored:
 
 ```php
 'watch' => [
@@ -143,7 +145,7 @@ This option is used by the `ScanFileDriver` and `FindDriver`. The `FswatchDriver
 <a name="server-command"></a>
 ### Server Command
 
-The `bin` and `command` options determine how the watcher starts the development server. The `bin` option must contain one executable path. The first value in the `command` array is a script relative to your application's base directory, and any remaining values are passed to that script as arguments:
+The `bin` and `command` options determine how the watcher starts the development server. The `bin` option must contain one executable path. The server starts in the project root. Use an absolute script path or one relative to that directory. The default `artisan_binary()` selects the script that started the watcher. Pass each argument separately.
 
 ```php
 'bin' => PHP_BINARY,

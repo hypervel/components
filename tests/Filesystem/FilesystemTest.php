@@ -1022,7 +1022,6 @@ PHP;
         $this->assertFalse($filesystem->size($path));
         $this->assertFalse($filesystem->lastModified($path));
         $this->assertFalse($filesystem->hash($path));
-        $this->assertFalse($filesystem->glob(str_repeat('a', 5000), GLOB_ERR));
     }
 
     public function testSizeOutputsSize(): void
@@ -1103,6 +1102,15 @@ PHP;
         $this->assertFalse($files->isEmptyDirectory($this->tempDir . '/baz-dir'));
         $this->assertFalse($files->isEmptyDirectory($this->tempDir . '/quz-dir', true));
         $this->assertFalse($files->isEmptyDirectory($this->tempDir . '/quz-dir'));
+    }
+
+    public function testGlobDistinguishesNoMatchesFromFailure(): void
+    {
+        $files = new Filesystem;
+        $this->assertSame([], $files->glob($this->tempDir . '/missing-*.php'));
+
+        $this->expectException(RuntimeException::class);
+        $files->glob(str_repeat('a', 5000), GLOB_ERR);
     }
 
     public function testGlobFindsFiles(): void

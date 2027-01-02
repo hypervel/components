@@ -101,7 +101,7 @@ class ScanFileDriver extends AbstractDriver
     protected function getWatchFileHashes(): array
     {
         $fileHashes = [];
-        $basePathLength = strlen(base_path()) + 1;
+        $basePathLength = strlen($this->option->basePath);
         $directoryPaths = $this->option->getDirectoryPaths();
         $targetGroups = $this->groupWatchPathsByTarget($directoryPaths);
 

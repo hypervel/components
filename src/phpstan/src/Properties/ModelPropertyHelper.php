@@ -523,7 +523,7 @@ class ModelPropertyHelper
         $tableFacts = $key === null ? null : $schema->tables[$key];
 
         foreach (array_keys($tableFacts->sources ?? []) as $source) {
-            $this->declarationDependencyTracker->trackFileDependency($classReflection, $this->runtimeInputs->sourcePath($source));
+            $this->declarationDependencyTracker->trackFileDependency($classReflection, $source);
         }
 
         return ['config' => $config, 'schema' => $schema, 'table' => $tableFacts];
@@ -717,18 +717,18 @@ class ModelPropertyHelper
 
         foreach ($this->migrationHelper->getMigrationPaths() as $path => $pattern) {
             if ($pattern === null) {
-                $this->trackFile($dependent, $this->runtimeInputs->sourcePath($path));
+                $this->trackFile($dependent, $path);
             } else {
-                $this->trackDirectory($dependent, $this->runtimeInputs->sourceDirectory($path, $pattern), $pattern);
+                $this->trackDirectory($dependent, $path, $pattern);
             }
         }
 
         foreach ($this->squashedMigrationHelper->getSchemaDirectories() as $directory) {
-            $this->trackDirectory($dependent, $this->runtimeInputs->sourceDirectory($directory));
+            $this->trackDirectory($dependent, $directory);
         }
 
         foreach (array_keys($this->schemaSources) as $source) {
-            $this->trackFile($dependent, $this->runtimeInputs->sourcePath($source));
+            $this->trackFile($dependent, $source);
         }
 
         $this->trackConfigSources($dependent, $this->getSchemaConfigSources());
@@ -746,11 +746,11 @@ class ModelPropertyHelper
             if ($directory) {
                 $this->trackDirectory(
                     $dependent,
-                    $this->runtimeInputs->sourceDirectory($path, ConfigSourceResolver::CONFIG_FILE_PATTERN),
+                    $path,
                     ConfigSourceResolver::CONFIG_FILE_PATTERN,
                 );
             } else {
-                $this->trackFile($dependent, $this->runtimeInputs->sourcePath($path));
+                $this->trackFile($dependent, $path);
             }
         }
     }

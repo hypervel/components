@@ -487,16 +487,13 @@ class RoutingUrlGeneratorTest extends TestCase
         $this->assertSame('http://www.foo.com/foo/bar', $url->route('foo'));
     }
 
-    public function testControllerRoutesWithADefaultNamespace(): void
+    public function testControllerRoutesWithExplicitNamespaces(): void
     {
         $url = new UrlGenerator(
             $routes = new RouteCollection,
             Request::create('http://www.foo.com/')
         );
 
-        $url->setRootControllerNamespace('namespace');
-
-        // Controller Route Route
         $route = new Route(['GET'], 'foo/bar', ['controller' => 'namespace\foo@bar']);
         $routes->add($route);
 
@@ -506,19 +503,17 @@ class RoutingUrlGeneratorTest extends TestCase
         $route = new Route(['GET'], 'foo/invoke', ['controller' => 'namespace\InvokableActionStub']);
         $routes->add($route);
 
-        $this->assertSame('http://www.foo.com/foo/bar', $url->action('foo@bar'));
+        $this->assertSame('http://www.foo.com/foo/bar', $url->action('namespace\foo@bar'));
         $this->assertSame('http://www.foo.com/something/else', $url->action('\something\foo@bar'));
-        $this->assertSame('http://www.foo.com/foo/invoke', $url->action('InvokableActionStub'));
+        $this->assertSame('http://www.foo.com/foo/invoke', $url->action('namespace\InvokableActionStub'));
     }
 
-    public function testControllerRoutesOutsideOfDefaultNamespace(): void
+    public function testControllerRoutesWithLeadingBackslashes(): void
     {
         $url = new UrlGenerator(
             $routes = new RouteCollection,
             Request::create('http://www.foo.com/')
         );
-
-        $url->setRootControllerNamespace('namespace');
 
         $route = new Route(['GET'], 'root/namespace', ['controller' => '\root\namespace@foo']);
         $routes->add($route);

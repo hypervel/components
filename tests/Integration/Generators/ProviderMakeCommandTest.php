@@ -69,14 +69,23 @@ class ProviderMakeCommandTest extends TestCase
         $this->assertFileContains([
             'namespace App\Providers;',
             'use Hypervel\Support\ServiceProvider;',
-            'class FooServiceProvider extends ServiceProvider',
-            'public function register()',
-            'public function boot()',
+            'final class FooServiceProvider extends ServiceProvider',
         ], 'app/Providers/FooServiceProvider.php');
 
         $this->assertEquals([
             'App\Providers\FooServiceProvider',
         ], require $this->app->getBootstrapProvidersPath());
+    }
+
+    public function testMissingBootstrapFileReportsTheUnregisteredProvider(): void
+    {
+        unlink($this->app->getBootstrapProvidersPath());
+
+        $this->artisan('make:provider', ['name' => 'FooServiceProvider'])
+            ->assertFailed()
+            ->assertOutputContains('bootstrap/providers.php');
+
+        $this->assertFileExists($this->app->path('Providers/FooServiceProvider.php'));
     }
 
     public function testItRegistersModuleProviderInComposerJsonAndCallsModuleSync(): void

@@ -4,25 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Stringable;
 
-use function file_exists;
 use function str_replace;
-use function trim;
 
 class ConsoleMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'make:command
                     {name : The name of the command}
                     {--f|force : Create the class even if the console command already exists}
-                    {--command= : The terminal command that will be used to invoke the class}';
+                    {--command= : The terminal command that will be used to invoke the class}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.
@@ -34,18 +30,13 @@ class ConsoleMakeCommand extends GeneratorCommand
      */
     protected string $type = 'Console command';
 
-    /**
-     * Replace the class name for the given stub.
-     */
-    protected function replaceClass(string $stub, string $name): string
+    protected function buildClass(string $name): string
     {
-        $stub = parent::replaceClass($stub, $name);
-
         $prefix = $this->localModule()->name ?? 'app';
 
         $command = $this->optionString('command') ?? $prefix . ':' . (new Stringable($name))->classBasename()->kebab()->value();
 
-        return str_replace(['dummy:command', '{{ command }}'], $command, $stub);
+        return str_replace('{{ command }}', $command, parent::buildClass($name));
     }
 
     /**
@@ -53,11 +44,7 @@ class ConsoleMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        $relativePath = '/stubs/console.stub';
-
-        return file_exists($customPath = $this->hypervel->basePath(trim($relativePath, '/')))
-            ? $customPath
-            : __DIR__ . $relativePath;
+        return $this->paths()->stub(__DIR__ . '/stubs/console.stub');
     }
 
     /**

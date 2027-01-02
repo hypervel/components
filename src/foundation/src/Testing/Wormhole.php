@@ -6,6 +6,8 @@ namespace Hypervel\Foundation\Testing;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
+use DateTimeInterface;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\Facades\Date;
 
@@ -26,10 +28,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function microsecond(?callable $callback = null): mixed
+    public function microsecond(?Closure $callback = null): mixed
     {
         return $this->microseconds($callback);
     }
@@ -39,14 +41,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function microseconds(?callable $callback = null): mixed
+    public function microseconds(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addMicroseconds($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addMicroseconds($this->value), $callback);
     }
 
     /**
@@ -54,10 +54,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function millisecond(?callable $callback = null): mixed
+    public function millisecond(?Closure $callback = null): mixed
     {
         return $this->milliseconds($callback);
     }
@@ -67,14 +67,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function milliseconds(?callable $callback = null): mixed
+    public function milliseconds(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addMilliseconds($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addMilliseconds($this->value), $callback);
     }
 
     /**
@@ -82,10 +80,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function second(?callable $callback = null): mixed
+    public function second(?Closure $callback = null): mixed
     {
         return $this->seconds($callback);
     }
@@ -95,14 +93,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function seconds(?callable $callback = null): mixed
+    public function seconds(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addSeconds($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addSeconds($this->value), $callback);
     }
 
     /**
@@ -110,10 +106,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function minute(?callable $callback = null): mixed
+    public function minute(?Closure $callback = null): mixed
     {
         return $this->minutes($callback);
     }
@@ -123,14 +119,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function minutes(?callable $callback = null): mixed
+    public function minutes(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addMinutes($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addMinutes($this->value), $callback);
     }
 
     /**
@@ -138,10 +132,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function hour(?callable $callback = null): mixed
+    public function hour(?Closure $callback = null): mixed
     {
         return $this->hours($callback);
     }
@@ -151,14 +145,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function hours(?callable $callback = null): mixed
+    public function hours(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addHours($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addHours($this->value), $callback);
     }
 
     /**
@@ -166,10 +158,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function day(?callable $callback = null): mixed
+    public function day(?Closure $callback = null): mixed
     {
         return $this->days($callback);
     }
@@ -179,14 +171,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function days(?callable $callback = null): mixed
+    public function days(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addDays($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addDays($this->value), $callback);
     }
 
     /**
@@ -194,10 +184,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function week(?callable $callback = null): mixed
+    public function week(?Closure $callback = null): mixed
     {
         return $this->weeks($callback);
     }
@@ -207,14 +197,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function weeks(?callable $callback = null): mixed
+    public function weeks(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addWeeks($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addWeeks($this->value), $callback);
     }
 
     /**
@@ -222,10 +210,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function month(?callable $callback = null): mixed
+    public function month(?Closure $callback = null): mixed
     {
         return $this->months($callback);
     }
@@ -235,14 +223,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function months(?callable $callback = null): mixed
+    public function months(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addMonths($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addMonths($this->value), $callback);
     }
 
     /**
@@ -250,10 +236,10 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function year(?callable $callback = null): mixed
+    public function year(?Closure $callback = null): mixed
     {
         return $this->years($callback);
     }
@@ -263,14 +249,12 @@ class Wormhole
      *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    public function years(?callable $callback = null): mixed
+    public function years(?Closure $callback = null): mixed
     {
-        Carbon::setTestNow(Date::now()->addYears($this->value));
-
-        return $this->handleCallback($callback);
+        return $this->travelTo(Date::now()->addYears($this->value), $callback);
     }
 
     /**
@@ -286,22 +270,18 @@ class Wormhole
     }
 
     /**
-     * Handle the given optional execution callback.
-     *
      * @template TReturn
      *
-     * @param null|(callable(): TReturn) $callback
+     * @param null|(Closure(): TReturn) $callback
      * @return ($callback is null ? null : TReturn)
      */
-    protected function handleCallback(?callable $callback): mixed
+    private function travelTo(DateTimeInterface $date, ?Closure $callback): mixed
     {
-        if ($callback) {
-            try {
-                return $callback();
-            } finally {
-                Carbon::setTestNow();
-            }
+        if ($callback !== null) {
+            return Carbon::withTestNow($date, $callback);
         }
+
+        Carbon::setTestNow($date);
 
         return null;
     }

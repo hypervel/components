@@ -13,7 +13,6 @@ use function array_filter;
 use function array_map;
 use function array_values;
 use function implode;
-use function rtrim;
 
 abstract class AbstractDriver implements DriverInterface
 {
@@ -100,13 +99,7 @@ abstract class AbstractDriver implements DriverInterface
     protected function resolveTargets(array $watchPaths): array
     {
         return array_map(
-            static function (WatchPath $watchPath): string {
-                $path = rtrim($watchPath->path, '/');
-
-                return $path === '' || $path === '.'
-                    ? base_path()
-                    : base_path($path);
-            },
+            fn (WatchPath $watchPath): string => $this->option->path($watchPath->path),
             $watchPaths,
         );
     }

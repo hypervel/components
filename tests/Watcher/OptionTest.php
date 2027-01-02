@@ -239,7 +239,7 @@ class OptionTest extends TestCase
     public function testFromConfigRejectsAnAbsoluteWatchEntry(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Watcher paths must be relative to the application base path.');
+        $this->expectExceptionMessageIs('Watcher paths must be relative to the project root.');
 
         Option::fromConfig(['watch' => ['/app']], $this->tempDir);
     }
@@ -315,7 +315,7 @@ class OptionTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('The watcher scan interval must be greater than 0.');
 
-        new Option(scanInterval: 0);
+        new Option($this->tempDir, scanInterval: 0);
     }
 
     public function testFromConfigRejectsNonPositiveScanInterval(): void
@@ -331,16 +331,16 @@ class OptionTest extends TestCase
 
     public function testScanIntervalSecondsConversion(): void
     {
-        $option = new Option(scanInterval: 2000);
+        $option = new Option($this->tempDir, scanInterval: 2000);
         $this->assertSame(2.0, $option->getScanIntervalSeconds());
 
-        $option = new Option(scanInterval: 1500);
+        $option = new Option($this->tempDir, scanInterval: 1500);
         $this->assertSame(1.5, $option->getScanIntervalSeconds());
     }
 
     public function testGetDirectoryPathsFiltersCorrectly(): void
     {
-        $option = new Option(watchPaths: [
+        $option = new Option($this->tempDir, watchPaths: [
             new WatchPath('app', WatchPathType::Directory),
             new WatchPath('.env', WatchPathType::File),
             new WatchPath('config', WatchPathType::Directory, 'config/**/*.php'),
@@ -354,7 +354,7 @@ class OptionTest extends TestCase
 
     public function testGetFilePathsFiltersCorrectly(): void
     {
-        $option = new Option(watchPaths: [
+        $option = new Option($this->tempDir, watchPaths: [
             new WatchPath('app', WatchPathType::Directory),
             new WatchPath('.env', WatchPathType::File),
             new WatchPath('composer.json', WatchPathType::File),
@@ -386,6 +386,7 @@ class OptionTest extends TestCase
         ];
 
         $option = new Option(
+            $this->tempDir,
             driver: FswatchDriver::class,
             watchPaths: $watchPaths,
             scanInterval: 500,

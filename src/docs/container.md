@@ -42,7 +42,7 @@ namespace App\Http\Controllers;
 use App\Services\AppleMusic;
 use Hypervel\View\View;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Create a new controller instance.
@@ -458,7 +458,7 @@ namespace App\Http\Controllers;
 use Hypervel\Container\Attributes\Storage;
 use Hypervel\Contracts\Filesystem\Filesystem;
 
-class PhotoController extends Controller
+class PhotoController
 {
     public function __construct(
         #[Storage('local')] protected Filesystem $filesystem
@@ -492,7 +492,7 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Database\ConnectionInterface;
 use Psr\Log\LoggerInterface;
 
-class PhotoController extends Controller
+class PhotoController
 {
     public function __construct(
         #[Auth('web')] protected Guard $auth,
@@ -920,7 +920,7 @@ namespace App\Http\Controllers;
 
 use App\Services\AppleMusic;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Create a new controller instance.

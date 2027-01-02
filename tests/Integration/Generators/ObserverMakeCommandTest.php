@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Generators;
 class ObserverMakeCommandTest extends TestCase
 {
     protected $files = [
+        'app/Models/Foo.php',
         'app/Observers/FooObserver.php',
     ];
 
@@ -23,6 +24,7 @@ class ObserverMakeCommandTest extends TestCase
 
     public function testItCanGenerateObserverFileWithModel(): void
     {
+        $this->artisan('make:model', ['name' => 'Foo'])->assertSuccessful();
         $this->artisan('make:observer', ['name' => 'FooObserver', '--model' => 'Foo'])
             ->assertExitCode(0);
 

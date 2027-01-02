@@ -36,7 +36,7 @@ class SessionTableCommandTest extends TestCase
         $this->artisan(SessionTableCommand::class, ['--module' => 'shop'])->assertExitCode(0);
 
         $this->assertCount(1, glob($module->path('database/migrations/*_create_sessions_table.php')));
-        $this->assertMigrationFileDoesNotExists('create_sessions_table.php');
+        $this->assertMigrationFileNotExists('create_sessions_table.php');
 
         $this->artisan(SessionTableCommand::class, ['--module' => 'shop'])
             ->assertOutputContains('Migration already exists.')

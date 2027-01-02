@@ -9,7 +9,6 @@ use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\QueryException;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Foundation\Console\VendorPublishCommand;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Support\Facades\DB;
@@ -157,10 +156,6 @@ class PassportDatabaseTest extends PassportDatabaseTestCase
         $directory = database_path('migrations');
         $files->ensureDirectoryExists($directory);
         $before = glob($directory . '/*.php') ?: [];
-
-        if (! $rewriteDates) {
-            VendorPublishCommand::dontUpdateMigrationDates();
-        }
 
         try {
             $this->artisan('vendor:publish', ['--tag' => 'passport-migrations'])->assertSuccessful();

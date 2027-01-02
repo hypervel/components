@@ -131,6 +131,6 @@ final readonly class ComposerJson
      */
     private function path(): string
     {
-        return $this->app->basePath('composer.json');
+        return $this->app->projectPath('composer.json');
     }
 }

@@ -23,8 +23,8 @@ class ConsoleMakeCommandTest extends TestCase
             'namespace App\Console\Commands;',
             'use Hypervel\Console\Command;',
             "protected ?string \$signature = 'app:foo-command';",
-            "protected string \$description = 'Command description';",
-            'class FooCommand extends Command',
+            'final class FooCommand extends Command',
+            'public function handle(): void',
         ], 'app/Console/Commands/FooCommand.php');
     }
 
@@ -37,8 +37,8 @@ class ConsoleMakeCommandTest extends TestCase
             'namespace App\Console\Commands;',
             'use Hypervel\Console\Command;',
             "protected ?string \$signature = 'foo:bar';",
-            "protected string \$description = 'Command description';",
-            'class FooCommand extends Command',
+            'final class FooCommand extends Command',
+            'public function handle(): void',
         ], 'app/Console/Commands/FooCommand.php');
     }
 

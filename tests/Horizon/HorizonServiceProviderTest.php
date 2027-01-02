@@ -6,8 +6,12 @@ namespace Hypervel\Tests\Horizon;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Horizon\Horizon;
 use Hypervel\Http\Middleware\TrustProxies;
+use Hypervel\Http\Request;
 use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
+
+use function is_file;
 
 class HorizonServiceProviderTest extends TestCase
 {
@@ -17,6 +21,28 @@ class HorizonServiceProviderTest extends TestCase
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set('horizon.middleware', ['web', 'auth']);
+    }
+
+    public function testPublishesHorizonConfiguration(): void
+    {
+        $path = $this->app->configPath('horizon.php');
+        $this->assertFileDoesNotExist($path);
+        try {
+            $this->artisan('vendor:publish', ['--tag' => 'horizon-config'])->assertSuccessful();
+            $this->assertFileEquals(__DIR__ . '/../../src/horizon/config/horizon.php', $path);
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function testDefaultAuthorizationOnlyAllowsLocalAccess(): void
+    {
+        $request = Request::create('/horizon');
+        $this->assertFalse(Horizon::check($request));
+        $this->app->instance('env', 'local');
+        $this->assertTrue(Horizon::check($request));
     }
 
     public function testDoctorChecksTheReservedHorizonConnection(): void

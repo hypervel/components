@@ -17,7 +17,6 @@ use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 use function implode;
 use function in_array;
-use function is_null;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
@@ -73,7 +72,7 @@ trait InteractsWithPublishedFiles
      */
     protected function cacheExistingMigrationsFiles(): void
     {
-        $filesystem = $this->app->make('files');
+        $filesystem = $this->app->make(Filesystem::class);
         $migrationPath = $this->app->databasePath('migrations');
 
         $this->cachedExistingMigrationsFiles ??= $filesystem->isDirectory($migrationPath)
@@ -93,99 +92,60 @@ trait InteractsWithPublishedFiles
      */
     protected function assertFileContains(array $contains, string $file, string $message = ''): void
     {
-        $this->assertFilenameExists($file);
-
-        $haystack = $this->app->make('files')->get(
-            $this->app->basePath($file)
-        );
-
-        foreach ($contains as $needle) {
-            $this->assertStringContainsString($needle, $haystack, $message);
-        }
+        $this->assertPublishedContents($contains, $file, $message, negate: false);
     }
 
     /**
-     * Assert file does not contain the given strings.
-     *
      * @api
-     *
-     * @param array<int, string> $contains
-     */
-    protected function assertFileDoesNotContains(array $contains, string $file, string $message = ''): void
-    {
-        $this->assertFilenameExists($file);
-
-        $haystack = $this->app->make('files')->get(
-            $this->app->basePath($file)
-        );
-
-        foreach ($contains as $needle) {
-            $this->assertStringNotContainsString($needle, $haystack, $message);
-        }
-    }
-
-    /**
-     * Assert file does not contain the given strings.
-     *
-     * @api
-     *
      * @param array<int, string> $contains
      */
     protected function assertFileNotContains(array $contains, string $file, string $message = ''): void
     {
-        $this->assertFileDoesNotContains($contains, $file, $message);
+        $this->assertPublishedContents($contains, $file, $message, negate: true);
     }
 
     /**
-     * Assert migration file contains the given strings.
-     *
      * @api
-     *
      * @param array<int, string> $contains
      */
     protected function assertMigrationFileContains(array $contains, string $file, string $message = '', ?string $directory = null): void
     {
-        $migrationFile = $this->findFirstPublishedMigrationFile($file, $directory);
-
-        $this->assertTrue(! is_null($migrationFile), "Assert migration file {$file} does exist");
-
-        $haystack = $this->app->make('files')->get($migrationFile);
-
-        foreach ($contains as $needle) {
-            $this->assertStringContainsString($needle, $haystack, $message);
-        }
+        $this->assertPublishedContents($contains, $file, $message, negate: false, migration: true, directory: $directory);
     }
 
     /**
-     * Assert migration file does not contain the given strings.
-     *
      * @api
-     *
-     * @param array<int, string> $contains
-     */
-    protected function assertMigrationFileDoesNotContains(array $contains, string $file, string $message = '', ?string $directory = null): void
-    {
-        $migrationFile = $this->findFirstPublishedMigrationFile($file, $directory);
-
-        $this->assertTrue(! is_null($migrationFile), "Assert migration file {$file} does exist");
-
-        $haystack = $this->app->make('files')->get($migrationFile);
-
-        foreach ($contains as $needle) {
-            $this->assertStringNotContainsString($needle, $haystack, $message);
-        }
-    }
-
-    /**
-     * Assert migration file does not contain the given strings.
-     *
-     * @api
-     *
      * @param array<int, string> $contains
      */
     protected function assertMigrationFileNotContains(array $contains, string $file, string $message = '', ?string $directory = null): void
     {
-        $this->assertMigrationFileDoesNotContains($contains, $file, $message, $directory);
+        $this->assertPublishedContents($contains, $file, $message, negate: true, migration: true, directory: $directory);
+    }
+
+    /** @param array<int, string> $contains */
+    private function assertPublishedContents(array $contains, string $file, string $message, bool $negate, bool $migration = false, ?string $directory = null): void
+    {
+        if ($contains === [] || (! $negate && in_array('', $contains, true))) {
+            $this->fail('Provide at least one nonempty substring.');
+        }
+
+        if ($migration) {
+            $path = $this->findFirstPublishedMigrationFile($file, $directory);
+            $this->assertNotNull($path, "Missing published migration [{$file}].");
+        } else {
+            $this->assertFilenameExists($file);
+            $path = $this->app->basePath($file);
+        }
+
+        $contents = $this->app->make(Filesystem::class)->get($path);
+
+        foreach ($contains as $needle) {
+            if ($negate) {
+                $this->assertStringNotContainsString($needle, $contents, $message);
+            } else {
+                $this->assertStringContainsString($needle, $contents, $message);
+            }
+        }
     }
 
     /**
@@ -195,31 +155,13 @@ trait InteractsWithPublishedFiles
      */
     protected function assertFilenameExists(string $file): void
     {
-        $appFile = $this->app->basePath($file);
-
-        $this->assertTrue($this->app->make('files')->exists($appFile), "Assert file {$file} does exist");
+        $this->assertTrue($this->app->make(Filesystem::class)->exists($this->app->basePath($file)), "Missing published file [{$file}].");
     }
 
-    /**
-     * Assert filename does not exist.
-     *
-     * @api
-     */
-    protected function assertFilenameDoesNotExists(string $file): void
-    {
-        $appFile = $this->app->basePath($file);
-
-        $this->assertTrue(! $this->app->make('files')->exists($appFile), "Assert file {$file} doesn't exist");
-    }
-
-    /**
-     * Assert filename does not exist.
-     *
-     * @api
-     */
+    /** @api */
     protected function assertFilenameNotExists(string $file): void
     {
-        $this->assertFilenameDoesNotExists($file);
+        $this->assertFalse($this->app->make(Filesystem::class)->exists($this->app->basePath($file)), "Unexpected published file [{$file}].");
     }
 
     /**
@@ -229,31 +171,13 @@ trait InteractsWithPublishedFiles
      */
     protected function assertMigrationFileExists(string $file, ?string $directory = null): void
     {
-        $migrationFile = $this->findFirstPublishedMigrationFile($file, $directory);
-
-        $this->assertTrue(! is_null($migrationFile), "Assert migration file {$file} does exist");
+        $this->assertNotNull($this->findFirstPublishedMigrationFile($file, $directory), "Missing published migration [{$file}].");
     }
 
-    /**
-     * Assert migration filename does not exist.
-     *
-     * @api
-     */
-    protected function assertMigrationFileDoesNotExists(string $file, ?string $directory = null): void
-    {
-        $migrationFile = $this->findFirstPublishedMigrationFile($file, $directory);
-
-        $this->assertTrue(is_null($migrationFile), "Assert migration file {$file} doesn't exist");
-    }
-
-    /**
-     * Assert migration filename does not exist.
-     *
-     * @api
-     */
+    /** @api */
     protected function assertMigrationFileNotExists(string $file, ?string $directory = null): void
     {
-        $this->assertMigrationFileDoesNotExists($file, $directory);
+        $this->assertNull($this->findFirstPublishedMigrationFile($file, $directory), "Unexpected published migration [{$file}].");
     }
 
     /**
@@ -266,7 +190,7 @@ trait InteractsWithPublishedFiles
         $filesystem = $this->app->make(Filesystem::class);
         $files = (new Collection($this->files ?? []))
             ->map(fn ($file) => str_contains($file, '*')
-                ? ($filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file)) ?: [])
+                ? $filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file))
                 : $this->app->basePath($file))
             ->flatten()
             ->filter(fn ($file) => $filesystem->exists($file))
@@ -293,11 +217,13 @@ trait InteractsWithPublishedFiles
      */
     protected function findFirstPublishedMigrationFile(string $filename, ?string $directory = null): ?string
     {
-        $migrationPath = ! is_null($directory)
+        $migrationPath = $directory !== null
             ? $this->app->basePath($directory)
             : $this->app->databasePath('migrations');
 
-        return $this->app->make('files')->glob(join_paths(glob_quote($migrationPath), '*' . glob_quote($filename)))[0] ?? null;
+        $pattern = join_paths(glob_quote($migrationPath), '*' . glob_quote($filename));
+
+        return $this->app->make(Filesystem::class)->glob($pattern)[0] ?? null;
     }
 
     /**

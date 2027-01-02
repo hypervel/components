@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View;
 
+use ArgumentCountError;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\HtmlString;
@@ -11,6 +12,8 @@ use Hypervel\Support\Stringable;
 use Hypervel\Tests\Support\Concerns\TestsInteractsWithDataContract;
 use Hypervel\Tests\TestCase;
 use Hypervel\View\ComponentAttributeBag;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
 class ViewComponentAttributeBagTest extends TestCase
@@ -429,12 +432,11 @@ class ViewComponentAttributeBagTest extends TestCase
         $this->assertSame('title="x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag);
     }
 
-    public function testHtmlableAttributesAreNotEscaped(): void
+    public function testHtmlableAttributesAreEscapedOnOutput(): void
     {
-        // Htmlable objects should not be escaped
         $bag = new ComponentAttributeBag;
         $bag = $bag->merge(['title' => new HtmlString('<em>safe</em>')]);
-        $this->assertSame('title="<em>safe</em>"', (string) $bag);
+        $this->assertSame('title="&lt;em&gt;safe&lt;/em&gt;"', (string) $bag);
     }
 
     public function testMergePreservesClosureDefaults(): void
@@ -501,8 +503,33 @@ class ViewComponentAttributeBagTest extends TestCase
         $this->assertSame('data-foo="x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag->merge(['data-foo' => $bag->prepends($xssPayload)]));
         $this->assertSame('data-foo="x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag->merge(['data-foo' => $bag->prepends(new Stringable($xssPayload))]));
         $this->assertSame('data-items="[&quot;A&amp;B&quot;]"', (string) $bag->merge(['data-items' => $bag->prepends((new Collection(['A&B']))->escapeWhenCastingToString())]));
-        $this->assertSame('data-foo="<em>safe</em>"', (string) $bag->merge(['data-foo' => $bag->prepends(new HtmlString('<em>safe</em>'))]));
-        $this->assertSame('data-foo="<em>raw</em>"', (string) $bag->merge(['data-foo' => $bag->prepends('<em>raw</em>')], false));
+        $this->assertSame('data-foo="&lt;em&gt;safe&lt;/em&gt;"', (string) $bag->merge(['data-foo' => $bag->prepends(new HtmlString('<em>safe</em>'))]));
+    }
+
+    public function testMergeRejectsEscapeSwitch(): void
+    {
+        $this->expectException(ArgumentCountError::class);
+        // @phpstan-ignore hypervel.extraArguments (removed escape switch)
+        (new ComponentAttributeBag)->merge([], false);
+    }
+
+    public function testNestedHtmlKeepsItsEscapedText(): void
+    {
+        $document = '<p>Hi &lt;b&gt;Sam&lt;/b&gt;</p>';
+        $bag = new ComponentAttributeBag(['srcdoc' => new HtmlString($document)]);
+
+        $this->assertSame('srcdoc="&lt;p&gt;Hi &amp;lt;b&amp;gt;Sam&amp;lt;/b&amp;gt;&lt;/p&gt;"', (string) $bag);
+    }
+
+    #[TestWith([''])]
+    #[TestWith([0])]
+    #[TestWith(['data-x hidden'])]
+    public function testInvalidAttributeNamesFailOnOutput(string|int $key): void
+    {
+        $bag = new ComponentAttributeBag([$key => 'value']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $bag->toHtml();
     }
 
     public function testPresentAttributesResolveTheirPrependedDefaultOnce(): void
@@ -536,10 +563,10 @@ class ViewComponentAttributeBagTest extends TestCase
         $this->assertSame($model, $merged->get('owner'));
     }
 
-    public function testHtmlableAttributesInPrependsAreNotEscaped(): void
+    public function testHtmlableAttributesInPrependsAreEscapedOnOutput(): void
     {
         $bag = new ComponentAttributeBag(['class' => 'bar']);
         $bag = $bag->merge(['class' => $bag->prepends(new HtmlString('<em>safe</em>'))]);
-        $this->assertStringContainsString('<em>safe</em>', (string) $bag);
+        $this->assertStringContainsString('&lt;em&gt;safe&lt;/em&gt;', (string) $bag);
     }
 }

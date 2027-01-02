@@ -39,7 +39,7 @@ class NotificationMakeCommandTest extends TestCase
             'namespace App\Notifications;',
             'use Hypervel\Notifications\Notification;',
             'class FooNotification extends Notification',
-            'return (new MailMessage)',
+            'throw new \LogicException(',
         ], 'app/Notifications/FooNotification.php');
 
         $this->assertFilenameNotExists('resources/views/foo-notification.blade.php');
@@ -78,7 +78,7 @@ class NotificationMakeCommandTest extends TestCase
         ], 'resources/views/mail/foo-notification.blade.php');
     }
 
-    public function testErrorsWillBeDisplayedWhenMarkdownsAlreadyExist(): void
+    public function testExistingMarkdownViewIsReused(): void
     {
         $existingMarkdownPath = 'resources/views/mail/foo-notification.blade.php';
         $files = $this->app->make('files');
@@ -89,7 +89,7 @@ class NotificationMakeCommandTest extends TestCase
         );
 
         $this->artisan('make:notification', ['name' => 'FooNotification', '--markdown' => null])
-            ->assertOutputContains('already exists.')
+            ->assertOutputContains('Using existing View')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -121,7 +121,7 @@ class NotificationMakeCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Notifications/FooNotification.php');
-        $this->assertFilenameDoesNotExists('resources/views/foo-notification.blade.php');
+        $this->assertFilenameNotExists('resources/views/foo-notification.blade.php');
     }
 
     public function testItCanGenerateNotificationFileWithMarkdownTemplateWithNoInitialInput(): void

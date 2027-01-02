@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Rules\Modules;
 
-use Hypervel\Container\Container;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\Nested\SubService;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\PublicAttribute;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\PublicService;
@@ -13,11 +11,6 @@ use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Database\Seeders\Database
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Events\InternalEvent;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Support\InternalAttribute;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Support\InternalService;
-
-use function file_put_contents;
-use function is_dir;
-use function mkdir;
-use function unlink;
 
 class ModuleInternalsExtensionTest extends ModuleBoundaryTestCase
 {
@@ -53,7 +46,7 @@ class ModuleInternalsExtensionTest extends ModuleBoundaryTestCase
         $serviceTip = 'Mark ' . InternalService::class . " with @api, move it into a public namespace ({$defaultNamespaces}), or depend on a contract or event from module [beta] instead.";
         $internalTip = 'Use a public class from module [beta], or remove @internal from ' . InternalEvent::class . '.';
 
-        $this->assertBoundaryErrors($this->fixturesPath() . '/app/AppInternalsUsage.php', 'hypervel.module.internalAccess', [
+        $this->assertBoundaryErrors(app_path('AppInternalsUsage.php'), 'hypervel.module.internalAccess', [
             [25, 'Code outside module [beta] accesses its internal class ' . InternalService::class . '.', $serviceTip],
             [27, 'Code outside module [beta] accesses its internal class ' . InternalEvent::class . '.', $internalTip],
             [29, 'Code outside module [beta] accesses its internal class ' . InternalService::class . '.', $serviceTip],
@@ -64,39 +57,7 @@ class ModuleInternalsExtensionTest extends ModuleBoundaryTestCase
     {
         $this->assertSame([], $this->runAnalyser($this->fixturesPath() . '/alpha/tests/InternalAccessInModule.php'));
 
-        $testsDir = Container::getInstance()->make(Application::class)->basePath('tests');
-
-        if (! is_dir($testsDir)) {
-            mkdir($testsDir, 0777, true);
-        }
-
-        $appTestFile = $testsDir . '/AppInternalAccessTestFixture.php';
-        file_put_contents($appTestFile, <<<'PHP'
-            <?php
-
-            declare(strict_types=1);
-
-            namespace Tests\Feature;
-
-            use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Events\InternalEvent;
-            use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Support\InternalService;
-
-            class AppInternalAccessTestFixture
-            {
-                public function run(): InternalService
-                {
-                    InternalEvent::dispatch();
-
-                    return new InternalService;
-                }
-            }
-            PHP);
-
-        try {
-            $this->assertSame([], $this->runAnalyser($appTestFile));
-        } finally {
-            unlink($appTestFile);
-        }
+        $this->assertSame([], $this->runAnalyser($this->fixturesPath() . '/app/AppInternalsUsage.php'));
     }
 
     public function testCustomModulePublicNamespacesChangeVisibility(): void

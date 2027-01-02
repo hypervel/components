@@ -21,7 +21,6 @@ use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
-use RuntimeException;
 
 use function array_values;
 use function touch;
@@ -315,25 +314,6 @@ class DatabaseMigratorIntegrationTest extends TestCase
         ];
 
         $this->assertEquals($expected, $migrationsFilesFullPaths);
-    }
-
-    public function testMigrationDiscoveryReportsAnUnreadablePattern(): void
-    {
-        $files = Double::for(Filesystem::class)->strict();
-        $files->expects('glob')->with('missing/*_*.php')->returns(false);
-        $migrator = new Migrator(
-            $this->migrator->getRepository(),
-            $this->app->make('db'),
-            $files,
-            $this->app->make(MigrationTarget::class),
-            $this->app->make(ConnectionScope::class),
-            fn () => $this->app->make('events'),
-        );
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unable to read files matching [missing/*_*.php].');
-
-        $migrator->getMigrationFiles('missing');
     }
 
     public function testMigrationDiscoveryDistinguishesLiteralDirectoriesFromPatterns(): void

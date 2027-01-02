@@ -13,6 +13,7 @@ use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Hypervel\Tests\Benchmarks\View\Fixtures\Badge;
 use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\Component;
+use Hypervel\View\RawTemplate;
 use ReflectionMethod;
 use RuntimeException;
 
@@ -45,9 +46,9 @@ class PlainBadge extends Component
     /**
      * Render a badge without method variables.
      */
-    public function render(): string
+    public function render(): RawTemplate
     {
-        return '<span>Inbox (3)</span>';
+        return new RawTemplate('<span>Inbox (3)</span>');
     }
 }
 
@@ -125,7 +126,8 @@ try {
             }
         }
 
-        $path = $compiler->getCompiledPath($factory->make($component->resolveView())->getPath());
+        [, $source] = $compiler->inlineViewSource($component->render()->template);
+        $path = $compiler->getCompiledPath($source);
 
         if (function_exists('opcache_is_script_cached') && opcache_get_status(false) && ! opcache_is_script_cached($path)) {
             throw new RuntimeException('The compiled view is not cached. Set opcache.file_update_protection=0.');
@@ -143,7 +145,7 @@ try {
         };
         $scenarios["cold-data-{$name}"] = static function (int $operations) use ($class): void {
             for ($index = 0; $index < $operations; ++$index) {
-                Component::flushCache();
+                Component::flushState();
                 (new $class)->data();
             }
         };

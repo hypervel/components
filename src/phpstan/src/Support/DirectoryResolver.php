@@ -7,7 +7,7 @@ namespace Hypervel\PHPStan\Support;
 use PHPStan\File\FileHelper;
 
 use function array_values;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote_prefix;
 use function is_dir;
 use function strpbrk;
@@ -26,10 +26,9 @@ class DirectoryResolver
     /**
      * Resolve configured paths to directories.
      *
-     * An existing directory is taken literally, so glob characters in its path are not expanded.
-     * A path without glob characters is kept even if it does not exist, so that creating it can be
-     * noticed. A glob that matches no directory resolves to nothing. Relative patterns treat their
-     * working directory as literal.
+     * Treat existing directories literally. Keep missing paths without wildcards so creation
+     * invalidates the result cache. Expand patterns only within the configured path, leaving
+     * the working directory literal. An unmatched pattern contributes no directories.
      *
      * @param string[] $paths
      *
@@ -46,7 +45,7 @@ class DirectoryResolver
                 $matches = [$absolutePath];
             } else {
                 $pattern = $absolutePath === $path ? $path : glob_quote_prefix($absolutePath, $fileHelper->absolutizePath(''));
-                $matches = glob($pattern, GLOB_ONLYDIR) ?: [];
+                $matches = glob_paths($pattern, GLOB_ONLYDIR);
             }
 
             foreach ($matches as $directory) {

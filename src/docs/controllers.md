@@ -2,7 +2,6 @@
 
 - [Introduction](#introduction)
 - [Writing Controllers](#writing-controllers)
-    - [Basic Controllers](#basic-controllers)
     - [Single Action Controllers](#single-action-controllers)
     - [Customizing Action Dispatch](#customizing-action-dispatch)
 - [Controller Middleware](#controller-middleware)
@@ -23,95 +22,49 @@
 <a name="introduction"></a>
 ## Introduction
 
-Instead of defining all of your request handling logic as closures in your route files, you may wish to organize this behavior using "controller" classes. Controllers can group related request handling logic into a single class. For example, a `UserController` class might handle all incoming requests related to users, including showing, creating, updating, and deleting users. By default, controllers are stored in the `app/Http/Controllers` directory.
+Use one controller per route. Give the class a verb-first name such as `ShowPostController`. Inject shared services in the constructor and accept request data in `__invoke()`. Hypervel can reuse a controller across requests, so keep request data out of its properties.
 
 <a name="writing-controllers"></a>
 ## Writing Controllers
 
-<a name="basic-controllers"></a>
-### Basic Controllers
-
-To quickly generate a new controller, you may run the `make:controller` Artisan command. By default, all of the controllers for your application are stored in the `app/Http/Controllers` directory:
-
-```shell
-php artisan make:controller UserController
-```
-
-Let's take a look at an example of a basic controller. A controller may have any number of public methods which will respond to incoming HTTP requests:
-
-```php
-<?php
-
-namespace App\Http\Controllers;
-
-use App\Models\User;
-use Hypervel\View\View;
-
-class UserController extends Controller
-{
-    /**
-     * Show the profile for a given user.
-     */
-    public function show(string $id): View
-    {
-        return view('user.profile', [
-            'user' => User::findOrFail($id)
-        ]);
-    }
-}
-```
-
-Once you have written a controller class and method, you may define a route to the controller method like so:
-
-```php
-use App\Http\Controllers\UserController;
-
-Route::get('/user/{id}', [UserController::class, 'show']);
-```
-
-When an incoming request matches the specified route URI, the `show` method on the `App\Http\Controllers\UserController` class will be invoked and the route parameters will be passed to the method.
-
-> [!NOTE]
-> Controllers are not **required** to extend a base class. However, it is sometimes convenient to extend a base controller class that contains methods that should be shared across all of your controllers.
-
 <a name="single-action-controllers"></a>
 ### Single Action Controllers
 
-If a controller action is particularly complex, you might find it convenient to dedicate an entire controller class to that single action. To accomplish this, you may define a single `__invoke` method within the controller:
+```shell
+php artisan make:controller ShowPostController
+```
+
+The command creates `app/Http/Controllers/ShowPostController.php`. The placeholder returns HTTP 501 until you implement the endpoint.
 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers;
 
-class ProvisionServer extends Controller
+use Hypervel\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+final class ShowPostController
 {
-    /**
-     * Provision a new web server.
-     */
-    public function __invoke()
+    public function __invoke(Request $request): Response
     {
-        // ...
+        return new Response(status: 501);
     }
 }
 ```
 
-When registering routes for single action controllers, you do not need to specify a controller method. Instead, you may simply pass the name of the controller to the router:
+Register the class directly. For the route below, add the `{id}` parameter after the injected request, giving `__invoke(Request $request, string $id): Response`.
 
 ```php
-use App\Http\Controllers\ProvisionServer;
+use App\Http\Controllers\ShowPostController;
+use Hypervel\Support\Facades\Route;
 
-Route::post('/server', ProvisionServer::class);
+Route::get('/posts/{id}', ShowPostController::class);
 ```
 
-You may generate an invokable controller by using the `--invokable` option of the `make:controller` Artisan command:
-
-```shell
-php artisan make:controller ProvisionServer --invokable
-```
-
-> [!NOTE]
-> Controller stubs may be customized using [stub publishing](/docs/{{version}}/artisan#stub-customization).
+Use `--test` to generate a matching test or `--module` to [target a local module](/docs/{{version}}/artisan#generator-destinations). To customize the class, [publish the stubs](/docs/{{version}}/artisan#stub-customization) and edit `stubs/controller.stub`.
 
 <a name="customizing-action-dispatch"></a>
 ### Customizing Action Dispatch
@@ -306,15 +259,7 @@ The first argument is the ability you wish to authorize. The second argument is 
 <a name="resource-controllers"></a>
 ## Resource Controllers
 
-If you think of each Eloquent model in your application as a "resource", it is typical to perform the same sets of actions against each resource in your application. For example, imagine your application contains a `Photo` model and a `Movie` model. It is likely that users can create, read, update, or delete these resources.
-
-Because of this common use case, Hypervel resource routing assigns the typical create, read, update, and delete ("CRUD") routes to a controller with a single line of code. To get started, we can use the `make:controller` Artisan command's `--resource` option to quickly create a controller to handle these actions:
-
-```shell
-php artisan make:controller PhotoController --resource
-```
-
-This command will generate a controller at `app/Http/Controllers/PhotoController.php`. The controller will contain a method for each of the available resource operations. Next, you may register a resource route that points to the controller:
+For a controller with separate methods for resource operations, register the routes together with `Route::resource()`. Define the methods listed below on the controller.
 
 ```php
 use App\Http\Controllers\PhotoController;
@@ -322,7 +267,7 @@ use App\Http\Controllers\PhotoController;
 Route::resource('photos', PhotoController::class);
 ```
 
-This single route declaration creates multiple routes to handle a variety of actions on the resource. The generated controller will already have methods stubbed for each of these actions. Remember, you can always get a quick overview of your application's routes by running the `route:list` Artisan command.
+Run `php artisan route:list` to inspect the registered routes.
 
 You may even register many resource controllers at once by passing an array to the `resources` method:
 
@@ -392,23 +337,7 @@ Calling `withTrashed` with no arguments will allow soft deleted models for the `
 Route::resource('photos', PhotoController::class)->withTrashed(['show']);
 ```
 
-<a name="specifying-the-resource-model"></a>
-#### Specifying the Resource Model
-
-If you are using [route model binding](/docs/{{version}}/routing#route-model-binding) and would like the resource controller's methods to type-hint a model instance, you may use the `--model` option when generating the controller:
-
-```shell
-php artisan make:controller PhotoController --model=Photo --resource
-```
-
-<a name="generating-form-requests"></a>
-#### Generating Form Requests
-
-You may provide the `--requests` option when generating a resource controller to instruct Artisan to generate [form request classes](/docs/{{version}}/validation#form-request-validation) for the controller's storage and update methods. The classes are named after the model, so `--requests` requires `--model`:
-
-```shell
-php artisan make:controller PhotoController --model=Photo --resource --requests
-```
+Use [route model binding](/docs/{{version}}/routing#route-model-binding) for model parameters. To generate [form requests](/docs/{{version}}/validation#form-request-validation) alongside a new model, run `php artisan make:model Photo --requests`. Type the store and update parameters as `StorePhotoRequest` and `UpdatePhotoRequest`.
 
 <a name="restful-partial-resource-routes"></a>
 ### Partial Resource Routes
@@ -448,12 +377,6 @@ Route::apiResources([
     'photos' => PhotoController::class,
     'posts' => PostController::class,
 ]);
-```
-
-To quickly generate an API resource controller that does not include the `create` or `edit` methods, use the `--api` switch when executing the `make:controller` command:
-
-```shell
-php artisan make:controller PhotoController --api
 ```
 
 <a name="restful-nested-resources"></a>
@@ -761,7 +684,7 @@ namespace App\Http\Controllers;
 
 use App\Repositories\UserRepository;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Create a new controller instance.
@@ -785,7 +708,7 @@ namespace App\Http\Controllers;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Store a new user.
@@ -819,7 +742,7 @@ namespace App\Http\Controllers;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Update the given user.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
+use Hypervel\Foundation\Console\ChannelListCommand;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Testbench\TestCase;
 
@@ -25,8 +26,9 @@ class ChannelListCommandTest extends TestCase
             ->assertSuccessful();
     }
 
-    public function testItListsRegisteredChannels(): void
+    public function testItListsRegisteredChannelsOnANarrowTerminal(): void
     {
+        ChannelListCommand::resolveTerminalWidthUsing(static fn (): int => 20);
         Broadcast::channel('orders.{order}', fn (): bool => true);
 
         $this->artisan('channel:list')

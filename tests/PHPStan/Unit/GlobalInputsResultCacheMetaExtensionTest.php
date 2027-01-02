@@ -46,7 +46,7 @@ class GlobalInputsResultCacheMetaExtensionTest extends TestCase
             $this->assertSame($base, $hash(['/stubs/Model.stub'], ['APP_ENV' => 'local', 'UNRELATED' => 'b']));
             $this->assertNotSame($base, $hash(['/stubs/Model.stub', '/stubs/Builder.stub'], ['APP_ENV' => 'local', 'UNRELATED' => 'a']));
             $this->assertNotSame($base, $hash(['/stubs/Model.stub'], ['APP_ENV' => 'staging', 'UNRELATED' => 'a']));
-            $this->assertNotSame($base, $hash(['/stubs/Model.stub'], ['APP_ENV' => 'local', 'UNRELATED' => 'a', 'TESTBENCH_WORKING_PATH' => '/package']));
+            $this->assertNotSame($base, $hash(['/stubs/Model.stub'], ['APP_ENV' => 'local', 'UNRELATED' => 'a', 'COMPOSER_VENDOR_DIR' => '/package/dependencies']));
 
             // A directory a configured glob starts or stops matching changes which config, migration or schema files load.
             foreach (['config', 'migrations', 'schema'] as $directory) {

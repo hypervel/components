@@ -1,7 +1,8 @@
 includes:
     - ../../src/phpstan/extension.neon
 parameters:
-    bootstrapFiles:
+    # PHPUnit already booted the fixture application.
+    bootstrapFiles!:
         - bootstrap.php
     checkExplicitMixed: true
 

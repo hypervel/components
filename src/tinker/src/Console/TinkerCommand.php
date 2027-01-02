@@ -28,7 +28,7 @@ class TinkerCommand extends Command
      * @var array<int, string>
      */
     protected array $commandWhitelist = [
-        'clear-compiled', 'down', 'env', 'inspire', 'migrate', 'migrate:install', 'optimize', 'up',
+        'clear-compiled', 'down', 'env', 'migrate', 'migrate:install', 'optimize', 'up',
     ];
 
     /**

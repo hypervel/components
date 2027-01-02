@@ -42,6 +42,7 @@ class PackageMetadataTest extends TestCase
             'hypervel/di',
             'hypervel/encryption',
             'hypervel/events',
+            'hypervel/translation',
         ] as $dependency) {
             $this->assertArrayHasKey($dependency, $composer['require']);
             $this->assertSame($internalConstraint, $composer['require'][$dependency]);
@@ -50,7 +51,6 @@ class PackageMetadataTest extends TestCase
         foreach ([
             'brick/math',
             'hypervel/guzzle',
-            'league/flysystem',
             'league/uri-interfaces',
             'monolog/monolog',
             'psr/log',

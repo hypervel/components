@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
-use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\Migrations\InstallCommand;
 use Hypervel\Database\Migrations\MigrationRepositoryInterface;
@@ -22,7 +21,8 @@ class DatabaseMigrationInstallCommandTest extends TestCase
 
     public function testFireCallsRepositoryToInstall(): void
     {
-        $app = new ApplicationDatabaseInstallStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->instance('config', new Repository);
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $command = new InstallCommand($repository);
@@ -36,7 +36,8 @@ class DatabaseMigrationInstallCommandTest extends TestCase
 
     public function testFireCallsRepositoryToInstallExists(): void
     {
-        $app = new ApplicationDatabaseInstallStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->instance('config', new Repository);
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $command = new InstallCommand($repository);
@@ -50,7 +51,8 @@ class DatabaseMigrationInstallCommandTest extends TestCase
 
     public function testSetSourceReceivesSwappedNameWhenMigrationsConnectionConfigured(): void
     {
-        $app = new ApplicationDatabaseInstallStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->instance('config', new Repository([
             'database' => [
                 'connections' => [
@@ -76,7 +78,8 @@ class DatabaseMigrationInstallCommandTest extends TestCase
         // and the configured default is a pooled connection with a
         // migrations_connection sibling, install must still route to the
         // direct connection rather than landing on the pooled one.
-        $app = new ApplicationDatabaseInstallStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->instance('config', new Repository([
             'database' => [
                 'default' => 'pgsql-pooled',
@@ -105,7 +108,8 @@ class DatabaseMigrationInstallCommandTest extends TestCase
         // scoped default. config.default is unrelated. migrate:install must
         // route to the Context target's migrations_connection, not to the
         // configured default's sibling.
-        $app = new ApplicationDatabaseInstallStub;
+        $app = new Application(__DIR__);
+        $app->instance('env', 'development');
         $app->instance('config', new Repository([
             'database' => [
                 'default' => 'pgsql',
@@ -138,22 +142,5 @@ class DatabaseMigrationInstallCommandTest extends TestCase
     protected function runCommand(InstallCommand $command, array $options = []): int
     {
         return $command->run(new ArrayInput($options), new NullOutput);
-    }
-}
-
-class ApplicationDatabaseInstallStub extends Application
-{
-    public function __construct()
-    {
-        $this->instance('env', 'development');
-        $this->instance('config', new Repository);
-        $this->alias('config', ConfigRepository::class);
-
-        static::setInstance($this);
-    }
-
-    public function environment(...$environments): bool|string
-    {
-        return 'development';
     }
 }

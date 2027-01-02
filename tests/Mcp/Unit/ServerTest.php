@@ -66,7 +66,7 @@ class ServerTest extends TestCase
         $this->assertSame($version, $response['result']['protocolVersion']);
         $this->assertSame('Hypervel MCP Server', $response['result']['serverInfo']['name']);
         $this->assertArrayHasKey('capabilities', $response['result']);
-        $this->assertArrayHasKey('instructions', $response['result']);
+        $this->assertArrayNotHasKey('instructions', $response['result']);
         $this->assertArrayNotHasKey('resultType', $response['result']);
         $this->assertArrayNotHasKey('_meta', $response['result']);
 
@@ -134,6 +134,20 @@ class ServerTest extends TestCase
         ($transport->handler)(json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list', 'params' => []]));
 
         $this->assertNotEmpty(json_decode((string) $transport->sent[0], true)['result']['tools']);
+    }
+
+    public function testBothHandshakesIncludeExplicitInstructions(): void
+    {
+        foreach ([initializeMessage(), discoverMessage()] as $message) {
+            $transport = new ArrayTransport;
+            $server = new class($transport) extends Server {
+                protected string $instructions = '0';
+            };
+            $server->start();
+            ($transport->handler)(json_encode($message));
+
+            $this->assertSame('0', json_decode((string) $transport->sent[0], true)['result']['instructions']);
+        }
     }
 
     public function testCanHandleADiscoverMessage(): void

@@ -6,7 +6,6 @@ namespace Hypervel\Scout\Engines;
 
 use BackedEnum;
 use DateTimeInterface;
-use Hypervel\Ai\Embeddings;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
@@ -20,6 +19,7 @@ use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\Engines\Concerns\CompilesSearchFilters;
+use Hypervel\Scout\Engines\Concerns\ResolvesEmbeddings;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Scout\ScopedSearchKey;
@@ -50,9 +50,7 @@ use function array_merge;
 use function array_sum;
 use function array_values;
 use function call_user_func;
-use function class_exists;
 use function count;
-use function filter_var;
 use function hrtime;
 use function implode;
 use function in_array;
@@ -79,6 +77,11 @@ use function trim;
 class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch, UpdatesIndexSettings
 {
     use CompilesSearchFilters;
+    use ResolvesEmbeddings;
+
+    private const string NATIVE_EMBEDDING_DRIVER = 'meilisearch';
+
+    private const string EMBEDDING_FIELD = 'embedder';
 
     protected const int TASK_TIMEOUT_IN_MS = 500_000;
 
@@ -899,85 +902,6 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
                 'host' => is_string($this->config['host'] ?? null) ? $this->config['host'] : '',
             ],
         );
-    }
-
-    /**
-     * Get the configured settings for a model.
-     *
-     * @return array<string, mixed>
-     */
-    protected function modelSettings(Model $model): array
-    {
-        return $this->config['model-settings'][$model::class] ?? [];
-    }
-
-    /**
-     * Get the validated embedding settings for a model.
-     *
-     * @return array<string, mixed>
-     */
-    protected function embeddingSettings(Model $model): array
-    {
-        $settings = $this->modelSettings($model)['embedding'] ?? null;
-
-        if (! is_array($settings)) {
-            throw new ScoutException('No Meilisearch embedding settings have been configured for [' . $model::class . '].');
-        }
-
-        if (! isset($settings['embedder']) || ! is_string($settings['embedder']) || trim($settings['embedder']) === '') {
-            throw new ScoutException('Meilisearch embedding settings must contain an [embedder].');
-        }
-
-        $driver = $settings['driver'] ?? 'hypervel-ai';
-
-        if (! in_array($driver, ['hypervel-ai', 'meilisearch'], true)) {
-            throw new ScoutException("The [{$driver}] Meilisearch embedding driver is not supported.");
-        }
-
-        $settings['driver'] = $driver;
-
-        if ($this->usesNativeEmbeddings($settings)) {
-            return $settings;
-        }
-
-        if (! isset($settings['dimensions'])
-            || filter_var($settings['dimensions'], FILTER_VALIDATE_INT) === false
-            || $settings['dimensions'] < 1) {
-            throw new ScoutException('Meilisearch embedding settings must contain positive [dimensions].');
-        }
-
-        $settings['dimensions'] = (int) $settings['dimensions'];
-
-        return $settings;
-    }
-
-    /**
-     * Determine if Meilisearch should generate embeddings natively.
-     *
-     * @param array<string, mixed> $settings
-     */
-    protected function usesNativeEmbeddings(array $settings): bool
-    {
-        return ($settings['driver'] ?? null) === 'meilisearch';
-    }
-
-    /**
-     * Generate embeddings using the optional Hypervel AI SDK.
-     *
-     * @param array<int, string> $inputs
-     * @param array<string, mixed> $settings
-     * @return array<int, array<int, float|int>>
-     */
-    protected function generateEmbeddings(array $inputs, array $settings): array
-    {
-        if (! class_exists(Embeddings::class)) {
-            throw new ScoutException('Semantic search requires the Hypervel AI SDK. Please install the [hypervel/ai] package.');
-        }
-
-        return Embeddings::for(array_values($inputs))
-            ->dimensions($settings['dimensions'])
-            ->cache()
-            ->generate($settings['provider'] ?? null, $settings['model'] ?? null)->embeddings;
     }
 
     /**

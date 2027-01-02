@@ -422,87 +422,36 @@ Lab::Gemini;
 
 Agents are the fundamental building block for interacting with AI providers in the Hypervel AI SDK. Each agent is a dedicated PHP class that encapsulates the instructions, conversation context, tools, and output schema needed to interact with a large language model. Think of an agent as a specialized assistant — a sales coach, a document analyzer, a support bot — that you configure once and prompt as needed throughout your application.
 
-You can create an agent via the `make:agent` Artisan command:
+Use `make:agent` for text responses. Choose `--structured` when the caller needs [structured output](/docs/{{version}}/ai-sdk#structured-output) and implement `schema()` as well as `instructions()`.
 
 ```shell
 php artisan make:agent SalesCoach
-
-php artisan make:agent SalesCoach --structured
 ```
 
-Within the generated agent class, you can define the system prompt / instructions, message context, available tools, and output schema (if applicable):
+Replace the exception in `instructions()` with your system prompt.
 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\Ai\Agents;
 
-use App\Ai\Tools\RetrievePreviousTranscripts;
-use App\Models\History;
-use App\Models\User;
 use Hypervel\Ai\Contracts\Agent;
-use Hypervel\Ai\Contracts\Conversational;
-use Hypervel\Ai\Contracts\HasStructuredOutput;
-use Hypervel\Ai\Contracts\HasTools;
-use Hypervel\Ai\Contracts\Tool;
-use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Promptable;
-use Hypervel\Contracts\JsonSchema\JsonSchema;
-use Stringable;
 
-class SalesCoach implements Agent, Conversational, HasTools, HasStructuredOutput
+final class SalesCoach implements Agent
 {
     use Promptable;
 
-    public function __construct(public User $user) {}
-
-    /**
-     * Get the instructions that the agent should follow.
-     */
-    public function instructions(): Stringable|string
+    public function instructions(): string
     {
-        return 'You are a sales coach, analyzing transcripts and providing feedback and an overall sales strength score.';
-    }
-
-    /**
-     * Get the list of messages comprising the conversation so far.
-     */
-    public function messages(): iterable
-    {
-        return History::where('user_id', $this->user->id)
-            ->latest()
-            ->limit(50)
-            ->get()
-            ->reverse()
-            ->map(function ($message) {
-                return new Message($message->role, $message->content);
-            })->all();
-    }
-
-    /**
-     * Get the tools available to the agent.
-     *
-     * @return Tool[]
-     */
-    public function tools(): iterable
-    {
-        return [
-            new RetrievePreviousTranscripts,
-        ];
-    }
-
-    /**
-     * Get the agent's structured output schema definition.
-     */
-    public function schema(JsonSchema $schema): array
-    {
-        return [
-            'feedback' => $schema->string()->required(),
-            'score' => $schema->integer()->min(1)->max(10)->required(),
-        ];
+        return 'Review the sales transcript. Suggest a follow-up question for each missed opportunity.';
     }
 }
 ```
+
+Implement `Conversational` only when the agent supplies its own [message history](/docs/{{version}}/ai-sdk#conversation-context). Add `HasTools` to give it [tools](/docs/{{version}}/ai-sdk#tools).
 
 <a name="prompting"></a>
 ### Prompting
@@ -516,7 +465,7 @@ $response = (new SalesCoach)
 return (string) $response;
 ```
 
-The `make` method resolves your agent from the container, allowing automatic dependency injection. You may also pass arguments to the agent's constructor:
+Use `make()` for constructor injection. If you add a `User $user` parameter to the constructor, pass the current user by name.
 
 ```php
 $agent = SalesCoach::make(user: $user);

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Rules;
 
 use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\PHPStan\Collectors\UsedComponentViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailAlternativeSyntaxViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailSendViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailViewCollector;
@@ -39,7 +40,6 @@ use function dirname;
 use function file_put_contents;
 use function iterator_to_array;
 use function mkdir;
-use function resource_path;
 use function sort;
 use function str_replace;
 use function symlink;
@@ -82,6 +82,7 @@ class UnusedViewsRuleTest extends RuleTestCase
             new UsedEmailAlternativeSyntaxViewCollector,
             new UsedEmailSendViewCollector,
             new UsedViewMakeCollector,
+            new UsedComponentViewCollector,
             new UsedViewFacadeMakeCollector,
             new UsedRouteFacadeViewCollector,
         ];
@@ -95,7 +96,7 @@ class UnusedViewsRuleTest extends RuleTestCase
         // `components/card/card.blade.php` is used the same way, through `<x-card>`.
         // The translation rule's `translation-lookups.blade.php` fixture is referenced nowhere either, and
         // `blade-directives/index.blade.php` names three views only in escaped, commented or verbatim text.
-        $viewsPath = resource_path('views') . '/';
+        $viewsPath = dirname(__DIR__) . '/application/resources/views/';
 
         $reports = array_map(
             static fn (Error $error): array => [str_replace($viewsPath, '', $error->getFile()), $error->getMessage(), $error->getLine(), $error->getTip()],
@@ -142,7 +143,7 @@ class UnusedViewsRuleTest extends RuleTestCase
 
         sort($reports);
 
-        $viewsPath = resource_path('views') . '/';
+        $viewsPath = dirname(__DIR__) . '/application/resources/views/';
         $expected = [
             $viewsPath . 'blade-directives/commented.blade.php',
             $viewsPath . 'blade-directives/escaped.blade.php',
@@ -298,18 +299,20 @@ class UnusedViewsRuleTest extends RuleTestCase
         (new Filesystem)->deleteDirectory($root);
         mkdir($root . '/views/dashboard', 0777, true);
         mkdir($root . '/views/widgets');
-        file_put_contents($root . '/views/page.blade.php', "<x-dashboard::panel />\n<x:ui::alert>\n</x:ui::alert>\n@include('mixed')\n");
+        file_put_contents($root . '/views/page.blade.php', "<x-dashboard::panel />\n<x:ui::alert>\n</x:ui::alert>\n<x-slot::notice />\n@include('mixed')\n");
         // The native if is only closed once Blade compiles @endif, so the view parses only once compiled.
         file_put_contents($root . '/views/mixed.blade.php', "<?php if (true): ?>\n@include('included')\n@endif\n");
         touch($root . '/views/included.blade.php');
         touch($root . '/views/dashboard/panel.blade.php');
         touch($root . '/views/widgets/alert.blade.php');
+        touch($root . '/views/widgets/notice.blade.php');
         touch($root . '/views/widgets/orphan.blade.php');
 
         $this->viewDirectories = [$root . '/views'];
         $finder->addLocation($root . '/views');
         $compiler->anonymousComponentPath($root . '/views/dashboard', 'dashboard');
         $compiler->anonymousComponentNamespace('widgets', 'ui');
+        $compiler->anonymousComponentNamespace('widgets', 'slot');
 
         try {
             $reports = array_map(
@@ -358,6 +361,8 @@ class UnusedViewsRuleTest extends RuleTestCase
             'response-single',
             'router',
             'component',
+            'named-component',
+            'component-closure',
             'mail-view',
             'mail-html',
             'mail-text',
@@ -382,6 +387,22 @@ class UnusedViewsRuleTest extends RuleTestCase
             use Hypervel\Support\Facades\Response;
             use Hypervel\Support\Facades\View;
             use Hypervel\View\Component;
+
+            class NamedComponent extends Component
+            {
+                public function render(): string
+                {
+                    return 'named-component';
+                }
+            }
+
+            class ComponentWithClosure extends Component
+            {
+                public function render(): Closure
+                {
+                    return static fn (): string => 'component-closure';
+                }
+            }
 
             function renderViews(Factory $factory, bool $flag, array $items, string $dynamic): void
             {

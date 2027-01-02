@@ -2123,7 +2123,7 @@ The `app_path` function returns the fully qualified path to your application's `
 ```php
 $path = app_path();
 
-$path = app_path('Http/Controllers/Controller.php');
+$path = app_path('Models/User.php');
 ```
 
 <a name="method-base-path"></a>

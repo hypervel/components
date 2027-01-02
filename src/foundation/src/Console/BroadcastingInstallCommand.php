@@ -102,7 +102,6 @@ class BroadcastingInstallCommand extends Command
 
         $broadcastingRoutesPath = $this->hypervel->basePath('routes/channels.php');
 
-        // Install channel routes file...
         if (! $files->exists($broadcastingRoutesPath) || $this->option('force')) {
             $files->ensureDirectoryExists(dirname($broadcastingRoutesPath));
 
@@ -118,16 +117,21 @@ class BroadcastingInstallCommand extends Command
                 $mode = intval($permissions, 8);
             }
 
+            $userModel = $this->hypervel->getNamespace() . 'Models\User';
             $files->replace(
                 $broadcastingRoutesPath,
-                $files->get(__DIR__ . '/stubs/broadcasting-routes.stub'),
+                str_replace(
+                    ['{{ userModel }}', '{{ channel }}'],
+                    [$userModel, str_replace('\\', '.', $userModel)],
+                    $files->get(__DIR__ . '/internal-stubs/broadcasting-routes.stub'),
+                ),
                 $mode
             );
 
             $this->components->info("Published 'channels' route file.");
         }
 
-        $this->uncommentChannelsRoutesFile();
+        BootstrapRoutes::register($files, $this->hypervel->bootstrapPath('app.php'), 'channels');
 
         $this->driver = $this->resolveDriver();
 
@@ -148,10 +152,10 @@ class BroadcastingInstallCommand extends Command
             if (! $files->exists($echoScriptPath = $this->hypervel->resourcePath('js/echo.js'))) {
                 $files->ensureDirectoryExists($this->hypervel->resourcePath('js'));
 
-                $stubPath = __DIR__ . '/stubs/echo-js-' . $this->driver . '.stub';
+                $stubPath = __DIR__ . '/internal-stubs/echo-js-' . $this->driver . '.stub';
 
                 if (! $files->exists($stubPath)) {
-                    $stubPath = __DIR__ . '/stubs/echo-js-reverb.stub';
+                    $stubPath = __DIR__ . '/internal-stubs/echo-js-reverb.stub';
                 }
 
                 $files->replace($echoScriptPath, $files->get($stubPath));
@@ -170,7 +174,7 @@ class BroadcastingInstallCommand extends Command
 
                     $files->replace(
                         $bootstrapScriptPath,
-                        trim($bootstrapScript . PHP_EOL . $files->get(__DIR__ . '/stubs/echo-bootstrap-js.stub')) . PHP_EOL,
+                        trim($bootstrapScript . PHP_EOL . $files->get(__DIR__ . '/internal-stubs/echo-bootstrap-js.stub')) . PHP_EOL,
                         intval($permissions, 8)
                     );
                 }
@@ -187,7 +191,7 @@ class BroadcastingInstallCommand extends Command
 
                     $files->replace(
                         $appScriptPath,
-                        trim($appScript . PHP_EOL . $files->get(__DIR__ . '/stubs/echo-bootstrap-js.stub')) . PHP_EOL,
+                        trim($appScript . PHP_EOL . $files->get(__DIR__ . '/internal-stubs/echo-bootstrap-js.stub')) . PHP_EOL,
                         intval($permissions, 8)
                     );
                 }
@@ -195,51 +199,6 @@ class BroadcastingInstallCommand extends Command
         }
 
         $this->installNodeDependencies();
-    }
-
-    /**
-     * Uncomment the "channels" routes file in the application bootstrap file.
-     */
-    protected function uncommentChannelsRoutesFile(): void
-    {
-        $appBootstrapPath = $this->hypervel->bootstrapPath('app.php');
-        $files = $this->hypervel->make(Filesystem::class);
-
-        $content = $files->get($appBootstrapPath);
-
-        if (str_contains($content, '// channels: ')) {
-            $content = str_replace(
-                '// channels: ',
-                'channels: ',
-                $content,
-            );
-        } elseif (str_contains($content, 'channels: ')) {
-            return;
-        } elseif (str_contains($content, "commands: __DIR__ . '/../routes/console.php',")) {
-            $content = str_replace(
-                "commands: __DIR__ . '/../routes/console.php',",
-                "commands: __DIR__ . '/../routes/console.php'," . PHP_EOL . "        channels: __DIR__ . '/../routes/channels.php',",
-                $content,
-            );
-        } elseif (str_contains($content, '->withRouting(')) {
-            $content = str_replace(
-                '->withRouting(',
-                '->withRouting(' . PHP_EOL . "        channels: __DIR__ . '/../routes/channels.php',",
-                $content,
-            );
-        } else {
-            $this->components->error('Unable to register broadcast routes. Please register them manually in [' . $appBootstrapPath . '].');
-
-            return;
-        }
-
-        $permissions = $files->chmod($appBootstrapPath);
-
-        if ($permissions === false) {
-            throw new RuntimeException("Unable to determine permissions for [{$appBootstrapPath}].");
-        }
-
-        $files->replace($appBootstrapPath, $content, intval($permissions, 8));
     }
 
     /**

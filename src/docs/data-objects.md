@@ -111,10 +111,10 @@ php artisan make:data User
 
 By default, this creates `App\Data\UserData`. A name that already ends with `Data` is left unchanged. You may change these defaults using the `data.commands.make.namespace` and `data.commands.make.suffix` configuration options. Set the suffix to an empty string to disable it.
 
-For a single class, pass `--suffix` or `--target-namespace`:
+Pass the [full class name](/docs/{{version}}/artisan#generator-destinations) to choose a namespace and `--suffix` to override the suffix for one class.
 
 ```shell
-php artisan make:data Post --suffix=Dto --target-namespace="App\DataTransferObjects"
+php artisan make:data 'App\DataTransferObjects\Post' --suffix=Dto
 ```
 
 Like Hypervel's other generators, the command honors an application stub override and supports `--force`. To customize the package's configuration, publish its configuration file:

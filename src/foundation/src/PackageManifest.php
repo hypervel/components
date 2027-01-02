@@ -16,12 +16,14 @@ use UnexpectedValueException;
 
 use function array_change_key_case;
 use function array_column;
+use function array_diff_key;
+use function array_fill_keys;
 use function array_filter;
 use function array_flip;
 use function array_key_exists;
+use function array_key_last;
 use function array_keys;
 use function array_map;
-use function array_merge;
 use function array_values;
 use function basename;
 use function class_exists;
@@ -35,6 +37,8 @@ use function is_null;
 use function is_string;
 use function is_writable;
 use function ksort;
+use function realpath;
+use function rtrim;
 use function serialize;
 use function str_replace;
 use function str_starts_with;
@@ -48,7 +52,7 @@ class PackageManifest
     public Filesystem $files;
 
     /**
-     * The base path.
+     * The Composer project root, which can differ from the writable application directory.
      */
     public string $basePath;
 
@@ -62,43 +66,28 @@ class PackageManifest
      */
     public string $manifestPath;
 
-    /**
-     * The loaded manifest array (filtered by runtime ignore list).
-     *
-     * @var null|array<string, array<string, mixed>>
-     */
-    public ?array $manifest = null;
+    /** @var null|array<string, array<string, mixed>> Before application-specific exclusions. */
+    private ?array $rawManifest = null;
 
-    /**
-     * The raw manifest loaded from cache or built from installed.json.
-     *
-     * Stored separately from $manifest so the runtime ignore list
-     * can be applied on every getManifest() call without re-reading
-     * the cache file or re-scanning installed.json.
-     *
-     * @var null|array<string, array<string, mixed>>
-     */
-    protected ?array $rawManifest = null;
+    /** @var array<string, true> */
+    private array $ignoredPackages = [];
 
-    /**
-     * Packages that should be ignored during discovery.
-     *
-     * Set at runtime (e.g., by testbench) to suppress discovery
-     * without modifying composer.json dont-discover.
-     *
-     * @var array<int, string>
-     */
-    protected static array $packagesToIgnore = [];
-
-    /**
-     * Create a new package manifest instance.
-     */
-    public function __construct(Filesystem $files, string $basePath, string $manifestPath)
-    {
+    public function __construct(
+        Filesystem $files,
+        string $basePath,
+        string $manifestPath,
+        private readonly bool $discoverRootPackage = false,
+    ) {
         $this->files = $files;
         $this->basePath = $basePath;
         $this->manifestPath = $manifestPath;
         $this->vendorPath = Composer::vendorPath($basePath);
+    }
+
+    /** @internal Compare against resolved paths from PHP stack traces and reflection. */
+    public function resolvedVendorPath(): string
+    {
+        return rtrim(realpath($this->vendorPath) ?: $this->vendorPath, DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -160,7 +149,7 @@ class PackageManifest
      */
     public function uninstalledModules(string $path): array
     {
-        $files = $this->files->glob(glob_quote($path) . '/*/composer.json') ?: [];
+        $files = $this->files->glob(glob_quote($path) . '/*/composer.json');
 
         if ($files === []) {
             return [];
@@ -262,39 +251,24 @@ class PackageManifest
      */
     protected function getManifest(): array
     {
-        $rawManifest = $this->rawManifest;
+        if ($this->rawManifest === null && is_file($this->manifestPath)) {
+            $manifest = $this->files->getRequire($this->manifestPath);
+            $prepared = $this->prepareManifest($manifest);
 
-        if (is_null($rawManifest)) {
-            if (! is_file($this->manifestPath)) {
-                $this->build();
+            if ($prepared !== $manifest) {
+                $this->write($prepared);
             }
 
-            $manifest = is_file($this->manifestPath)
-                ? $this->files->getRequire($this->manifestPath)
-                : [];
-
-            $rawManifest = $this->rawManifest = $this->prepareManifest($manifest);
-
-            // A cached manifest can predate the current discovery settings. Keep the
-            // file in step for other processes that read it.
-            if ($rawManifest !== $manifest) {
-                $this->write($rawManifest);
-            }
+            $this->rawManifest = $prepared;
         }
 
-        $ignore = static::$packagesToIgnore;
+        $rawManifest = $this->rawManifest ?? $this->build();
 
-        if (empty($ignore)) {
+        if ($this->ignoredPackages === []) {
             return $rawManifest;
         }
 
-        $ignoreAll = in_array('*', $ignore, true);
-
-        return array_filter(
-            $rawManifest,
-            fn ($configuration, $package) => ! $ignoreAll && ! in_array($package, $ignore, true),
-            ARRAY_FILTER_USE_BOTH
-        );
+        return isset($this->ignoredPackages['*']) ? [] : array_diff_key($rawManifest, $this->ignoredPackages);
     }
 
     /**
@@ -331,18 +305,43 @@ class PackageManifest
      * @param array<int, string> $baseIgnore
      * @return array<string, array<string, mixed>>
      */
-    public static function discoverInstalledPackages(Filesystem $files, string $vendorPath, array $baseIgnore): array
-    {
+    public static function discoverInstalledPackages(
+        Filesystem $files,
+        string $vendorPath,
+        array $baseIgnore,
+        ?string $rootPath = null,
+    ): array {
+        $root = null;
+        if ($rootPath !== null) {
+            $root = self::rootComposer($files, $rootPath);
+            $extra = static::hypervelExtra($root, "root package in [{$rootPath}/composer.json]");
+            if (is_array($extra['dont-discover'] ?? null)) {
+                $baseIgnore = [...$baseIgnore, ...$extra['dont-discover']];
+            }
+
+            if (! array_key_exists('name', $root) && $extra === [] && ($root['type'] ?? null) !== Module::PACKAGE_TYPE) {
+                $root = null;
+            }
+        }
+
         if (in_array('*', $baseIgnore, true)) {
             return [];
         }
 
         $path = $vendorPath . '/composer/installed.json';
         $packages = [];
-        $ignore = $baseIgnore;
 
-        foreach (static::installedPackages($files, $path) as $index => $package) {
-            $location = "package [{$index}] in [{$path}]";
+        $installed = static::installedPackages($files, $path);
+        $rootIndex = null;
+        if ($root !== null) {
+            $installed[] = [...$root, 'install-path' => $rootPath, 'dist' => ['type' => 'path']];
+            $rootIndex = array_key_last($installed);
+        }
+
+        foreach ($installed as $index => $package) {
+            $location = $index === $rootIndex
+                ? "root package in [{$rootPath}/composer.json]"
+                : "package [{$index}] in [{$path}]";
 
             if (! is_array($package)) {
                 throw new UnexpectedValueException("Composer metadata {$location} must contain an array.");
@@ -357,8 +356,9 @@ class PackageManifest
             $version = $package['version'] ?? null;
 
             if (! is_null($version) && ! is_string($version)) {
+                $file = $index === $rootIndex ? $rootPath . '/composer.json' : $path;
                 throw new UnexpectedValueException(
-                    "Composer metadata package [{$name}] in [{$path}] member [version] must be a string or null."
+                    "Composer metadata package [{$name}] in [{$file}] member [version] must be a string or null."
                 );
             }
 
@@ -376,19 +376,6 @@ class PackageManifest
                 unset($packages[$name]['module']);
             }
         }
-
-        foreach ($packages as $configuration) {
-            $ignore = array_merge($ignore, (array) ($configuration['dont-discover'] ?? []));
-        }
-
-        $ignoreAll = in_array('*', $ignore, true);
-
-        $packages = array_filter(
-            $packages,
-            fn (int|string $package): bool => ! $ignoreAll
-                && ! in_array((string) $package, $ignore, true),
-            ARRAY_FILTER_USE_KEY
-        );
 
         static::ensureUniqueModuleNames($packages);
 
@@ -413,7 +400,7 @@ class PackageManifest
 
             if (isset($modules[$module])) {
                 throw new UnexpectedValueException(
-                    "Packages [{$modules[$module]}] and [{$packageName}] both define the module [{$module}]. Module names must be unique. Remove one with [composer remove <package>] or exclude it via [extra.hypervel.dont-discover] and run [composer dump-autoload], since Artisan cannot start until the metadata is fixed."
+                    "Packages [{$modules[$module]}] and [{$packageName}] both define the module [{$module}]. Module names must be unique. Remove one with [composer remove <package>] or exclude it via [extra.hypervel.dont-discover] in the project's composer.json and run [composer dump-autoload], since Artisan cannot start until the metadata is fixed."
                 );
             }
 
@@ -470,19 +457,23 @@ class PackageManifest
 
     /**
      * Build the manifest and write it to disk.
+     *
+     * @return array<string, array<string, mixed>>
      */
-    public function build(): void
+    public function build(): array
     {
         $manifest = $this->prepareManifest(static::discoverInstalledPackages(
             $this->files,
             $this->vendorPath,
-            $this->packagesToIgnore()
+            $this->discoverRootPackage ? [] : $this->packagesToIgnore(),
+            $this->discoverRootPackage ? $this->basePath : null,
         ));
 
         $this->write($manifest);
 
-        $this->manifest = $manifest;
         $this->rawManifest = $manifest;
+
+        return $manifest;
     }
 
     /**
@@ -576,10 +567,18 @@ class PackageManifest
      */
     public static function rootHypervelExtra(Filesystem $files, string $basePath, string $key): mixed
     {
+        $hypervel = static::hypervelExtra(self::rootComposer($files, $basePath), "root package in [{$basePath}/composer.json]");
+
+        return $hypervel[$key] ?? null;
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function rootComposer(Filesystem $files, string $basePath): array
+    {
         $path = $basePath . '/composer.json';
 
         if (! $files->isFile($path)) {
-            return null;
+            return [];
         }
 
         $composer = Json::decode($files->get($path));
@@ -588,9 +587,7 @@ class PackageManifest
             throw new UnexpectedValueException("Composer metadata [{$path}] must contain an array.");
         }
 
-        $hypervel = static::hypervelExtra($composer, "root package in [{$path}]");
-
-        return $hypervel[$key] ?? null;
+        return $composer;
     }
 
     /**
@@ -608,20 +605,14 @@ class PackageManifest
     }
 
     /**
-     * Set packages that should be ignored during discovery.
-     *
-     * Used by testbench to suppress package discovery at runtime
-     * without modifying the project's composer.json.
-     *
-     * The list persists in a static property used during package discovery;
-     * runtime use has no effect on already-discovered providers.
+     * Exclude packages for this application before provider registration.
      *
      * @param array<int, string> $packages
      */
     #[BootOrTestsOnly]
-    public static function ignorePackageDiscoveriesFrom(array $packages): void
+    public function ignorePackageDiscoveriesFrom(array $packages): void
     {
-        static::$packagesToIgnore = $packages;
+        $this->ignoredPackages = array_fill_keys($packages, true);
     }
 
     /**
@@ -641,13 +632,5 @@ class PackageManifest
             $this->manifestPath,
             '<?php return ' . var_export($manifest, true) . ';'
         );
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$packagesToIgnore = [];
     }
 }

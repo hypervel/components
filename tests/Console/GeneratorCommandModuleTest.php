@@ -10,7 +10,6 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use InvalidArgumentException;
@@ -28,7 +27,8 @@ class GeneratorCommandModuleTest extends TestCase
     {
         $module = $this->createTemporaryModule();
 
-        $this->executeGenerator(['name' => 'OrderService', '--module' => $module->name]);
+        $tester = $this->executeGenerator(['name' => 'OrderService', '--module' => $module->name]);
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
         $path = $module->sourcePath('Services/OrderService.php');
 
@@ -42,12 +42,24 @@ class GeneratorCommandModuleTest extends TestCase
     {
         $module = $this->createTemporaryModule();
 
-        $this->executeGenerator(['name' => 'CartService', '-M' => $module->name]);
+        $tester = $this->executeGenerator(['name' => 'CartService', '-M' => $module->name]);
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
         $path = $module->sourcePath('Services/CartService.php');
 
         $this->assertFileExists($path);
         $this->assertStringContainsString('namespace Modules\Shop\Services;', file_get_contents($path));
+    }
+
+    public function testConflictingModuleFailsBeforeWriting(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        $tester = $this->executeGenerator(['name' => 'Modules\Shop\Services\Cart', '--module' => 'billing']);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertStringContainsString('belongs to module [shop]', $tester->getDisplay());
+        $this->assertFileDoesNotExist($module->sourcePath('Services/Cart.php'));
     }
 
     public function testUnknownModuleThrows(): void
@@ -70,26 +82,14 @@ class GeneratorCommandModuleTest extends TestCase
         $this->executeGenerator(['name' => 'OrderService', '--module' => 'blog']);
     }
 
-    public function testTargetPathAndTargetNamespaceTakePrecedenceOverModule(): void
+    public function testFullClassSelectsItsModuleWithoutAnOption(): void
     {
         $module = $this->createTemporaryModule();
-        $targetDirectory = ParallelTesting::tempDir('GeneratorCommandModuleTargetPath');
-        $files = new Filesystem;
-        $files->deleteDirectory($targetDirectory);
-        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($targetDirectory));
 
-        $this->executeGenerator([
-            'name' => 'OrderService',
-            '--module' => $module->name,
-            '--target-path' => $targetDirectory,
-            '--target-namespace' => 'Custom\Services',
-        ]);
+        $tester = $this->executeGenerator(['name' => 'Modules\Shop\Services\OrderService']);
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
-        $path = $targetDirectory . '/OrderService.php';
-
-        $this->assertFileExists($path);
-        $this->assertFileDoesNotExist($module->sourcePath('Services/OrderService.php'));
-        $this->assertStringContainsString('namespace Custom\Services;', file_get_contents($path));
+        $this->assertStringContainsString('namespace Modules\Shop\Services;', file_get_contents($module->sourcePath('Services/OrderService.php')));
     }
 
     public function testModuleDiscoveryHelpersReadFromSelectedModule(): void
@@ -101,7 +101,7 @@ class GeneratorCommandModuleTest extends TestCase
         $files->put($module->sourcePath('Models/Product.php'), "<?php\n");
         $files->put($module->sourcePath('Events/OrderPlaced.php'), "<?php\n");
 
-        $command = new ModuleGeneratorCommandStub($files);
+        $command = new InspectingModuleGeneratorCommandStub($files);
         $command->setHypervel($this->app);
 
         $application = new ConsoleApplication;
@@ -110,6 +110,7 @@ class GeneratorCommandModuleTest extends TestCase
         $tester = new CommandTester($command);
         $tester->execute(['name' => 'OrderService', '--module' => $module->name]);
 
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         $this->assertSame('Modules\Shop\Models\Product', $command->inspectedModel);
         $this->assertSame(['Product'], $command->inspectedModels);
         $this->assertSame(['OrderPlaced'], $command->inspectedEvents);
@@ -158,6 +159,7 @@ class GeneratorCommandModuleTest extends TestCase
         $tester = new CommandTester($parent);
         $tester->execute(['name' => 'OrderService', '--module' => $module->name]);
 
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         $this->assertSame($module->name, $receivedByCall);
         $this->assertSame($module->name, $receivedByCallSilently);
         $this->assertSame('other', $receivedExplicit);
@@ -191,28 +193,6 @@ class ModuleGeneratorCommandStub extends GeneratorCommand
 
     protected string $type = 'Service';
 
-    public ?string $inspectedModel = null;
-
-    /** @var array<int, string> */
-    public array $inspectedModels = [];
-
-    /** @var array<int, string> */
-    public array $inspectedEvents = [];
-
-    public ?string $inspectedViewPath = null;
-
-    public function handle(): bool|int
-    {
-        $result = parent::handle();
-
-        $this->inspectedModel = $this->qualifyModel('Product');
-        $this->inspectedModels = $this->findAvailableModels();
-        $this->inspectedEvents = $this->possibleEvents();
-        $this->inspectedViewPath = $this->viewPath('orders/show.blade.php');
-
-        return $result;
-    }
-
     protected function getStub(): string
     {
         return dirname(__DIR__, 2) . '/src/foundation/src/Console/stubs/class.stub';
@@ -224,21 +204,42 @@ class ModuleGeneratorCommandStub extends GeneratorCommand
     }
 }
 
+final class InspectingModuleGeneratorCommandStub extends ModuleGeneratorCommandStub
+{
+    public ?string $inspectedModel = null;
+
+    /** @var array<int, string> */
+    public array $inspectedModels = [];
+
+    /** @var array<int, string> */
+    public array $inspectedEvents = [];
+
+    public ?string $inspectedViewPath = null;
+
+    protected function generate(): void
+    {
+        parent::generate();
+
+        $this->inspectedModel = $this->qualifyModel('Product');
+        $this->inspectedModels = $this->findAvailableModels();
+        $this->inspectedEvents = $this->possibleEvents();
+        $this->inspectedViewPath = $this->viewPath('orders.show') . '.blade.php';
+    }
+}
+
 class ForwardingGeneratorCommandStub extends ModuleGeneratorCommandStub
 {
     protected ?string $name = 'make:forwarding-stub';
 
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        $result = parent::handle();
+        parent::generate();
 
         $this->call('test:module-aware');
         $this->callSilently('test:module-aware-silent');
         $this->call('test:module-aware-explicit', ['--module' => 'other']);
         $this->call('test:module-aware-short', ['-M' => 'short']);
         $this->call('test:plain-sub');
-
-        return $result;
     }
 }
 

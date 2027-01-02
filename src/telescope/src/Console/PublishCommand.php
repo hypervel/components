@@ -18,12 +18,9 @@ class PublishCommand extends Command
      */
     protected string $description = 'Publish all of the Telescope resources';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
+    public function handle(): int
     {
-        $this->call('vendor:publish', [
+        return $this->call('vendor:publish', [
             '--tag' => 'telescope-config',
             '--force' => $this->option('force'),
         ]);

@@ -14,7 +14,7 @@ use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\Migrations\FreshDatabaseConnections;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
@@ -70,7 +70,7 @@ class ClickHouseServiceProviderTest extends TestCase
         $this->assertSame('clickhouse', config('clickhouse.default'));
         $this->assertSame([
             dirname(__DIR__, 2) . '/src/clickhouse/config/clickhouse.php' => $this->app->configPath('clickhouse.php'),
-        ], ServiceProvider::pathsToPublish(ClickHouseServiceProvider::class, 'clickhouse-config'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(ClickHouseServiceProvider::class, 'clickhouse-config'));
     }
 
     #[WithConfig('clickhouse.default', 'custom')]
