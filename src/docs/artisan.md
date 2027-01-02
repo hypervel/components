@@ -28,6 +28,7 @@
     - [Customizing Dev Processes](#customizing-dev-processes)
     - [Output Modes and Buffers](#dev-output-modes)
     - [Filtering Dev Processes](#filtering-dev-processes)
+- [Choose a Generator Destination](#generator-destinations)
 - [Stub Customization](#stub-customization)
 - [Events](#events)
 - [Credits](#credits)
@@ -109,13 +110,7 @@ php artisan vendor:publish --provider="Hypervel\Tinker\TinkerServiceProvider"
 <a name="command-allow-list"></a>
 #### Command Allow List
 
-Tinker utilizes an "allow" list to determine which Artisan commands are allowed to be run within its shell. By default, you may run the `clear-compiled`, `down`, `env`, `inspire`, `migrate`, `migrate:install`, `up`, and `optimize` commands. If you would like to allow more commands you may add them to the `commands` array in your `tinker.php` configuration file:
-
-```php
-'commands' => [
-    // App\Console\Commands\ExampleCommand::class,
-],
-```
+Tinker allows `clear-compiled`, `down`, `env`, `migrate`, `migrate:install`, `optimize` and `up` by default. To allow another command, add its class to the `commands` array in `config/tinker.php`.
 
 <a name="classes-that-should-not-be-aliased"></a>
 #### Class Aliases
@@ -176,12 +171,12 @@ To create a new command, you may use the `make:command` Artisan command. This co
 php artisan make:command SendEmails
 ```
 
-Every `make:*` generator accepts `--module` (or `-M`) to generate files inside a local [module](/docs/{{version}}/modules) using that module's namespace and paths. For example, `php artisan make:command SendEmails --module=blog` creates the command inside the `blog` module with the default `blog:` command name prefix.
+Use `php artisan make:command SendEmails --module=blog` to generate the command in a [local module](/docs/{{version}}/modules). The default command name then starts with `blog:`. See [generator destinations](#generator-destinations) for packages and custom namespaces.
 
 <a name="command-structure"></a>
 ### Command Structure
 
-After generating your command, you should define the command's signature and description using the `$signature` and `$description` properties. The `$signature` property also allows you to define [your command's input expectations](#defining-input-expectations). Generated commands use properties because they keep longer command signatures easy to read and edit. The `handle` method will be called when your command is executed. You may place your command logic in this method.
+Replace the exception in `handle()` with the command’s work. Set `$description` for `artisan list` and declare [arguments and options](#defining-input-expectations) in `$signature`.
 
 Let's take a look at an example command. Note that we are able to request any dependencies we need via the command's `handle` method. The Hypervel [service container](/docs/{{version}}/container) will automatically inject all dependencies that are type-hinted in this method's signature:
 
@@ -906,7 +901,9 @@ $bar->finish();
 <a name="registering-commands"></a>
 ## Registering Commands
 
-By default, Hypervel automatically registers all commands within the `app/Console/Commands` directory. However, you can instruct Hypervel to scan other directories for Artisan commands using the `withCommands` method in your application's `bootstrap/app.php` file:
+Hypervel scans `app/Console/Commands` by default. Each PHP file in a scanned directory must match its PSR-4 path and namespace. Pass files that register closure commands directly to `withCommands()` outside those directories.
+
+Register additional directories with `withCommands()` in `bootstrap/app.php`. The kernel rejects new paths once discovery starts and new command classes after it builds the console.
 
 ```php
 ->withCommands([
@@ -1229,16 +1226,41 @@ To place selected processes first, configure their order during boot. Processes 
 DevCommands::order(['vite', 'server', 'queue']);
 ```
 
+<a name="generator-destinations"></a>
+## Choose a Generator Destination
+
+Use a short name for the default directory or `--module` (`-M`) for a local module. A class name that matches a module selects that module for all companion files too. A conflicting `--module` fails.
+
+```shell
+php artisan make:class '\App\Billing\InvoiceNumber'
+php artisan make:model Invoice --module=billing --all --test
+```
+
+Outside modules, a class name that matches a project PSR-4 prefix uses that mapping. Other names, including nested names like `Stripe/Customer`, are relative to the generator's default namespace even if a dependency defines that class. Start the name with `\` to require a local mapping. You can reference a dependency in `--model` or `--event` by giving its full name with a leading `\`.
+
+For existing classes, Hypervel checks matching local PSR-4 prefixes from longest to shortest. It creates new files in the first directory of the longest match. A nested mapping for `App\Observers\` changes where an observer goes. Its `--model=User` still refers to `App\Models\User`.
+
+Hypervel checks requested files before writing. A collision stops the command with exit code 1. Commands that generate a companion view or `SKILL.md` can reuse that file. Use `--force` to replace a file when the command supports it. `make:model --force` covers the model and, with `--test`, its matching test. An existing factory, seeder, form request or policy requested by `--all` still stops the command.
+
+### Generate files in a package
+
+Run `vendor/bin/hypervel` from the package containing `tests/app.php` to generate files in the project. Tests and commands that inherit a test runtime write to that runtime.
+
+- Declare the source and test prefixes in Composer and run `composer dump-autoload`. If several independent prefixes match the task, pass the full class name. For each prefix, Hypervel checks directories in `autoload` before `autoload-dev`.
+- For `make:test` and `--test`, provide a `TestCase` in the package’s test namespace or install `hypervel/testbench` as a development dependency.
+- `make:provider` registers the provider in `composer.json` under `extra.hypervel.providers`. Register the package's migration directory with `loadMigrationsFrom()` before running migrations.
+- For packages with several independent source namespaces, choose a module with `--module` or run `vendor/bin/hypervel make:migration create_orders_table --path=orders/database/migrations` separately. The two options are mutually exclusive. Without a module, omit `--migration` and `--all` from `make:model` in these packages.
+- Framework table commands such as `make:queue-table` write to the CLI runtime unless you select a module. Check the printed path for each migration.
+- Register package templates with `loadViewsFrom()`. If there are several view namespaces, select one explicitly with `make:mail Shipped --markdown=courier::mail.shipped` or `make:component courier::forms.alert --view`. The namespace must identify one project directory. [Modules](/docs/{{version}}/modules) use their own `resources/views`.
+
 <a name="stub-customization"></a>
 ## Stub Customization
 
-The Artisan console's `make` commands are used to create a variety of classes, such as controllers, jobs, migrations, and tests. These classes are generated using "stub" files that are populated with values based on your input. However, you may want to make small changes to files generated by Artisan. To accomplish this, you may use the `stub:publish` command to publish the most common stubs to your application so that you can customize them:
+Run `php artisan stub:publish` in an application or `vendor/bin/hypervel stub:publish` in a package. Edit the templates in the project's `stubs/` directory. Generators use these templates even when targeting a module. Publishing keeps existing files unless you pass `--force`. Use `--existing` to replace only previously published files. Give each template a unique filename. If two different files have the same name, publication stops before writing any templates, even with `--force`.
 
-```shell
-php artisan stub:publish
-```
+Keep the spaces in placeholders such as `{{ class }}` and `{{ namespace }}`. PHP files pass a syntax check before the generator writes them. Replace unfinished method bodies, template exceptions and failing test instructions before using the generated code.
 
-The published stubs will be located within a `stubs` directory in the root of your application. Any changes you make to these stubs will be reflected when you generate their corresponding classes using Artisan's `make` commands, including when targeting a [module](/docs/{{version}}/modules) with `--module`.
+To ship custom stubs, inject `Hypervel\Support\ProviderRegistrations` into your service provider’s `boot()` method. Call `$registrations->registerStubDirectory(__DIR__ . '/stubs')` to publish the directory’s `.stub` files. All packages share the project’s `stubs/` directory. Give each file a unique name such as `courier.mail.stub` so a customization applies only to your generator.
 
 <a name="events"></a>
 ## Events

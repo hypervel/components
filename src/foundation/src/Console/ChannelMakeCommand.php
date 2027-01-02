@@ -32,19 +32,10 @@ class ChannelMakeCommand extends GeneratorCommand
      */
     protected function buildClass(string $name): string
     {
-        return str_replace(
-            ['DummyUser', '{{ userModel }}'],
-            class_basename($this->userProviderModel()),
-            parent::buildClass($name)
-        );
-    }
+        $stub = parent::buildClass($name);
+        $user = $this->replaceTypeImport($stub, 'namespacedUserModel', $this->userProviderModel(), $name);
 
-    /**
-     * Get the model for the default guard's user provider.
-     */
-    protected function userProviderModel(): string
-    {
-        return parent::userProviderModel() ?: $this->qualifyModel('User');
+        return str_replace('{{ userModel }}', $user, $stub);
     }
 
     /**
@@ -52,7 +43,7 @@ class ChannelMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return __DIR__ . '/stubs/channel.stub';
+        return $this->paths()->stub(__DIR__ . '/stubs/channel.stub');
     }
 
     /**

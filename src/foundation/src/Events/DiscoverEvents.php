@@ -5,85 +5,99 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Events;
 
 use Hypervel\Contracts\Events\ShouldBeDiscovered;
-use Hypervel\Support\Arr;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
+use Hypervel\Support\ClassDiscovery;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Reflector;
 use Hypervel\Support\Str;
 use ReflectionClass;
-use ReflectionException;
 use ReflectionMethod;
-use SplFileInfo;
 use Symfony\Component\Finder\Finder;
 
-use function array_filter;
-use function basename;
-use function call_user_func;
+use function array_map;
+use function array_unique;
+use function is_dir;
+use function is_iterable;
+use function is_string;
 use function is_subclass_of;
-use function str_replace;
-use function trim;
-use function ucfirst;
 
-class DiscoverEvents
+final class DiscoverEvents
 {
-    /**
-     * The callback to be used to guess class names.
-     *
-     * @var null|(callable(SplFileInfo, string): string)
-     */
-    public static $guessClassNamesUsingCallback;
+    public private(set) bool $enabled = true;
 
-    /**
-     * Get all of the events and listeners by searching the given listener directory.
-     *
-     * @param array<int, string>|string $listenerPath
-     * @return array<string, list<string>>
-     */
-    public static function within(array|string $listenerPath, string $basePath): array
+    /** @var list<string> */
+    private array $paths = [];
+
+    /** @var list<string> */
+    private array $addedPaths = [];
+
+    public function __construct(private readonly Application $app, private readonly ClassDiscovery $classes)
     {
-        if (Arr::wrap($listenerPath) === []) {
-            return [];
-        }
-
-        $listeners = new Collection(static::getListenerEvents(
-            Finder::create()->files()->in($listenerPath),
-            $basePath
-        ));
-
-        $discoveredEvents = [];
-
-        foreach ($listeners as $listener => $events) {
-            foreach ($events as $event) {
-                $discoveredEvents[$event] ??= [];
-
-                $discoveredEvents[$event][] = $listener;
-            }
-        }
-
-        return $discoveredEvents;
     }
 
     /**
-     * Get all of the listeners and their corresponding events.
+     * Changes after boot do not affect registered listeners.
      *
-     * @param iterable<string, SplFileInfo> $listeners
+     * @param bool|iterable<int, string> $discover
+     */
+    #[BootOnly]
+    public function configure(bool|iterable $discover): void
+    {
+        $this->enabled = $discover !== false;
+        if (is_iterable($discover)) {
+            $this->paths = [];
+            $this->addedPaths = [];
+            foreach ($discover as $path) {
+                $this->paths[] = $path;
+            }
+        }
+    }
+
+    /**
+     * Changes after boot do not affect registered listeners.
+     *
+     * @param iterable<int, string>|string $paths
+     */
+    #[BootOnly]
+    public function addPaths(iterable|string $paths): void
+    {
+        foreach (is_string($paths) ? [$paths] : $paths as $path) {
+            $this->addedPaths[] = $path;
+        }
+    }
+
+    /** @return list<string> */
+    public function paths(): array
+    {
+        $paths = [
+            ...($this->paths ?: [$this->app->path('Listeners')]),
+            ...$this->addedPaths,
+        ];
+
+        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+            if (is_dir($path = $module->sourcePath('Listeners'))) {
+                $paths[] = $path;
+            }
+        }
+
+        return \array_values(array_unique($paths));
+    }
+
+    /**
+     * @param array<int, string>|string $listenerPath
      * @return array<string, list<string>>
      */
-    protected static function getListenerEvents(iterable $listeners, string $basePath): array
+    public function within(array|string $listenerPath): array
     {
-        $listenerEvents = [];
+        if ($listenerPath === []) {
+            return [];
+        }
 
-        foreach ($listeners as $listener) {
-            try {
-                $listener = new ReflectionClass(
-                    // @phpstan-ignore argument.type (reflection checks the candidate name and missing classes are skipped)
-                    static::classFromFile($listener, $basePath)
-                );
-            } catch (ReflectionException) {
-                continue;
-            }
-
+        $files = Finder::create()->files()->name('*.php')->in($listenerPath);
+        $events = [];
+        foreach ($this->classes->classes($files, $this->app->make(ModuleRegistry::class)) as $class) {
+            $listener = new ReflectionClass($class);
             if (! $listener->isInstantiable()) {
                 continue;
             }
@@ -101,55 +115,13 @@ class DiscoverEvents
                     continue;
                 }
 
-                $listenerEvents[$listener->name . '@' . $method->name]
-                    = Reflector::getParameterClassNames($method->getParameters()[0]);
+                $handler = $listenerClass . '@' . $method->name;
+                foreach (Reflector::getParameterClassNames($method->getParameters()[0]) as $event) {
+                    $events[$event][$handler] = $handler;
+                }
             }
         }
 
-        return array_filter($listenerEvents);
-    }
-
-    /**
-     * Extract the class name from the given file path.
-     */
-    protected static function classFromFile(SplFileInfo $file, string $basePath): string
-    {
-        if (static::$guessClassNamesUsingCallback) {
-            return call_user_func(static::$guessClassNamesUsingCallback, $file, $basePath);
-        }
-
-        if ($class = app(ModuleRegistry::class)->classFromFile($file->getRealPath())) {
-            return $class;
-        }
-
-        $class = trim(Str::replaceFirst($basePath, '', $file->getRealPath()), DIRECTORY_SEPARATOR);
-
-        return ucfirst(Str::camel(str_replace(
-            [DIRECTORY_SEPARATOR, ucfirst(basename(app()->path())) . '\\'],
-            ['\\', app()->getNamespace()],
-            ucfirst(Str::replaceLast('.php', '', $class))
-        )));
-    }
-
-    /**
-     * Specify a callback to be used to guess class names.
-     *
-     * The callback persists in a static property used during event discovery;
-     * runtime use has no effect on already-discovered listeners.
-     *
-     * @param callable(SplFileInfo, string): string $callback
-     */
-    #[BootOnly]
-    public static function guessClassNamesUsing(callable $callback): void
-    {
-        static::$guessClassNamesUsingCallback = $callback;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$guessClassNamesUsingCallback = null;
+        return array_map(array_values(...), $events);
     }
 }

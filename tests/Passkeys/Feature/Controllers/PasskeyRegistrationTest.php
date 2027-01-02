@@ -250,7 +250,7 @@ class PasskeyRegistrationTest extends TestCase
                     'response' => '',
                 ],
             ])
-            ->assertInvalid([
+            ->assertJsonValidationErrors([
                 'name',
                 'credential.id',
                 'credential.rawId',
@@ -282,7 +282,7 @@ class PasskeyRegistrationTest extends TestCase
                     'response' => 'string',
                 ],
             ])
-            ->assertInvalid([
+            ->assertJsonValidationErrors([
                 'name',
                 'credential.id',
                 'credential.rawId',

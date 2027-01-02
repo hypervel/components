@@ -4,121 +4,33 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
-use Hypervel\Support\Str;
-use Hypervel\View\AnonymousComponent;
-use Hypervel\View\ComponentAttributeBag;
-use Stringable;
+use Hypervel\Contracts\View\ViewCompilationException;
 
-use function array_map;
-use function array_pop;
 use function explode;
-use function hash;
-use function implode;
-use function is_string;
-use function str_contains;
+use function preg_match;
+use function str_ends_with;
+use function trim;
 
 trait CompilesComponents
 {
-    /**
-     * The component name hash stack.
-     */
-    protected const string COMPONENT_HASH_STACK_CONTEXT_KEY = '__view.component_hash_stack';
-
-    /**
-     * Compile the component statements into valid PHP.
-     */
     protected function compileComponent(string $expression): string
     {
-        [$component, $alias, $data] = str_contains($expression, ',')
-            ? array_map(trim(...), explode(',', \trim($expression, '()'), 3)) + ['', '', '']
-            : [\trim($expression, '()'), '', ''];
-
-        $component = \trim($component, '\'"');
-
-        $hash = static::newComponentHash(
-            $component === AnonymousComponent::class ? $component . ':' . \trim($alias, '\'"') : $component
-        );
-
-        if (Str::contains($component, ['::class', '\\'])) {
-            return static::compileClassComponentOpening($component, $alias, $data, $hash);
+        $target = trim(explode(',', $this->stripParentheses($expression), 2)[0], " \t\n\r'\"");
+        if (str_ends_with($target, '::class') || preg_match('/^[\w\\\]*\\\\\w+$/D', $target)) {
+            throw new ViewCompilationException('Use a component tag such as <x-alert> for a class component.');
         }
 
         return "<?php \$__env->startComponent{$expression}; ?>";
     }
 
-    /**
-     * Get a new component hash for a component name.
-     */
-    public static function newComponentHash(string $component): string
-    {
-        $hash = hash('xxh128', $component);
-
-        CoroutineContext::override(static::COMPONENT_HASH_STACK_CONTEXT_KEY, function ($stack) use ($hash) {
-            $stack ??= [];
-            $stack[] = $hash;
-            return $stack;
-        });
-
-        return $hash;
-    }
-
-    /**
-     * Compile a class component opening.
-     */
-    public static function compileClassComponentOpening(string $component, string $alias, string $data, string $hash): string
-    {
-        return implode("\n", [
-            '<?php if (isset($component)) { $__componentOriginal' . $hash . ' = $component; } ?>',
-            '<?php if (isset($attributes)) { $__attributesOriginal' . $hash . ' = $attributes; } ?>',
-            '<?php $component = ' . $component . '::resolve(' . ($data ?: '[]') . ' + (isset($attributes) && $attributes instanceof Hypervel\View\ComponentAttributeBag ? $attributes->all() : [])); ?>',
-            '<?php $component->withName(' . $alias . '); ?>',
-            '<?php if ($component->shouldRender()): ?>',
-            '<?php $__env->startComponent($component->resolveView(), $component->data()); ?>',
-        ]);
-    }
-
-    /**
-     * Compile the end-component statements into valid PHP.
-     */
     protected function compileEndComponent(): string
     {
         return '<?php echo $__env->renderComponent(); ?>';
     }
 
-    /**
-     * Compile the end-component statements into valid PHP.
-     */
-    public function compileEndComponentClass(): string
+    protected function compileEndComponentClass(): never
     {
-        $hash = $this->popComponentHashStack();
-
-        return $this->compileEndComponent() . "\n" . implode("\n", [
-            '<?php endif; ?>',
-            '<?php if (isset($__attributesOriginal' . $hash . ')): ?>',
-            '<?php $attributes = $__attributesOriginal' . $hash . '; ?>',
-            '<?php unset($__attributesOriginal' . $hash . '); ?>',
-            '<?php endif; ?>',
-            '<?php if (isset($__componentOriginal' . $hash . ')): ?>',
-            '<?php $component = $__componentOriginal' . $hash . '; ?>',
-            '<?php unset($__componentOriginal' . $hash . '); ?>',
-            '<?php endif; ?>',
-        ]);
-    }
-
-    /**
-     * Pop the latest component hash from the stack.
-     */
-    protected function popComponentHashStack(): string
-    {
-        $stack = CoroutineContext::get(static::COMPONENT_HASH_STACK_CONTEXT_KEY, []);
-
-        $hash = array_pop($stack);
-
-        CoroutineContext::set(static::COMPONENT_HASH_STACK_CONTEXT_KEY, $stack);
-
-        return $hash;
+        throw new ViewCompilationException('Close the component with its tag, such as </x-alert>.');
     }
 
     /**
@@ -158,35 +70,30 @@ trait CompilesComponents
      */
     protected function compileProps(string $expression): string
     {
-        return "<?php \$attributes ??= new \\Hypervel\\View\\ComponentAttributeBag;
+        return <<<PHP
+<?php \$attributes ??= new \\Hypervel\\View\\ComponentAttributeBag;
+\$__remaining = \$attributes->all();
 
-\$__newAttributes = [];
-\$__propNames = \\Hypervel\\View\\ComponentAttributeBag::extractPropNames({$expression});
+foreach ({$expression} as \$__key => \$__value) {
+    \$__name = is_int(\$__key) ? \$__value : \$__key;
+    \$__kebab = \\Hypervel\\Support\\Str::kebab(\$__name);
 
-foreach (\$attributes->all() as \$__key => \$__value) {
-    if (in_array(\$__key, \$__propNames)) {
-        \$\$__key = \$\$__key ?? \$__value;
-    } else {
-        \$__newAttributes[\$__key] = \$__value;
+    if (!isset(\$__hypervel_slots) || !array_key_exists(\$__name === 'slot' ? '__default' : \$__name, \$__hypervel_slots)) {
+        if (array_key_exists(\$__name, \$__remaining)) {
+            \$\$__name = \$__remaining[\$__name];
+        } elseif (array_key_exists(\$__kebab, \$__remaining)) {
+            \$\$__name = \$__remaining[\$__kebab];
+        } elseif (is_string(\$__key)) {
+            \$\$__name ??= \$__value;
+        }
     }
+
+    unset(\$__remaining[\$__name], \$__remaining[\$__kebab]);
 }
 
-\$attributes = new \\Hypervel\\View\\ComponentAttributeBag(\$__newAttributes);
-
-unset(\$__propNames);
-unset(\$__newAttributes);
-
-foreach (array_filter({$expression}, 'is_string', ARRAY_FILTER_USE_KEY) as \$__key => \$__value) {
-    \$\$__key = \$\$__key ?? \$__value;
-}
-
-\$__defined_vars = get_defined_vars();
-
-foreach (\$attributes->all() as \$__key => \$__value) {
-    if (array_key_exists(\$__key, \$__defined_vars)) unset(\$\$__key);
-}
-
-unset(\$__defined_vars, \$__key, \$__value); ?>";
+\$attributes = new \\Hypervel\\View\\ComponentAttributeBag(\$__remaining);
+unset(\$__remaining, \$__key, \$__value, \$__name, \$__kebab); ?>
+PHP;
     }
 
     /**
@@ -198,20 +105,5 @@ unset(\$__defined_vars, \$__key, \$__value); ?>";
     \$__consumeVariable = is_string(\$__key) ? \$__key : \$__value;
     \$\$__consumeVariable = is_string(\$__key) ? \$__env->getConsumableComponentData(\$__key, \$__value) : \$__env->getConsumableComponentData(\$__value);
 } unset(\$__key, \$__value, \$__consumeVariable); ?>";
-    }
-
-    /**
-     * Sanitize the given component attribute value.
-     */
-    public static function sanitizeComponentAttribute(mixed $value): mixed
-    {
-        if ($value instanceof CanBeEscapedWhenCastToString) {
-            return $value->escapeWhenCastingToString();
-        }
-
-        return is_string($value)
-            || ($value instanceof Stringable && ! $value instanceof ComponentAttributeBag)
-                ? e($value)
-                : $value;
     }
 }

@@ -6,7 +6,6 @@ namespace {{ namespace }};
 
 use Exception;
 
-class {{ class }} extends Exception
+final class {{ class }} extends Exception
 {
-    //
 }

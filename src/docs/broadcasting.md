@@ -81,6 +81,8 @@ php artisan install:broadcasting
 
 The command prompts you to choose a broadcasting service and creates `config/broadcasting.php` and `routes/channels.php` if missing. Use `--force` to replace the channel routes. The installer leaves an existing `config/broadcasting.php` file intact.
 
+The installer respects existing `channels` and `withBroadcasting()` settings in `bootstrap/app.php`. If it cannot register the route file, add `channels: __DIR__ . '/../routes/channels.php'` to `withRouting()` using named arguments and rerun the command.
+
 Use `--pretend` to preview dependency installation commands. Routes, environment configuration, and JavaScript scaffolding are still written.
 
 In `config/broadcasting.php`, set each connection's `driver` to its exact, case-sensitive name. Hypervel includes `reverb`, `pusher`, `ably`, `mercure`, `redis`, `log` for local debugging and `null` to disable broadcasting. Register custom drivers with `Broadcast::extend()`.
@@ -727,20 +729,7 @@ public function broadcastOn(): array
 <a name="example-application-authorizing-channels"></a>
 #### Authorizing Channels
 
-Remember, users must be authorized to listen on private channels. We may define our channel authorization rules in our application's `routes/channels.php` file. In this example, we need to verify that any user attempting to listen on the private `orders.1` channel is actually the creator of the order:
-
-```php
-use App\Models\Order;
-use App\Models\User;
-
-Broadcast::channel('orders.{orderId}', function (User $user, int $orderId) {
-    return $user->id === Order::findOrNew($orderId)->user_id;
-});
-```
-
-The `channel` method accepts two arguments: the name of the channel and a callback which returns `true` or `false` indicating whether the user is authorized to listen on the channel.
-
-All authorization callbacks receive the currently authenticated user as their first argument and any additional wildcard parameters as their subsequent arguments. In this example, we are using the `{orderId}` placeholder to indicate that the "ID" portion of the channel name is a wildcard.
+In `routes/channels.php`, [authorize the channel](#defining-authorization-callbacks) so only the owner of order 1 can listen to `orders.1`.
 
 <a name="listening-for-event-broadcasts"></a>
 #### Listening for Event Broadcasts
@@ -1150,20 +1139,17 @@ The returned array is signed by the broadcaster and returned to Echo. At minimum
 <a name="defining-authorization-callbacks"></a>
 ### Defining Authorization Callbacks
 
-Next, we need to define the logic that will actually determine if the currently authenticated user can listen to a given channel. This is done in the `routes/channels.php` file that was created by the `install:broadcasting` Artisan command. In this file, you may use the `Broadcast::channel` method to register channel authorization callbacks:
+Register private channels in `routes/channels.php`. The callback receives the authenticated user followed by the wildcard values in order. Unbound values are strings, even when they contain only digits.
 
 ```php
 use App\Models\Order;
 use App\Models\User;
+use Hypervel\Support\Facades\Broadcast;
 
-Broadcast::channel('orders.{orderId}', function (User $user, int $orderId) {
-    return $user->id === Order::findOrNew($orderId)->user_id;
+Broadcast::channel('orders.{orderId}', function (User $user, string $orderId): bool {
+    return Order::query()->whereKey($orderId)->where('user_id', $user->id)->exists();
 });
 ```
-
-The `channel` method accepts two arguments: the name of the channel and a callback which returns `true` or `false` indicating whether the user is authorized to listen on the channel.
-
-All authorization callbacks receive the currently authenticated user as their first argument and any additional wildcard parameters as their subsequent arguments. In this example, we are using the `{orderId}` placeholder to indicate that the "ID" portion of the channel name is a wildcard.
 
 You may view a list of your application's broadcast authorization callbacks using the `channel:list` Artisan command:
 
@@ -1174,7 +1160,7 @@ php artisan channel:list
 <a name="authorization-callback-model-binding"></a>
 #### Authorization Callback Model Binding
 
-Just like HTTP routes, channel routes may also take advantage of implicit and explicit [route model binding](/docs/{{version}}/routing#route-model-binding). For example, instead of receiving a string or numeric order ID, you may request an actual `Order` model instance:
+Just like HTTP routes, channel routes may also take advantage of implicit and explicit [route model binding](/docs/{{version}}/routing#route-model-binding). For example, instead of receiving the order ID as a string, you may request an actual `Order` model instance:
 
 ```php
 use App\Models\Order;
@@ -1226,17 +1212,9 @@ namespace App\Broadcasting;
 use App\Models\Order;
 use App\Models\User;
 
-class OrderChannel
+final class OrderChannel
 {
-    /**
-     * Create a new channel instance.
-     */
-    public function __construct() {}
-
-    /**
-     * Authenticate the user's access to the channel.
-     */
-    public function join(User $user, Order $order): array|bool
+    public function join(User $user, Order $order): bool
     {
         return $user->id === $order->user_id;
     }
@@ -1798,18 +1776,27 @@ Presence channels build on the security of private channels while exposing the a
 <a name="authorizing-presence-channels"></a>
 ### Authorizing Presence Channels
 
-All presence channels are also private channels; therefore, users must be [authorized to access them](#authorizing-channels). However, when defining authorization callbacks for presence channels, you will not return `true` if the user is authorized to join the channel. Instead, you should return an array of data about the user.
-
-The data returned by the authorization callback will be made available to the presence channel event listeners in your JavaScript application. If the user is not authorized to join the presence channel, you should return `false` or `null`:
+Return `true` to grant access to a private channel. For a presence channel, change the generated `join()` return type to `array|false`. Return only the user data other members may see, or `false` to deny access. Register the class with `Broadcast::channel('chat.{roomId}', RoomChannel::class)`. In this example, `User::canJoinRoom(string $roomId)` checks membership.
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Broadcasting;
+
 use App\Models\User;
 
-Broadcast::channel('chat.{roomId}', function (User $user, int $roomId) {
-    if ($user->canJoinRoom($roomId)) {
-        return ['id' => $user->id, 'name' => $user->name];
+final class RoomChannel
+{
+    /** @return array{id: int, name: string}|false */
+    public function join(User $user, string $roomId): array|false
+    {
+        return $user->canJoinRoom($roomId)
+            ? ['id' => $user->id, 'name' => $user->name]
+            : false;
     }
-});
+}
 ```
 
 <a name="joining-presence-channels"></a>
@@ -2300,7 +2287,7 @@ channel().notification((notification) => {
 </script>
 ```
 
-In this example, all notifications sent to `App\Models\User` instances via the `broadcast` channel would be received by the callback. A channel authorization callback for the `App.Models.User.{id}` channel is included in your application's `routes/channels.php` file.
+When `install:broadcasting` creates `routes/channels.php`, it uses your application namespace. With the default namespace, `App.Models.User.{id}` only admits an `App\Models\User` whose model key matches `{id}`. If you use a different model or customize the channel name, update the authorization rule and Echo subscription together.
 
 <a name="stop-listening-for-notifications"></a>
 #### Stop Listening for Notifications

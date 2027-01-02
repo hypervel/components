@@ -6,10 +6,10 @@ namespace Hypervel\Pennant;
 
 use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
-use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Pennant\Commands\FeatureMakeCommand;
 use Hypervel\Pennant\Commands\PurgeCommand;
 use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\TenancyManager;
@@ -92,8 +92,6 @@ class PennantServiceProvider extends ServiceProvider implements ReportsRedisUsag
             });
         });
 
-        $this->listenForEvents();
-
         if ($this->app->bound(TenancyManager::class)) {
             $this->app->make(TenancyIntegration::class)->boot();
             $this->app->tag([TenancyIntegration::class], TenantCacheInvalidator::TAG);
@@ -101,20 +99,12 @@ class PennantServiceProvider extends ServiceProvider implements ReportsRedisUsag
     }
 
     /**
-     * Listen for the events relevant to the package.
-     */
-    protected function listenForEvents(): void
-    {
-        $this->app->make('events')->listen([
-            PublishingStubs::class,
-        ], fn (PublishingStubs $event) => $event->add(__DIR__ . '/../stubs/feature.stub', 'feature.stub'));
-    }
-
-    /**
      * Register the migrations and publishing for the package.
      */
     protected function offerPublishing(): void
     {
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../stubs');
+
         $this->publishes([
             __DIR__ . '/../config/pennant.php' => config_path('pennant.php'),
         ], 'pennant-config');

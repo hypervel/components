@@ -4,18 +4,10 @@ declare(strict_types=1);
 
 namespace {{ namespace }};
 
-use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
+use {{ resource }};
 
-class {{ class }} extends ResourceCollection
+final class {{ class }} extends ResourceCollection
 {
-    /**
-     * Transform the resource collection into an array.
-     *
-     * @return array<int|string, mixed>
-     */
-    public function toArray(Request $request): array
-    {
-        return parent::toArray($request);
-    }
+    public ?string $collects = {{ collects }}::class;
 }

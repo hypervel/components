@@ -4,56 +4,61 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan;
 
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Foundation\Configuration\ApplicationEntry;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
-use Hypervel\Testbench\Bootstrapper;
-use Hypervel\Testbench\Contracts\Config;
-use Hypervel\Testbench\Foundation\Application as Testbench;
-use Hypervel\Testbench\Foundation\Bootstrap\LoadMigrationsFromArray;
+use Hypervel\Foundation\Providers\ModulesServiceProvider;
+use Hypervel\PHPStan\Support\RuntimeInputs;
+use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Testing\PackageRuntime;
+use RuntimeException;
 
-use function define;
-use function defined;
-use function getcwd;
+use function class_exists;
 
-/**
- * Testbench links the package's vendor directory and the manifest rebuilds itself.
- *
- * @internal
- */
-class ApplicationResolver
+/** @internal */
+final class ApplicationResolver
 {
-    /**
-     * Create a package application from its Testbench configuration.
-     */
     public static function resolve(): Application
     {
-        /** @var non-empty-string $workingPath */
-        $workingPath = getcwd();
+        $entry = ApplicationEntry::discover();
 
-        if (! defined('TESTBENCH_WORKING_PATH')) {
-            define('TESTBENCH_WORKING_PATH', $workingPath);
+        if ($entry->package) {
+            if (! class_exists(PackageRuntime::class)) {
+                throw new RuntimeException('Install hypervel/testing as a dev dependency to analyze a package.');
+            }
+
+            $runtimePath = $entry->root . '/.cache/hypervel/analysis';
+            PackageRuntime::prepare($runtimePath);
+            $app = $entry->create($runtimePath, refreshPackages: true);
+        } else {
+            $app = $entry->create();
         }
 
-        // Load the analyzed package's own configuration. For the components repo,
-        // resolveConfigurationPath() selects Testbench's contract-suite configuration,
-        // which excludes the providers the analysis needs.
-        Bootstrapper::bootstrap($workingPath);
+        self::boot($app, $entry);
 
-        /** @var Config $config bootstrap() always loads the configuration. */
-        $config = Bootstrapper::getConfiguration();
+        return $app;
+    }
 
-        // Boot the disposable runtime copy, so analysis never writes caches into committed files, and
-        // discover the package's own providers as an installing application would.
-        return Testbench::create(
-            resolvingCallback: static function (Application $app) use ($config): void {
-                $app->instance(ConfigMutationTracker::class, new ConfigMutationTracker);
-                $app->instance(Config::class, $config);
-                (new LoadMigrationsFromArray($config['migrations'] ?? []))->bootstrap($app);
-            },
-            options: [
-                'extra' => $config->getExtraAttributes(),
-                'discovers_root_package' => true,
-            ],
-        );
+    public static function boot(Application $app, ApplicationEntry $entry): void
+    {
+        $environmentFile = $app->environmentFilePath();
+        $app->instance(ConfigMutationTracker::class, new ConfigMutationTracker);
+        $app->make(Kernel::class)->bootstrap();
+        $app->make(ConfigMutationTracker::class)->stopObserving();
+
+        // Analysis checks every installed module whether or not it is enabled in this
+        // environment, so disabled modules still register their resources for lookup.
+        if (($modulesProvider = $app->getProvider(ModulesServiceProvider::class)) instanceof ModulesServiceProvider) {
+            $modules = $app->make(ModuleRegistry::class);
+
+            foreach ($modules->all() as $module) {
+                if (! $modules->isEnabled($module->name)) {
+                    $modulesProvider->registerResources($module);
+                }
+            }
+        }
+
+        RuntimeInputs::captureBoot($app, $environmentFile, $entry);
     }
 }

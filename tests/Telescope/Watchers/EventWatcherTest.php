@@ -182,8 +182,6 @@ class EventWatcherTest extends FeatureTestCase
         return [
             ['Hypervel\Database\Events\QueryExecuted'],
             ['eloquent.created: App\Models\User'],
-            ['bootstrapped: Hypervel\Foundation\Bootstrap\BootProviders'],
-            ['bootstrapping: Hypervel\Foundation\Bootstrap\BootProviders'],
             ['creating: Hypervel\Log\Logger'],
             ['composing: dashboard'],
         ];

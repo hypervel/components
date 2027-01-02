@@ -19,7 +19,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function file_exists;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote_prefix;
 use function implode;
 use function in_array;
@@ -51,7 +51,7 @@ abstract class BaseCommand extends Command
                     return [$path];
                 }
 
-                $base = $this->hypervel->basePath();
+                $base = $this->hypervel->projectPath();
 
                 return $this->resolveMigrationPath($base . '/' . $path, $base);
             })->all();
@@ -76,13 +76,7 @@ abstract class BaseCommand extends Command
             return [$path];
         }
 
-        $directories = glob($pattern, GLOB_ONLYDIR);
-
-        if ($directories === false) {
-            throw new RuntimeException("Unable to read directories matching [{$pattern}].");
-        }
-
-        return $directories;
+        return glob_paths($pattern, GLOB_ONLYDIR);
     }
 
     /**

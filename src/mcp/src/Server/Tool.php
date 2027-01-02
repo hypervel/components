@@ -29,6 +29,17 @@ abstract class Tool extends Primitive
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function inputSchema(): array
+    {
+        $schema = JsonSchemaFactory::object($this->schema(...))->toArray();
+        $schema['properties'] ??= (object) [];
+
+        return $schema;
+    }
+
+    /**
      * Define the output schema for this tool's results.
      *
      * @return array<string, mixed>
@@ -55,35 +66,30 @@ abstract class Tool extends Primitive
      *     name: string,
      *     title?: null|string,
      *     description?: null|string,
-     *     inputSchema?: array<string, mixed>,
+     *     inputSchema: array<string, mixed>,
      *     outputSchema?: array<string, mixed>,
      *     annotations?: array<string, mixed>,
      *     icons?: list<array<string, mixed>>,
      *     _meta?: array<string, mixed>
      * }
      */
-    public function toArray(): array
+    final public function toArray(): array
     {
+        $title = $this->title();
         $annotations = [
-            'title' => $this->title(),
+            'title' => $title,
             ...$this->annotations(),
         ];
-
-        $schema = JsonSchemaFactory::object(
-            $this->schema(...),
-        )->toArray();
 
         $outputSchema = JsonSchemaFactory::object(
             $this->outputSchema(...),
         )->toArray();
 
-        $schema['properties'] ??= (object) [];
-
         $result = [
             'name' => $this->name(),
-            'title' => $this->title(),
+            'title' => $title,
             'description' => $this->description(),
-            'inputSchema' => $schema,
+            'inputSchema' => $this->inputSchema(),
             'annotations' => $annotations,
         ];
 

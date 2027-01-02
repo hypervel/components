@@ -7,29 +7,22 @@ namespace Hypervel\Foundation\Console;
 use Closure;
 use Hypervel\Console\Command;
 use Hypervel\Console\Concerns\InteractsWithModules;
-use Hypervel\Contracts\Routing\UrlGenerator;
+use Hypervel\Di\Bootstrap\GenerateProxies;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\ViewController;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use ReflectionClass;
-use ReflectionException;
 use ReflectionFunction;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
-use function array_keys;
-use function array_map;
-use function array_merge;
-use function array_push;
 use function array_reverse;
-use function call_user_func;
-use function class_exists;
 use function explode;
 use function implode;
 use function in_array;
@@ -51,6 +44,12 @@ use function strtoupper;
 use function strtr;
 use function substr;
 
+/**
+ * @phpstan-type RouteInformation array{
+ *     domain: ?string, method: string, uri: string, name: ?string,
+ *     action: string, middleware: string, path: ?string, vendor: bool
+ * }
+ */
 class RouteListCommand extends Command
 {
     use InteractsWithModules;
@@ -79,14 +78,7 @@ class RouteListCommand extends Command
     protected string $description = 'List all registered routes';
 
     /**
-     * The table headers for the command.
-     *
-     * @var string[]
-     */
-    protected array $headers = ['Domain', 'Method', 'URI', 'Name', 'Action', 'Middleware', 'Path'];
-
-    /**
-     * The terminal width resolver callback.
+     * @var null|(Closure(): int)
      */
     protected static ?Closure $terminalWidthResolver = null;
 
@@ -121,7 +113,7 @@ class RouteListCommand extends Command
      */
     public function handle(): void
     {
-        $this->module();
+        $module = $this->module();
 
         if (! $this->router->getRoutes()->count()) {
             if ($this->option('json')) {
@@ -133,7 +125,7 @@ class RouteListCommand extends Command
             return;
         }
 
-        if (empty($routes = $this->getRoutes())) {
+        if (empty($routes = $this->getRoutes($module))) {
             if ($this->option('json')) {
                 $this->output->writeln('[]');
             } else {
@@ -149,38 +141,44 @@ class RouteListCommand extends Command
     /**
      * Compile the routes into a displayable format.
      *
-     * @return array<int, array<string, mixed>>
+     * @return array<int, RouteInformation>
      */
-    protected function getRoutes(): array
+    protected function getRoutes(?Module $module): array
     {
-        $module = $this->module();
+        $root = $this->hypervel->projectPath() . '/';
+        $vendorDirectory = $this->hypervel->make(PackageManifest::class)->resolvedVendorPath() . '/';
 
         $routes = (new Collection($this->router->getRoutes()))
-            ->filter(fn (Route $route): bool => $module === null || $this->isModuleRoute($route, $module))
-            ->map(fn ($route) => $this->getRouteInformation($route))
+            ->map(fn (Route $route) => $this->getRouteInformation($route, $root, $vendorDirectory, $module))
             ->filter()
             ->all();
 
-        if (($sort = $this->option('sort')) !== null) {
-            $routes = $this->sortRoutes($sort, $routes);
-        } else {
-            $routes = $this->sortRoutes('uri', $routes);
-        }
+        $routes = $this->sortRoutes($this->option('sort') ?? 'uri', $routes);
 
         if ($this->option('reverse')) {
             $routes = array_reverse($routes);
         }
 
-        return $this->pluckColumns($routes);
+        return $routes;
     }
 
     /**
      * Get the route information for a given route.
      *
-     * @return null|array<string, mixed>
+     * @return null|RouteInformation
      */
-    protected function getRouteInformation(Route $route): ?array
+    protected function getRouteInformation(Route $route, string $root, string $vendorDirectory, ?Module $module): ?array
     {
+        $owner = $route->action['_module'] ?? null;
+        if ($module !== null && $owner !== null && $owner !== $module->name) {
+            return null;
+        }
+
+        [$source, $closurePath] = $this->routeSource($route, $root);
+        if ($module !== null && $owner === null && ($source === null || ! str_starts_with($source, $module->path() . '/'))) {
+            return null;
+        }
+
         return $this->filterRoute([
             'domain' => $route->domain(),
             'method' => implode('|', $route->methods()),
@@ -188,16 +186,16 @@ class RouteListCommand extends Command
             'name' => $route->getName(),
             'action' => ltrim($route->getActionName(), '\\'),
             'middleware' => $this->getMiddleware($route),
-            'path' => $this->getClosurePath($route),
-            'vendor' => $this->isVendorRoute($route),
+            'path' => $closurePath,
+            'vendor' => $source !== null && str_starts_with($source, $vendorDirectory),
         ]);
     }
 
     /**
      * Sort the routes by a given element.
      *
-     * @param array<int, array<string, mixed>> $routes
-     * @return array<int, array<string, mixed>>
+     * @param array<int, RouteInformation> $routes
+     * @return array<int, RouteInformation>
      */
     protected function sortRoutes(string $sort, array $routes): array
     {
@@ -215,22 +213,9 @@ class RouteListCommand extends Command
     }
 
     /**
-     * Remove unnecessary columns from the routes.
-     *
-     * @param array<int, array<string, mixed>> $routes
-     * @return array<int, array<string, mixed>>
-     */
-    protected function pluckColumns(array $routes): array
-    {
-        return array_map(function ($route) {
-            return Arr::only($route, $this->getColumns());
-        }, $routes);
-    }
-
-    /**
      * Display the route information on the console.
      *
-     * @param array<int, array<string, mixed>> $routes
+     * @param array<int, RouteInformation> $routes
      */
     protected function displayRoutes(array $routes): void
     {
@@ -278,74 +263,27 @@ class RouteListCommand extends Command
     }
 
     /**
-     * Get the file path and line number for a closure-based route.
-     *
-     * @throws ReflectionException
+     * @return array{?string, ?string} source for filtering and closure location for display
      */
-    protected function getClosurePath(Route $route): ?string
+    private function routeSource(Route $route, string $root): array
     {
-        if (! $route->action['uses'] instanceof Closure) {
-            return null;
-        }
+        $uses = $route->action['uses'];
+        $location = null;
 
-        $reflection = new ReflectionFunction($route->action['uses']);
-        $path = $reflection->getFileName();
-
-        if (! is_string($path)) {
-            return null;
-        }
-
-        return Str::replaceStart(base_path() . DIRECTORY_SEPARATOR, '', $path) . ':' . $reflection->getStartLine();
-    }
-
-    /**
-     * Determine if the route has been defined outside of the application.
-     */
-    protected function isVendorRoute(Route $route): bool
-    {
-        $path = $this->routeFilePath($route);
-
-        return $path !== null && str_starts_with($path, base_path('vendor') . DIRECTORY_SEPARATOR);
-    }
-
-    /**
-     * Determine if the route belongs to the given module.
-     */
-    protected function isModuleRoute(Route $route, Module $module): bool
-    {
-        if (isset($route->action['_module'])) {
-            return $route->action['_module'] === $module->name;
-        }
-
-        $path = $this->routeFilePath($route);
-
-        return $path !== null && str_starts_with($path, $module->path() . DIRECTORY_SEPARATOR);
-    }
-
-    /**
-     * Get the real file path of the controller or closure that defines the route.
-     */
-    protected function routeFilePath(Route $route): ?string
-    {
-        if ($route->action['uses'] instanceof Closure) {
-            $path = (new ReflectionFunction($route->action['uses']))
-                ->getFileName();
-        } elseif (is_string($route->action['uses'])
-                  && str_contains($route->action['uses'], 'SerializableClosure')) {
-            return null;
-        } elseif (is_string($route->action['uses'])) {
-            if ($this->isFrameworkController($route)) {
-                return null;
+        if ($uses instanceof Closure) {
+            $reflection = new ReflectionFunction($uses);
+            $path = $reflection->getFileName();
+            if ($path !== false) {
+                $location = Str::replaceStart($root, '', $path) . ':' . $reflection->getStartLine();
             }
-
+        } elseif (is_string($uses) && ! str_contains($uses, 'SerializableClosure') && ! $this->isFrameworkController($route)) {
             // @phpstan-ignore argument.type (reflection checks the controller name)
-            $path = (new ReflectionClass($route->getControllerClass()))
-                ->getFileName();
+            $path = (new ReflectionClass($route->getControllerClass()))->getFileName();
         } else {
-            return null;
+            return [null, null];
         }
 
-        return is_string($path) ? $path : null;
+        return [$path === false ? null : (GenerateProxies::proxySources()[$path] ?? $path), $location];
     }
 
     /**
@@ -362,13 +300,13 @@ class RouteListCommand extends Command
     /**
      * Filter the route by URI and / or name.
      *
-     * @param array<string, mixed> $route
-     * @return null|array<string, mixed>
+     * @param RouteInformation $route
+     * @return null|RouteInformation
      */
     protected function filterRoute(array $route): ?array
     {
         if (($this->option('name') && ! Str::contains((string) $route['name'], $this->option('name')))
-            || ($this->option('action') && isset($route['action']) && is_string($route['action']) && ! Str::contains($route['action'], $this->option('action')))
+            || ($this->option('action') && ! Str::contains($route['action'], $this->option('action')))
             || ($this->option('path') && ! Str::contains($route['uri'], $this->option('path')))
             || ($this->option('method') && ! Str::contains($route['method'], strtoupper($this->option('method'))))
             || ($this->option('domain') && ! Str::contains((string) $route['domain'], $this->option('domain')))
@@ -390,56 +328,16 @@ class RouteListCommand extends Command
     }
 
     /**
-     * Get the table headers for the visible columns.
-     *
-     * @return array<int, string>
-     */
-    protected function getHeaders(): array
-    {
-        return Arr::only($this->headers, array_keys($this->getColumns()));
-    }
-
-    /**
-     * Get the column names to show (lowercase table headers).
-     *
-     * @return array<int, string>
-     */
-    protected function getColumns(): array
-    {
-        return array_map(strtolower(...), $this->headers);
-    }
-
-    /**
-     * Parse the column list.
-     *
-     * @param array<int, string> $columns
-     * @return list<string>
-     */
-    protected function parseColumns(array $columns): array
-    {
-        $results = [];
-
-        foreach ($columns as $column) {
-            if (str_contains($column, ',')) {
-                array_push($results, ...explode(',', $column));
-            } else {
-                $results[] = $column;
-            }
-        }
-
-        return array_map(strtolower(...), $results);
-    }
-
-    /**
      * Convert the given routes to JSON.
      *
-     * @param Collection<int, array<string, mixed>> $routes
+     * @param Collection<int, RouteInformation> $routes
      */
     protected function asJson(Collection $routes): string
     {
         return $routes
             ->map(function ($route) {
-                $route['middleware'] = empty($route['middleware']) ? [] : explode("\n", $route['middleware']);
+                unset($route['vendor']);
+                $route['middleware'] = $route['middleware'] === '' ? [] : explode("\n", $route['middleware']);
 
                 return $route;
             })
@@ -450,41 +348,28 @@ class RouteListCommand extends Command
     /**
      * Convert the given routes to regular CLI output.
      *
-     * @param Collection<int, array<string, mixed>> $routes
+     * @param Collection<int, RouteInformation> $routes
      * @return array<int, string>
      */
     protected function forCli(Collection $routes): array
     {
-        $routes = $routes->map(
-            fn ($route) => array_merge($route, [
-                'action' => $this->formatActionForCli($route),
-                'method' => $route['method'] === implode('|', Router::$verbs) ? 'ANY' : $route['method'],
-                'uri' => $route['domain'] ? ($route['domain'] . '/' . ltrim($route['uri'], '/')) : $route['uri'],
-            ]),
-        );
-
-        $maxMethod = mb_strlen($routes->max('method'));
-
         $terminalWidth = static::getTerminalWidth();
+        $allMethods = implode('|', Router::$verbs);
+        $maxMethod = 0;
 
-        $routeCount = $this->determineRouteCountOutput($routes, $terminalWidth);
+        foreach ($routes as $route) {
+            $maxMethod = max($maxMethod, strlen($route['method'] === $allMethods ? 'ANY' : $route['method']));
+        }
 
-        return $routes->map(function ($route) use ($maxMethod, $terminalWidth) {
-            [
-                'action' => $action,
-                'domain' => $domain,
-                'method' => $method,
-                'middleware' => $middleware,
-                'uri' => $uri,
-            ] = $route;
+        $verbose = $this->output->isVerbose();
+        $middlewareIndent = $verbose ? str_repeat(' ', $maxMethod + 9) : '';
+        $lines = [''];
 
-            $middleware = (new Stringable($middleware))->explode("\n")->filter()->whenNotEmpty(
-                fn ($collection) => $collection->map(
-                    fn ($middleware) => sprintf('         %s⇂ %s', str_repeat(' ', $maxMethod), $middleware)
-                )
-            )->implode("\n");
-
-            $spaces = str_repeat(' ', max($maxMethod + 6 - mb_strlen($method), 0));
+        foreach ($routes as $route) {
+            $action = $this->formatActionForCli($route);
+            $method = $route['method'] === $allMethods ? 'ANY' : $route['method'];
+            $uri = $route['domain'] ? $route['domain'] . '/' . ltrim($route['uri'], '/') : $route['uri'];
+            $spaces = str_repeat(' ', $maxMethod + 6 - strlen($method));
             $prefixWidth = mb_strwidth($method . $spaces . $uri);
             $contentWidth = $prefixWidth + mb_strwidth($action ?? '');
             $dots = str_repeat('.', max(
@@ -494,7 +379,7 @@ class RouteListCommand extends Command
 
             $dots = empty($dots) ? $dots : " {$dots}";
 
-            if ($action && ! $this->output->isVerbose() && $contentWidth + strlen($dots) > ($terminalWidth - 6)) {
+            if ($action && ! $verbose && $contentWidth + strlen($dots) > ($terminalWidth - 6)) {
                 $availableWidth = max(0, $terminalWidth - 7 - $prefixWidth - strlen($dots));
                 $action = mb_strimwidth($action, 0, $availableWidth) . '…';
             }
@@ -503,33 +388,40 @@ class RouteListCommand extends Command
                 fn ($method) => sprintf('<fg=%s>%s</>', $this->verbColors[$method] ?? 'default', $method),
             )->implode('<fg=#6C7280>|</>');
 
-            return [sprintf(
+            $lines[] = sprintf(
                 '  <fg=white;options=bold>%s</> %s<fg=white>%s</><fg=#6C7280>%s %s</>',
                 $method,
                 $spaces,
                 preg_replace('#({[^}]+})#', '<fg=yellow>$1</>', $uri),
                 $dots,
                 str_replace('   ', ' › ', $action ?? ''),
-            ), $this->output->isVerbose() && ! empty($middleware) ? "<fg=#6C7280>{$middleware}</>" : null];
-        })
-            ->flatten()
-            ->filter()
-            ->prepend('')
-            ->push('')->push($routeCount)->push('')
-            ->all();
+            );
+
+            if ($verbose && $route['middleware'] !== '') {
+                foreach (explode("\n", $route['middleware']) as $middleware) {
+                    $lines[] = "<fg=#6C7280>{$middlewareIndent}⇂ {$middleware}</>";
+                }
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = $this->determineRouteCountOutput($routes, $terminalWidth);
+        $lines[] = '';
+
+        return $lines;
     }
 
     /**
      * Get the formatted action for display on the CLI.
      *
-     * @param array<string, mixed> $route
+     * @param RouteInformation $route
      */
     protected function formatActionForCli(array $route): ?string
     {
         ['action' => $action, 'name' => $name] = $route;
 
         if ($action === 'Closure' || $action === ViewController::class) {
-            $path = $route['path'] ?? null;
+            $path = $route['path'];
 
             if ($name && $path) {
                 return $name . '   ' . $path;
@@ -540,20 +432,13 @@ class RouteListCommand extends Command
 
         $name = $name ? "{$name}   " : null;
 
-        $rootControllerNamespace = $this->hypervel->make(UrlGenerator::class)->getRootControllerNamespace()
-            ?? ($this->hypervel->getNamespace() . 'Http\Controllers');
+        $rootControllerNamespace = $this->hypervel->getNamespace() . 'Http\Controllers\\';
 
         if (str_starts_with($action, $rootControllerNamespace)) {
-            return $name . substr($action, mb_strlen($rootControllerNamespace) + 1);
+            return $name . substr($action, strlen($rootControllerNamespace));
         }
 
-        $actionClass = explode('@', $action)[0];
-
-        $path = class_exists($actionClass)
-            ? (new ReflectionClass($actionClass))->getFilename()
-            : false;
-
-        if (is_string($path) && str_starts_with($path, base_path('vendor') . DIRECTORY_SEPARATOR)) {
+        if ($route['vendor']) {
             $actionCollection = (new Stringable($action))->explode('\\');
 
             return $name . $actionCollection->take(2)->implode('\\') . '   ' . $actionCollection->last();
@@ -565,17 +450,15 @@ class RouteListCommand extends Command
     /**
      * Determine and return the output for displaying the number of routes in the CLI output.
      *
-     * @param Collection<int, array<string, mixed>> $routes
+     * @param Collection<int, RouteInformation> $routes
      */
     protected function determineRouteCountOutput(Collection $routes, int $terminalWidth): string
     {
         $routeCountText = 'Showing [' . $routes->count() . '] routes';
 
-        $offset = $terminalWidth - mb_strlen($routeCountText) - 2;
+        $spaces = str_repeat(' ', max(0, $terminalWidth - mb_strlen($routeCountText) - 2));
 
-        $spaces = str_repeat(' ', $offset);
-
-        return $spaces . '<fg=blue;options=bold>Showing [' . $routes->count() . '] routes</>';
+        return $spaces . "<fg=blue;options=bold>{$routeCountText}</>";
     }
 
     /**
@@ -585,7 +468,7 @@ class RouteListCommand extends Command
     {
         return is_null(static::$terminalWidthResolver)
             ? (new Terminal)->getWidth()
-            : call_user_func(static::$terminalWidthResolver);
+            : (static::$terminalWidthResolver)();
     }
 
     /**
@@ -593,6 +476,8 @@ class RouteListCommand extends Command
      *
      * The resolver persists in a static property for the worker lifetime
      * and affects every subsequent route:list render.
+     *
+     * @param null|(Closure(): int) $resolver
      */
     #[TestsOnly]
     public static function resolveTerminalWidthUsing(?Closure $resolver): void

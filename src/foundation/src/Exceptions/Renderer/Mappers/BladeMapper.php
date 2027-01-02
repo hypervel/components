@@ -8,26 +8,26 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\View\Compilers\BladeCompiler;
+use Hypervel\View\Compilers\ComponentTagCompiler;
 use Hypervel\View\ViewException;
+use RuntimeException;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Throwable;
 
-use function array_reverse;
 use function count;
 use function explode;
 use function is_file;
 use function ltrim;
-use function mb_strlen;
-use function mb_substr;
 use function min;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
 use function preg_replace;
 use function realpath;
 use function rtrim;
-use function sprintf;
 use function str_starts_with;
 use function substr;
+use function substr_count;
 
 /*
  * This file contains parts of https://github.com/spatie/laravel-ignition.
@@ -142,13 +142,7 @@ class BladeMapper
     protected function compileSourcemap(string $value): string
     {
         try {
-            $value = $this->addEchoLineNumbers($value);
-            $value = $this->addStatementLineNumbers($value);
-            $value = $this->addBladeComponentLineNumbers($value);
-
-            $value = $this->bladeCompiler->compileString($value);
-
-            return $this->trimEmptyLines($value);
+            return $this->trimEmptyLines($this->bladeCompiler->compileString($this->addLineNumbers($value)));
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -160,85 +154,29 @@ class BladeMapper
         }
     }
 
-    /**
-     * Add line numbers to echo statements.
-     */
-    protected function addEchoLineNumbers(string $value): string
+    private function addLineNumbers(string $value): string
     {
-        $echoPairs = [['{{', '}}'], ['{{{', '}}}'], ['{!!', '!!}']];
+        // Match whole tags so markers never split a component's attributes.
+        $pattern = '~<' . ComponentTagCompiler::TAG_PATTERN . '
+            | @?(?:\{!!.+?!!\}|\{\{\{.+?\}\}\}|\{\{.+?\}\})
+            | \B@@?\w+(?:::\w+)?[ \t]*(?<expression>\((?:[^()]++|(?&expression))*\))?
+            ~xs';
 
-        foreach ($echoPairs as $pair) {
-            // Matches {{ $value }}, {!! $value !!} and  {{{ $value }}} depending on $pair
-            $pattern = sprintf('/(@)?%s\s*(.+?)\s*%s(\r?\n)?/s', $pair[0], $pair[1]);
-
-            if (preg_match_all($pattern, $value, $matches, PREG_OFFSET_CAPTURE)) {
-                foreach (array_reverse($matches[0]) as $match) {
-                    $position = mb_strlen(substr($value, 0, $match[1]));
-
-                    $value = $this->insertLineNumberAtPosition($position, $value);
-                }
-            }
+        if (preg_match_all($pattern, $value, $matches, PREG_OFFSET_CAPTURE) === false) {
+            throw new RuntimeException(preg_last_error_msg());
         }
 
-        return $value;
-    }
-
-    /**
-     * Add line numbers to blade statements.
-     */
-    protected function addStatementLineNumbers(string $value): string
-    {
-        $shouldInsertLineNumbers = preg_match_all(
-            '/\B@(@?\w+(?:::\w+)?)([ \t]*)(\( ( (?>[^()]+) | (?3) )* \))?/x',
-            $value,
-            $matches,
-            PREG_OFFSET_CAPTURE
-        );
-
-        if ($shouldInsertLineNumbers) {
-            foreach (array_reverse($matches[0]) as $match) {
-                $position = mb_strlen(substr($value, 0, $match[1]));
-
-                $value = $this->insertLineNumberAtPosition($position, $value);
-            }
+        $line = 1;
+        $previous = 0;
+        $result = '';
+        foreach ($matches[0] as [, $offset]) {
+            $part = substr($value, $previous, $offset - $previous);
+            $line += substr_count($part, "\n");
+            $result .= $part . "|---LINE:{$line}---|";
+            $previous = $offset;
         }
 
-        return $value;
-    }
-
-    /**
-     * Add line numbers to blade components.
-     */
-    protected function addBladeComponentLineNumbers(string $value): string
-    {
-        $shouldInsertLineNumbers = preg_match_all(
-            '/<\s*x[-:]([\w\-:.]*)/mx',
-            $value,
-            $matches,
-            PREG_OFFSET_CAPTURE
-        );
-
-        if ($shouldInsertLineNumbers) {
-            foreach (array_reverse($matches[0]) as $match) {
-                $position = mb_strlen(substr($value, 0, $match[1]));
-
-                $value = $this->insertLineNumberAtPosition($position, $value);
-            }
-        }
-
-        return $value;
-    }
-
-    /**
-     * Insert a line number at the given position.
-     */
-    protected function insertLineNumberAtPosition(int $position, string $value): string
-    {
-        $before = mb_substr($value, 0, $position);
-
-        $lineNumber = count(explode("\n", $before));
-
-        return mb_substr($value, 0, $position) . "|---LINE:{$lineNumber}---|" . mb_substr($value, $position);
+        return $result . substr($value, $previous);
     }
 
     /**

@@ -4,18 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
-use Hypervel\Context\CoroutineContext;
+use Hypervel\View\Compilers\CompilationState;
 
 use function strtr;
 use function trim;
 
 trait CompilesLayouts
 {
-    /**
-     * The name of the last section started during the current compile pass.
-     */
-    protected const string LAST_SECTION_CONTEXT_KEY = '__view.last_section';
-
     /**
      * Compile the extends statements into valid PHP.
      */
@@ -49,7 +44,7 @@ trait CompilesLayouts
      */
     protected function compileSection(string $expression): string
     {
-        CoroutineContext::set(static::LAST_SECTION_CONTEXT_KEY, trim($expression, "()'\" "));
+        CompilationState::current()->lastSection = trim($expression, "()'\" ");
 
         return "<?php \$__env->startSection{$expression}; ?>";
     }
@@ -59,7 +54,7 @@ trait CompilesLayouts
      */
     protected function compileParent(): string
     {
-        $lastSection = CoroutineContext::get(static::LAST_SECTION_CONTEXT_KEY, '');
+        $lastSection = CompilationState::current()->lastSection;
         $escapedLastSection = strtr($lastSection, ['\\' => '\\\\', "'" => "\\'"]);
 
         return "<?php echo \\Hypervel\\View\\Factory::parentPlaceholder('{$escapedLastSection}'); ?>";

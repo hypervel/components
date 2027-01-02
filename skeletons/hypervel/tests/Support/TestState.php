@@ -6,14 +6,14 @@ namespace Tests\Support;
 
 use Hypervel\Testing\PHPUnit\AfterEachTestCleanup;
 
-class TestState
+final class TestState
 {
     /**
      * Register application test-state cleanup.
      */
     public static function register(): void
     {
-        AfterEachTestCleanup::flushUsing('app', fn () => static::flushState());
+        AfterEachTestCleanup::flushUsing('app', self::flushState(...));
     }
 
     /**
@@ -21,6 +21,5 @@ class TestState
      */
     public static function flushState(): void
     {
-        //
     }
 }

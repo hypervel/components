@@ -9,6 +9,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class GeneratorCommandTest extends TestCase
 {
@@ -18,14 +19,18 @@ class GeneratorCommandTest extends TestCase
         'app/Console/Commands/FooCommand.php',
         'resources/views/foo/php.blade.php',
         'tests/Feature/fixtures.php/SomeTest.php',
+        'tests/MisplacedTest.php',
         'app/Mail/Envelope.php',
         'stubs/mail.stub',
-        'app/View/Components/View.php',
-        'resources/views/components/view.blade.php',
+        'app/View/Components/Component.php',
+        'resources/views/components/component.blade.php',
         'database/factories/ClassFactory.php',
         'database/seeders/ClassSeeder.php',
-        'app/Http/Controllers/ClassController.php',
+        'app/Http/Requests/StoreClassRequest.php',
+        'app/Http/Requests/UpdateClassRequest.php',
         'app/Policies/ClassPolicy.php',
+        'app/Policies/PostPolicy.php',
+        'app/Listeners/SendReceipt.php',
     ];
 
     public function testItChopsPhpExtension(): void
@@ -55,7 +60,27 @@ class GeneratorCommandTest extends TestCase
             ->assertOutputContains('fixtures.php/SomeTest.php] is not valid PHP')
             ->assertExitCode(1);
 
-        $this->assertFilenameDoesNotExists('tests/Feature/fixtures.php/SomeTest.php');
+        $this->assertFilenameNotExists('tests/Feature/fixtures.php/SomeTest.php');
+    }
+
+    #[TestWith(['make:policy', 'PostPolicy', '--model', 'make:model', 'app/Policies/PostPolicy.php'])]
+    #[TestWith(['make:listener', 'SendReceipt', '--event', 'make:event', 'app/Listeners/SendReceipt.php'])]
+    public function testRejectsMissingReferencesBeforeWriting(string $command, string $name, string $option, string $generator, string $path): void
+    {
+        $this->artisan($command, ['name' => $name, $option => 'Missing'])
+            ->assertFailed()
+            ->assertOutputContains("Run {$generator} first.");
+
+        $this->assertFilenameNotExists($path);
+    }
+
+    public function testRejectsParentDirectoriesBeforeWriting(): void
+    {
+        $this->artisan('make:test', ['name' => '../MisplacedTest'])
+            ->assertOutputContains('parent directory segments')
+            ->assertFailed();
+
+        $this->assertFilenameNotExists('tests/MisplacedTest.php');
     }
 
     #[DataProvider('reservedNamesDataProvider')]
@@ -65,10 +90,10 @@ class GeneratorCommandTest extends TestCase
         $this->files[] = $path;
 
         $this->artisan('make:command', ['name' => $given])
-            ->assertOutputContains('The name "' . $given . '" is reserved by PHP.')
+            ->assertOutputContains("{$given}.php] is not valid PHP")
             ->assertExitCode(1);
 
-        $this->assertFilenameDoesNotExists($path);
+        $this->assertFilenameNotExists($path);
     }
 
     /**
@@ -82,18 +107,22 @@ class GeneratorCommandTest extends TestCase
         yield ['ARRAY'];
         yield ['__class__'];
         yield ['__CLASS__'];
+        yield ['Match'];
+        yield ['yield'];
+        yield ['String'];
     }
 
     public function testItDoesNotGenerateCompanionFilesForReservedName(): void
     {
         $this->artisan('make:model', ['name' => 'Class', '--all' => true, '--force' => true])
-            ->assertOutputContains('The name "Class" is reserved by PHP.')
+            ->assertOutputContains('Class.php] is not valid PHP')
             ->assertExitCode(1);
 
-        $this->assertFilenameDoesNotExists('database/factories/ClassFactory.php');
-        $this->assertFilenameDoesNotExists('database/seeders/ClassSeeder.php');
-        $this->assertFilenameDoesNotExists('app/Http/Controllers/ClassController.php');
-        $this->assertFilenameDoesNotExists('app/Policies/ClassPolicy.php');
+        $this->assertFilenameNotExists('database/factories/ClassFactory.php');
+        $this->assertFilenameNotExists('database/seeders/ClassSeeder.php');
+        $this->assertFilenameNotExists('app/Http/Requests/StoreClassRequest.php');
+        $this->assertFilenameNotExists('app/Http/Requests/UpdateClassRequest.php');
+        $this->assertFilenameNotExists('app/Policies/ClassPolicy.php');
         $this->assertMigrationFileNotExists('create_classes_table.php');
     }
 
@@ -132,15 +161,15 @@ class GeneratorCommandTest extends TestCase
         $files = new Filesystem;
         $files->ensureDirectoryExists($this->app->basePath('app/View/Components'));
         $files->ensureDirectoryExists($this->app->resourcePath('views/components'));
-        $files->put($this->app->basePath('app/View/Components/View.php'), 'existing class');
-        $files->put($this->app->resourcePath('views/components/view.blade.php'), 'existing view');
+        $files->put($this->app->basePath('app/View/Components/Component.php'), 'existing class');
+        $files->put($this->app->resourcePath('views/components/component.blade.php'), 'existing view');
 
-        $this->artisan('make:component', ['name' => 'View', '--force' => true])
-            ->assertOutputContains('The generated file [app/View/Components/View.php] is not valid PHP.')
-            ->assertOutputContains('App\View\Components\View')
+        $this->artisan('make:component', ['name' => 'Component', '--force' => true])
+            ->assertOutputContains('The generated file [app/View/Components/Component.php] is not valid PHP.')
+            ->assertOutputContains('App\View\Components\Component')
             ->assertExitCode(1);
 
-        $this->assertStringEqualsFile($this->app->basePath('app/View/Components/View.php'), 'existing class');
-        $this->assertStringEqualsFile($this->app->resourcePath('views/components/view.blade.php'), 'existing view');
+        $this->assertStringEqualsFile($this->app->basePath('app/View/Components/Component.php'), 'existing class');
+        $this->assertStringEqualsFile($this->app->resourcePath('views/components/component.blade.php'), 'existing view');
     }
 }

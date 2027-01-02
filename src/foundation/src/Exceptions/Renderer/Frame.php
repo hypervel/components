@@ -14,7 +14,6 @@ use function array_search;
 use function array_slice;
 use function count;
 use function file;
-use function Hypervel\Filesystem\join_paths;
 use function implode;
 use function is_array;
 use function is_file;
@@ -44,7 +43,8 @@ class Frame
         protected FlattenException $exception,
         protected array $classMap,
         protected array $frame,
-        protected string $basePath,
+        protected readonly string $basePath,
+        protected readonly string $vendorPath,
         protected ?Frame $previous = null,
     ) {
     }
@@ -174,7 +174,7 @@ class Frame
 
         // Match complete directories so sibling names do not change a frame's classification.
         return ! str_starts_with($file, $this->basePath . DIRECTORY_SEPARATOR)
-            || str_starts_with($file, join_paths($this->basePath, 'vendor') . DIRECTORY_SEPARATOR);
+            || str_starts_with($file, $this->vendorPath . DIRECTORY_SEPARATOR);
     }
 
     /**

@@ -76,7 +76,7 @@ class InstallCommand extends Command
             return false;
         }
 
-        if (! ServiceProvider::addProviderToBootstrapFile("{$namespace}\\Providers\\FortifyServiceProvider")) {
+        if (! ServiceProvider::addProviderToBootstrapFile("{$namespace}\\Providers\\FortifyServiceProvider", $this->hypervel->getBootstrapProvidersPath())) {
             $this->components->error('Unable to register FortifyServiceProvider in bootstrap/providers.php.');
 
             return false;

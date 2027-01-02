@@ -156,7 +156,7 @@ namespace App\Http\Controllers;
 use App\ApiClients\GitHubClient;
 use Hypervel\Http\Response;
 
-class GitHubUserController extends Controller
+class GitHubUserController
 {
     public function show(GitHubClient $github, string $username): Response
     {

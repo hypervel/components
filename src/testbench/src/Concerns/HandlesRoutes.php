@@ -16,6 +16,7 @@ use Hypervel\Testbench\Attributes\DefineRoute;
 use Hypervel\Testbench\Attributes\UsesVendor;
 use Hypervel\Testbench\Features\TestingFeature;
 use Hypervel\Testbench\Foundation\Bootstrap\SyncTestbenchCachedRoutes;
+use Hypervel\Testing\ParallelTesting;
 use Laravel\SerializableClosure\SerializableClosure;
 use RuntimeException;
 use Throwable;
@@ -126,8 +127,6 @@ trait HandlesRoutes
      */
     protected function defineCacheRoutes(Closure|string $route, bool $cached = true): void
     {
-        $this->configureParallelCachePaths();
-
         static::usesTestingFeature($attribute = new UsesVendor, Attribute::TARGET_METHOD);
 
         // Routes may be cached before setUp() creates the application.
@@ -164,7 +163,7 @@ trait HandlesRoutes
             /** @var string $serializeRoute */
             $serializeRoute = serialize(SerializableClosure::unsigned($route));
             $stub = $files->get(join_paths(__DIR__, 'Fixtures', 'routes.stub'));
-            $route = str_replace('{{routes}}', var_export($serializeRoute, true), $stub);
+            $route = str_replace('{{ routes }}', var_export($serializeRoute, true), $stub);
         }
 
         $routeFile = $this->testbenchRouteFilePath($basePath);
@@ -174,7 +173,7 @@ trait HandlesRoutes
         $this->registerTestbenchRouteCleanup($files, $cachedRoutesPath);
 
         if ($cached === true) {
-            remote('route:cache')->mustRun();
+            remote('route:cache', ['APP_BASE_PATH' => $basePath])->mustRun();
 
             if (! $files->exists($cachedRoutesPath)) {
                 throw new RuntimeException("Route cache file was not created at [{$cachedRoutesPath}].");
@@ -276,7 +275,7 @@ trait HandlesRoutes
      */
     protected function testbenchRouteFilePath(string $basePath): string
     {
-        $token = $this->paraTestWorkerToken() ?? 'default';
+        $token = ParallelTesting::processToken() ?? 'default';
 
         return join_paths(
             $basePath,

@@ -8,23 +8,17 @@ use Hypervel\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::table('{{ table }}', function (Blueprint $table) {
-            //
+            throw new \LogicException('Migration up() is not implemented.');
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::table('{{ table }}', function (Blueprint $table) {
-            //
+            throw new \LogicException('Migration down() is not implemented.');
         });
     }
 };

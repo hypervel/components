@@ -18,7 +18,7 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Queue\Events\JobAttempted;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -115,7 +115,7 @@ class ActivityLogServiceProviderTest extends TestCase
 
         $this->assertSame([
             $root . '/src/activity-log/config/activity-log.php' => config_path('activity-log.php'),
-        ], ServiceProvider::pathsToPublish(
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(
             ActivityLogServiceProvider::class,
             'activity-log-config',
         ));
@@ -123,7 +123,7 @@ class ActivityLogServiceProviderTest extends TestCase
             $root . '/src/activity-log/database/publish/2026_08_04_000000_create_activity_log_table.php' => database_path(
                 'migrations/2026_08_04_000000_create_activity_log_table.php',
             ),
-        ], ServiceProvider::pathsToPublish(
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(
             ActivityLogServiceProvider::class,
             'activity-log-migrations',
         ));

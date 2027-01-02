@@ -8,17 +8,10 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\Resource;
 
-class {{ class }} extends Resource
+final class {{ class }} extends Resource
 {
-    protected string $description = 'A description of what this resource contains.';
-
-    /**
-     * Handle the resource request.
-     */
     public function handle(Request $request): Response
     {
-        //
-
-        return Response::text('The resource content.');
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

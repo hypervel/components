@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Testing;
 
 use ArgumentCountError;
-use ArrayAccess;
 use BackedEnum;
 use Closure;
 use Hypervel\Contracts\Session\Session as SessionContract;
-use Hypervel\Contracts\Support\MessageBag;
 use Hypervel\Contracts\View\View;
 use Hypervel\Cookie\CookieValuePrefix;
 use Hypervel\Http\Request;
@@ -31,7 +29,6 @@ use Hypervel\Testing\Constraints\SeeInOrder;
 use Hypervel\Testing\Fluent\AssertableJson;
 use Hypervel\Testing\TestResponseAssert as PHPUnit;
 use JsonException;
-use LogicException;
 use stdClass;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -64,19 +61,16 @@ use function ob_get_level;
 use function ob_start;
 use function preg_match;
 use function rawurldecode;
-use function str_contains;
 use function strtolower;
 use function trim;
 
 /**
  * @template TResponse of SymfonyResponse
  *
- * @implements ArrayAccess<array-key, mixed>
- *
  * @mixin TResponse
  * @mixin Response
  */
-class TestResponse implements ArrayAccess
+class TestResponse
 {
     use AssertsStatusCodes, Conditionable, Dumpable, Tappable, Macroable {
         __call as macroCall;
@@ -283,35 +277,6 @@ class TestResponse implements ArrayAccess
             $location !== $previous && $location === (string) Uri::of($previous) ? $location : $previous,
             $location
         );
-
-        return $this;
-    }
-
-    /**
-     * Assert whether the response is redirecting back to the previous location with the given errors in the session.
-     *
-     * @param array<array-key, string>|string $keys
-     * @return $this
-     */
-    public function assertRedirectBackWithErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
-    {
-        $this->assertRedirectBack();
-
-        $this->assertSessionHasErrors($keys, $format, $errorBag);
-
-        return $this;
-    }
-
-    /**
-     * Assert whether the response is redirecting back to the previous location with no errors in the session.
-     *
-     * @return $this
-     */
-    public function assertRedirectBackWithoutErrors(): static
-    {
-        $this->assertRedirectBack();
-
-        $this->assertSessionHasNoErrors();
 
         return $this;
     }
@@ -1078,7 +1043,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given JSON validation errors.
      *
-     * @param array<array-key, mixed>|string $errors
+     * @param array<array-key, list<string>|string>|string $errors
      * @return $this
      */
     public function assertJsonValidationErrors(array|string $errors, string $responseKey = 'errors'): static
@@ -1087,9 +1052,9 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Assert that the response has the given JSON validation errors but does not have any other JSON validation errors.
+     * Require exactly the given fields and check each supplied message.
      *
-     * @param array<array-key, mixed>|string $errors
+     * @param array<array-key, list<string>|string>|string $errors
      * @return $this
      */
     public function assertOnlyJsonValidationErrors(array|string $errors, string $responseKey = 'errors'): static
@@ -1105,9 +1070,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonMissingValidationErrors(array|string $keys = [], string $responseKey = 'errors'): static
     {
-        $errors = $this->getContent() === '' ? [] : $this->jsonErrors($responseKey);
-
-        return $this->assertNoValidationErrors($errors, Arr::wrap($keys));
+        return $this->assertNoValidationErrors($this->jsonErrors($responseKey), Arr::wrap($keys));
     }
 
     /** @return array<array-key, mixed> */
@@ -1265,55 +1228,6 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Assert that the given keys do not have validation errors.
-     *
-     * @param array<int, string>|string $keys
-     * @return $this
-     */
-    public function assertValid(array|string $keys = [], string $errorBag = 'default', string $responseKey = 'errors'): static
-    {
-        if ($this->hasJsonContentType()) {
-            return $this->assertJsonMissingValidationErrors($keys, $responseKey);
-        }
-
-        if ($keys === []) {
-            return $this->assertSessionDoesntHaveErrors(errorBag: $errorBag);
-        }
-
-        return $this->assertNoValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($keys));
-    }
-
-    /**
-     * Assert that the response has the given validation errors.
-     *
-     * @param array<array-key, mixed>|string $errors
-     * @return $this
-     */
-    public function assertInvalid(array|string $errors, string $errorBag = 'default', string $responseKey = 'errors'): static
-    {
-        if ($this->hasJsonContentType()) {
-            return $this->assertJsonValidationErrors($errors, $responseKey);
-        }
-
-        return $this->assertValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($errors), 'in session');
-    }
-
-    /**
-     * Assert that the response has the given validation errors but does not have any other validation errors.
-     *
-     * @param array<array-key, mixed>|string $errors
-     * @return $this
-     */
-    public function assertOnlyInvalid(array|string $errors, string $errorBag = 'default', string $responseKey = 'errors'): static
-    {
-        if ($this->hasJsonContentType()) {
-            return $this->assertOnlyJsonValidationErrors($errors, $responseKey);
-        }
-
-        return $this->assertValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($errors), 'in session', only: true);
-    }
-
-    /**
      * @param array<array-key, mixed> $actual
      * @param array<array-key, mixed> $expected
      * @return $this
@@ -1327,7 +1241,7 @@ class TestResponse implements ArrayAccess
         foreach ($expected as $key => $value) {
             $field = is_int($key) ? $value : $key;
             if (! is_string($field)) {
-                $assert->fail('List field names or provide message fragments keyed by field name.');
+                $assert->fail('List field names or provide exact messages keyed by field name.');
             }
 
             $assert->assertArrayHasKey($field, $actual, "Failed to find a validation error {$location} for key: '{$field}'");
@@ -1346,16 +1260,17 @@ class TestResponse implements ArrayAccess
                 continue;
             }
 
-            $fragments = Arr::wrap($value);
-            $assert->assertNotEmpty($fragments, "Provide validation message fragments for [{$field}].");
-            foreach ($fragments as $fragment) {
-                if (! is_string($fragment) || $fragment === '') {
-                    $assert->fail("Provide nonempty validation message fragments for [{$field}].");
+            $expectedMessages = Arr::wrap($value);
+            $assert->assertNotEmpty($expectedMessages, "Provide validation messages for [{$field}].");
+            foreach ($expectedMessages as $expectedMessage) {
+                if (! is_string($expectedMessage) || $expectedMessage === '') {
+                    $assert->fail("Provide nonempty validation messages for [{$field}].");
                 }
 
-                $assert->assertTrue(
-                    array_any($messages, static fn (string $message): bool => str_contains($message, $fragment)),
-                    "Failed to find a validation error for key and message: '{$field}' => '{$fragment}'"
+                $assert->assertContains(
+                    $expectedMessage,
+                    $messages,
+                    "Failed to find a validation error for key and message: '{$field}' => '{$expectedMessage}'"
                 );
             }
         }
@@ -1382,7 +1297,11 @@ class TestResponse implements ArrayAccess
             return $this;
         }
 
-        foreach ($keys as $key) {
+        foreach ($keys as $index => $key) {
+            if (! is_int($index) || ! is_string($key)) {
+                $assert->fail('Pass a list of field names.');
+            }
+
             $assert->assertArrayNotHasKey($key, $errors, "Found unexpected validation error for key: '{$key}'");
         }
 
@@ -1480,51 +1399,47 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Assert that the session has the given errors.
-     *
-     * @param array<array-key, string>|string $keys
+     * @param array<array-key, list<string>|string>|string $errors
      * @return $this
      */
-    public function assertSessionHasErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
+    public function assertSessionHasErrors(array|string $errors = [], string $errorBag = 'default'): static
     {
-        $keys = (array) $keys;
-        $errors = $this->sessionErrorBag($errorBag, required: true);
-
-        foreach ($keys as $key => $value) {
-            if (is_int($key)) {
-                PHPUnit::withResponse($this)->assertTrue($errors->has($value), "Session missing error: {$value}");
-            } else {
-                PHPUnit::withResponse($this)->assertContains($value, $errors->get($key, $format));
-            }
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Pass the error bag with errorBag: $name. Use a session predicate for formatted messages.');
         }
 
-        return $this;
-    }
-
-    /**
-     * Assert that the session is missing the given errors.
-     *
-     * @param array<array-key, string>|string $keys
-     * @return $this
-     */
-    public function assertSessionDoesntHaveErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
-    {
-        $errors = $this->sessionErrorBag($errorBag);
-        if ($keys === []) {
-            PHPUnit::withResponse($this)->assertFalse($errors->any(), "Session bag [{$errorBag}] has unexpected errors.");
+        $actual = $this->sessionErrors($errorBag);
+        if ($errors === []) {
+            PHPUnit::withResponse($this)->assertNotEmpty($actual, "Expected validation errors in session bag [{$errorBag}].");
 
             return $this;
         }
 
-        foreach ((array) $keys as $key => $value) {
-            if (is_int($key)) {
-                PHPUnit::withResponse($this)->assertFalse($errors->has($value), "Session has unexpected error: {$value}");
-            } else {
-                PHPUnit::withResponse($this)->assertNotContains($value, $errors->get($key, $format));
-            }
+        return $this->assertValidationErrors($actual, Arr::wrap($errors), 'in session');
+    }
+
+    /**
+     * Require exactly the given fields and check each supplied message.
+     *
+     * @param array<array-key, list<string>|string>|string $errors
+     * @return $this
+     */
+    public function assertSessionHasOnlyErrors(array|string $errors, string $errorBag = 'default'): static
+    {
+        return $this->assertValidationErrors($this->sessionErrors($errorBag), Arr::wrap($errors), 'in session', only: true);
+    }
+
+    /**
+     * @param array<int, string>|string $keys
+     * @return $this
+     */
+    public function assertSessionDoesntHaveErrors(array|string $keys = [], string $errorBag = 'default'): static
+    {
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Pass the error bag with errorBag: $name. Use a session predicate for formatted messages.');
         }
 
-        return $this;
+        return $this->assertNoValidationErrors($this->sessionErrors($errorBag), Arr::wrap($keys));
     }
 
     /**
@@ -1595,19 +1510,19 @@ class TestResponse implements ArrayAccess
         return $this;
     }
 
-    private function sessionErrorBag(string $name, bool $required = false): MessageBag
+    /** @return array<array-key, array<array-key, string>> */
+    private function sessionErrors(string $name): array
     {
-        $errors = $this->session()->get('errors') ?? new ViewErrorBag;
+        $errors = $this->session()->get('errors');
+        if ($errors === null) {
+            return [];
+        }
+
         if (! $errors instanceof ViewErrorBag) {
             PHPUnit::withResponse($this)->fail('Expected a ViewErrorBag in the session.');
         }
 
-        $bag = $errors->getBag($name);
-        if ($required) {
-            PHPUnit::withResponse($this)->assertTrue($bag->any(), "Expected validation errors in session bag [{$name}].");
-        }
-
-        return $bag;
+        return array_filter($errors->getBag($name)->getMessages());
     }
 
     /**
@@ -1824,46 +1739,6 @@ class TestResponse implements ArrayAccess
     public function __isset(string $key): bool
     {
         return isset($this->baseResponse->{$key});
-    }
-
-    /**
-     * Determine if the given offset exists.
-     */
-    public function offsetExists(mixed $offset): bool
-    {
-        return $this->responseHasView()
-            ? isset($this->original->gatherData()[$offset])
-            : isset($this->json()[$offset]);
-    }
-
-    /**
-     * Get the value for a given offset.
-     */
-    public function offsetGet(mixed $offset): mixed
-    {
-        return $this->responseHasView()
-            ? $this->viewData($offset)
-            : $this->json()[$offset];
-    }
-
-    /**
-     * Set the value at the given offset.
-     *
-     * @throws LogicException
-     */
-    public function offsetSet(mixed $offset, mixed $value): void
-    {
-        throw new LogicException('Response data may not be mutated using array access.');
-    }
-
-    /**
-     * Unset the value at the given offset.
-     *
-     * @throws LogicException
-     */
-    public function offsetUnset(mixed $offset): void
-    {
-        throw new LogicException('Response data may not be mutated using array access.');
     }
 
     /**

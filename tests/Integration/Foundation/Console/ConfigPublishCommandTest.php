@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation\Console;
 
+use Closure;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
@@ -119,13 +120,15 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
         $name = 'app';
         $destination = $this->app->configPath("{$name}.php");
 
-        // app.php should already exist in the test app
-        if (! is_file($destination)) {
-            $this->markTestSkipped('app.php does not exist in test config directory.');
-        }
+        $this->preserveConfigFile($name);
+        file_put_contents($destination, 'custom configuration');
 
         $this->artisan('config:publish', ['name' => $name])
+            ->assertSuccessful()
+            ->assertOutputMissing('ERROR')
             ->assertOutputContains("The '{$name}' configuration file already exists.");
+
+        $this->assertSame('custom configuration', file_get_contents($destination));
     }
 
     public function testItOverwritesExistingConfigWithForce(): void
@@ -133,11 +136,8 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
         $name = 'app';
         $destination = $this->app->configPath("{$name}.php");
 
-        if (! is_file($destination)) {
-            $this->markTestSkipped('app.php does not exist in test config directory.');
-        }
-
         $this->preserveConfigFile($name);
+        file_put_contents($destination, 'custom configuration');
 
         $this->artisan('config:publish', ['name' => $name, '--force' => true])
             ->assertSuccessful()
@@ -189,7 +189,7 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$source}].");
-        $files->expects('get')->with($source)->throws($readException);
+        $files->expects('copy')->with($source, Argument::type('string'))->throws($readException);
         $this->app->instance('files', $files);
         $tester = $this->commandTester();
 
@@ -215,8 +215,8 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 
         $files = Double::for(new Filesystem)->passthru();
         $publicationException = new RuntimeException('Unable to publish configuration file.');
-        $files->expects('replace')
-            ->with($destination, Argument::type('string'), 0640)
+        $files->expects('replaceUsing')
+            ->with($destination, Argument::type(Closure::class), 0640)
             ->throws($publicationException);
         $this->app->instance('files', $files);
         $tester = $this->commandTester();

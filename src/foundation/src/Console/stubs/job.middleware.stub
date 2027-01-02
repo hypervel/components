@@ -6,15 +6,13 @@ namespace {{ namespace }};
 
 use Closure;
 
-class {{ class }}
+final class {{ class }}
 {
     /**
-     * Process the queued job.
-     *
      * @param  Closure(object): void  $next
      */
     public function handle(object $job, Closure $next): void
     {
-        $next($job);
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

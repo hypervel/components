@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Reverb\Console\Commands;
 
 use Dotenv\Dotenv;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Reverb\ReverbServiceProvider;
 use Hypervel\Support\Facades\ParallelTesting;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
@@ -77,6 +79,19 @@ class InstallCommandTest extends TestCase
         $this->assertSame('8080', $variables['VITE_REVERB_PORT']);
         $this->assertSame('http', $variables['VITE_REVERB_SCHEME']);
         $this->assertSame('reverb', $variables['BROADCAST_CONNECTION']);
+    }
+
+    public function testFailedPublicationLeavesTheEnvironmentUntouched(): void
+    {
+        $path = $this->envDirectory . '/.env';
+        file_put_contents($path, 'BROADCAST_CONNECTION=log');
+        $this->app->make(ProviderRegistrations::class)->publish(ReverbServiceProvider::class, [
+            $this->envDirectory . '/missing.php' => $this->app->configPath('reverb.php'),
+        ], 'reverb-config');
+
+        $this->artisan('reverb:install')->assertFailed();
+
+        $this->assertSame('BROADCAST_CONNECTION=log', file_get_contents($path));
     }
 
     public function testDecliningDriverPromptPreservesExistingBroadcastConnection(): void

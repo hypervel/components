@@ -75,15 +75,15 @@ final class ComposerLockIsFresh extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file($this->app->basePath('composer.json'))) {
+        if (! is_file($this->app->projectPath('composer.json'))) {
             return $this->skip('composer-missing');
         }
 
-        if (! is_file($this->app->basePath('composer.lock'))) {
+        if (! is_file($this->app->projectPath('composer.lock'))) {
             return $this->fail('lock-missing')->fixable(EnvironmentMode::Local);
         }
 
-        $process = $this->processes->path($this->app->basePath())->run([
+        $process = $this->processes->path($this->app->projectPath())->run([
             ...$this->composer->findComposer(),
             'validate',
             '--check-lock',
@@ -132,7 +132,7 @@ final class ComposerLockIsFresh extends Diagnostic implements Fixable
             default => throw new LogicException("Unexpected composer.lock result [{$result->code}]."),
         };
 
-        $process = $this->processes->path($this->app->basePath())->forever()->run([
+        $process = $this->processes->path($this->app->projectPath())->forever()->run([
             ...$this->composer->findComposer(),
             ...$arguments,
             '--no-interaction',

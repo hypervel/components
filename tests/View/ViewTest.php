@@ -28,6 +28,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+
 class ViewTest extends TestCase
 {
     use VerifiesDoubles;
@@ -266,6 +268,8 @@ class ViewTest extends TestCase
     public function testWithErrors(): void
     {
         $view = $this->getView();
+        $shared = (new ViewErrorBag)->put('profile', new MessageBag(['name' => 'Required']));
+        $view->getFactory()->allows('shared')->with('errors')->returns($shared);
         $errors = ['foo' => 'bar', 'qu' => 'ux'];
         $this->assertSame($view, $view->withErrors($errors));
         $this->assertInstanceOf(ViewErrorBag::class, $view->errors);
@@ -280,6 +284,9 @@ class ViewTest extends TestCase
         $foo = $view->errors->getBag('default')->get('foo');
         $this->assertSame('baz', $foo[0]);
         $this->assertSame($view, $view->withErrors(new MessageBag($data), 'login'));
+        $this->assertSame(['baz'], $view->errors->getBag('default')->get('foo'));
+        $this->assertSame(['Required'], $view->errors->getBag('profile')->get('name'));
+        $this->assertSame(['profile'], array_keys($shared->getBags()));
         $foo = $view->errors->getBag('login')->get('foo');
         $this->assertSame('baz', $foo[0]);
     }

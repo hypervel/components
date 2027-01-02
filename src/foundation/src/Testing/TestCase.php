@@ -10,6 +10,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\BootProviders;
+use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Testing\Attributes\UnitTest;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithAuthentication;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
@@ -26,6 +27,7 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithTime;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Foundation\Testing\Concerns\RunTestsInCoroutine;
+use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Testing\Concerns\InteractsWithMockery;
 use Hypervel\Testing\ParallelTesting;
 use ReflectionMethod;
@@ -79,19 +81,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      */
     protected function refreshApplication(): void
     {
-        // Boot callbacks can save the new application's exception handler.
-        $this->forgetOriginalBindings();
         $this->app = $this->createApplication();
-    }
-
-    /**
-     * Discard services saved by test helpers for the previous application.
-     */
-    private function forgetOriginalBindings(): void
-    {
-        $this->originalExceptionHandler = null;
-        $this->originalVite = null;
-        $this->originalDeferredCallbacksCollection = null;
     }
 
     /**
@@ -102,7 +92,11 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         /** @var Application $app */
         $app = require Application::inferBasePath() . '/bootstrap/app.php';
 
-        $this->prepareApplicationForCachedState($app);
+        $this->prepareTestApplication($app);
+
+        $app->afterBootstrapping(LoadConfiguration::class, static function (ApplicationContract $app): void {
+            $app->make(ParallelTesting::class)->configureCompiledViews();
+        });
 
         // Parallel setup provisions the database only once. A replacement app still needs the worker name before providers boot.
         if (isset($this->app, $this->traitsUsedByTest[InteractsWithParallelDatabase::class])
@@ -128,28 +122,11 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         return $app;
     }
 
-    /**
-     * Prepare the application to reuse cached test state.
-     */
-    protected function prepareApplicationForCachedState(ApplicationContract $app): void
+    protected function prepareTestApplication(ApplicationContract $app): void
     {
-        $this->traitsUsedByTest ??= class_uses_recursive(static::class);
-
-        if (isset(CachedState::$cachedConfig, $this->traitsUsedByTest[WithCachedConfig::class])) {
-            $this->markConfigCached($app); // @phpstan-ignore method.notFound (provided by WithCachedConfig, checked above)
-        }
-
-        if (isset(CachedState::$cachedRoutes, $this->traitsUsedByTest[WithCachedRoutes::class])) {
-            $this->markRoutesCached($app); // @phpstan-ignore method.notFound (provided by WithCachedRoutes, checked above)
-        }
-
-        if (isset(CachedState::$cachedEvents, $this->traitsUsedByTest[WithCachedEvents::class])) {
-            $this->markEventsCached(); // @phpstan-ignore method.notFound (provided by WithCachedEvents, checked above)
-        }
-
-        if (isset(CachedState::$cachedCommands, $this->traitsUsedByTest[WithCachedCommands::class])) {
-            $this->markCommandsCached($app); // @phpstan-ignore method.notFound (provided by WithCachedCommands, checked above)
-        }
+        $app->registered(static function (ApplicationContract $app): void {
+            $app->scoped(DeferredCallbackCollection::class, TestDeferredCallbackCollection::class);
+        });
     }
 
     /**

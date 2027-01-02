@@ -6,23 +6,7 @@ namespace {{ namespace }};
 
 use Hypervel\Mcp\Server;
 
-class {{ class }} extends Server
+final class {{ class }} extends Server
 {
     protected string $name = '{{ serverDisplayName }}';
-
-    protected string $version = '0.0.1';
-
-    protected string $instructions = 'Instructions describing how to use the server and its features.';
-
-    protected array $tools = [
-        //
-    ];
-
-    protected array $resources = [
-        //
-    ];
-
-    protected array $prompts = [
-        //
-    ];
 }

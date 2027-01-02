@@ -76,10 +76,15 @@ If your application will also offer a stateless API, you may enable API routing 
 php artisan install:api
 ```
 
-The `install:api` command installs [Hypervel Sanctum](/docs/{{version}}/sanctum), which provides a robust, yet simple API token authentication guard which can be used to authenticate third-party API consumers, SPAs, or mobile applications. In addition, the `install:api` command creates the `routes/api.php` file:
+The command installs [Sanctum](/docs/{{version}}/sanctum) by default. Use `--passport` for [Passport](/docs/{{version}}/passport). It keeps an existing `routes/api.php` unless you pass `--force`. It adds the `api` argument to `withRouting()` in `bootstrap/app.php` unless already configured.
+
+If the installer cannot edit your builder, it leaves the route file in place. Use named arguments and add `api: __DIR__ . '/../routes/api.php'` to `withRouting()`. Move custom routes from `using` to `then` before adding `api`. The `then` callback receives the application after the standard routes load. Rerun the command to finish installation.
+
+The installer adds this route to a new `routes/api.php` with Sanctum. With `--passport`, the middleware is `auth:passport`.
 
 ```php
 use Hypervel\Http\Request;
+use Hypervel\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -275,7 +280,7 @@ use Hypervel\Support\Facades\Route;
 )
 ```
 
-Or, you may even take complete control over route registration by providing a `using` closure to the `withRouting` method. When this argument is passed, no HTTP routes will be registered by the framework and you are responsible for manually registering all routes:
+Set all route options in a single `withRouting()` call. Pass `using` to register the application's HTTP routes yourself. Combining `using` with `web`, `api`, `health` or `then` throws `InvalidArgumentException`. You can still supply `commands` and `channels`. Every route file you specify must exist.
 
 ```php
 use Hypervel\Support\Facades\Route;

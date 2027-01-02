@@ -338,10 +338,12 @@ class Mailable implements MailableContract, Renderable
     protected function buildView(): array|string
     {
         if (isset($this->html)) {
-            return array_filter([
-                'html' => new HtmlString($this->html),
-                'text' => $this->textView ?? null,
-            ]);
+            $view = ['html' => new HtmlString($this->html)];
+            if ($this->textView !== null && $this->textView !== '') {
+                $view['text'] = $this->textView;
+            }
+
+            return $view;
         }
 
         if (isset($this->markdown)) {
@@ -514,13 +516,14 @@ class Mailable implements MailableContract, Renderable
      */
     protected function buildSubject(Message $message): static
     {
-        if ($this->subject) {
-            $message->subject($this->subject);
-        } else {
-            $message->subject(Str::title(Str::snake(class_basename($this), ' ')));
-        }
+        $message->subject($this->resolvedSubject());
 
         return $this;
+    }
+
+    private function resolvedSubject(): string
+    {
+        return $this->subject !== '' ? $this->subject : Str::title(Str::snake(class_basename($this), ' '));
     }
 
     /**
@@ -1341,8 +1344,7 @@ class Mailable implements MailableContract, Renderable
     {
         $this->renderForAssertions();
 
-        // Rendering already hydrates the envelope; use the same fallback as buildSubject().
-        $actualSubject = $this->subject ?: Str::title(Str::snake(class_basename($this), ' '));
+        $actualSubject = $this->resolvedSubject();
 
         PHPUnit::assertTrue(
             $actualSubject === $subject,
@@ -1637,7 +1639,7 @@ class Mailable implements MailableContract, Renderable
 
             $text ??= $view['text'] ?? '';
 
-            if (! empty($text) && ! $text instanceof Htmlable) {
+            if ($text !== '' && ! $text instanceof Htmlable) {
                 $text = $mailer->render(
                     $text,
                     $this->buildViewData()
@@ -1711,7 +1713,7 @@ class Mailable implements MailableContract, Renderable
             }
         }
 
-        if ($envelope->subject) {
+        if ($envelope->subject !== null && $envelope->subject !== '') {
             $this->subject($envelope->subject);
         }
 
@@ -1739,23 +1741,23 @@ class Mailable implements MailableContract, Renderable
 
         $content = $this->content();
 
-        if ($content->view) {
+        if ($content->view !== null && $content->view !== '') {
             $this->view($content->view);
         }
 
-        if ($content->html) {
+        if ($content->html !== null && $content->html !== '') {
             $this->view($content->html);
         }
 
-        if ($content->text) {
+        if ($content->text !== null && $content->text !== '') {
             $this->text($content->text);
         }
 
-        if ($content->markdown) {
+        if ($content->markdown !== null && $content->markdown !== '') {
             $this->markdown($content->markdown);
         }
 
-        if ($content->htmlString) {
+        if ($content->htmlString !== null && $content->htmlString !== '') {
             $this->html($content->htmlString);
         }
 

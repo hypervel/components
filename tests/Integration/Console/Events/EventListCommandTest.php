@@ -18,14 +18,14 @@ use function json_encode;
 
 class EventListCommandTest extends \Hypervel\Testbench\TestCase
 {
-    public $dispatcher;
+    private Dispatcher $dispatcher;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->dispatcher = new Dispatcher;
-        EventListCommand::resolveEventsUsing(fn () => $this->dispatcher);
+        $this->app->instance('events', $this->dispatcher);
     }
 
     public function testDisplayEmptyList(): void
@@ -211,13 +211,6 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->artisan(EventListCommand::class, [$option => '', '--json' => true])
             ->assertFailed()
             ->assertOutputContains("The {$option} option requires a value.");
-    }
-
-    protected function tearDown(): void
-    {
-        EventListCommand::resolveEventsUsing(null);
-
-        parent::tearDown();
     }
 }
 

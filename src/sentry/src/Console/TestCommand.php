@@ -6,6 +6,7 @@ namespace Hypervel\Sentry\Console;
 
 use Exception;
 use Hypervel\Console\Command;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Sentry\SentryConfig;
 use Hypervel\Sentry\Version;
 use Hypervel\Support\Str;
@@ -24,6 +25,7 @@ use Throwable;
 use function array_merge;
 use function count;
 use function error_reporting;
+use function Hypervel\Support\artisan_binary;
 use function in_array;
 use function str_starts_with;
 
@@ -90,7 +92,7 @@ class TestCommand extends Command
             'before_send' => fn (Event $event): Event => $this->markPackageFramesInApp($event),
             // We include this file as "in-app" so that the events generated have something to show
             'in_app_include' => [__DIR__],
-            'in_app_exclude' => [base_path('artisan'), base_path('vendor')],
+            'in_app_exclude' => [artisan_binary($this->hypervel->projectPath()), $this->hypervel->make(PackageManifest::class)->resolvedVendorPath()],
             'traces_sample_rate' => 1.0,
         ];
 

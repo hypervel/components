@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Console;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\Composer;
 use Hypervel\Testing\ConsoleInput;
-use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use Hypervel\Tests\Saloon\TestCase;
 use LogicException;
@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
 use function dirname;
+use function json_decode;
+use function json_encode;
+use function symlink;
 
 class GeneratorCommandsTest extends TestCase
 {
@@ -67,6 +70,21 @@ class GeneratorCommandsTest extends TestCase
         $this->assertStringContainsString('declare(strict_types=1);', $contents);
     }
 
+    public function testDefaultIntegrationPathThroughASymlinkUsesTheAppNamespace(): void
+    {
+        $alias = base_path('linked-app');
+        symlink(app_path(), $alias);
+        $this->generatedFiles[] = $alias;
+        $this->app->useAppPath($alias);
+        config()->set('saloon.integrations_path', app_path('Http/Integrations'));
+
+        $this->artisan('saloon:connector', ['integration' => 'Stripe', 'name' => 'StripeConnector'])
+            ->assertSuccessful();
+
+        $contents = $this->generatedFile(base_path('app/Http/Integrations/Stripe/StripeConnector.php'));
+        $this->assertStringContainsString('namespace App\Http\Integrations\Stripe;', $contents);
+    }
+
     public function testOAuthConnectorUsesTheImmutableOAuthStub(): void
     {
         $this->artisan('saloon:connector', [
@@ -114,14 +132,14 @@ class GeneratorCommandsTest extends TestCase
 
     public function testMissingArgumentsArePromptedWithExistingIntegrations(): void
     {
-        $integrationsPath = ParallelTesting::tempDir('SaloonGeneratorCommandsTest');
+        $integrationsPath = app_path('PromptIntegrations');
         $files = new Filesystem;
         $files->deleteDirectory($integrationsPath);
         $files->ensureDirectoryExists($integrationsPath . '/GitHub');
         $files->ensureDirectoryExists($integrationsPath . '/Stripe');
         $this->generatedDirectories[] = $integrationsPath;
         config()->set('saloon.integrations_path', $integrationsPath);
-        config()->set('saloon.integrations_namespace', 'Domain\Integrations');
+        config()->set('saloon.integrations_namespace', 'App\PromptIntegrations');
 
         $input = (new ConsoleInput)
             ->choice('What is the related integration?', 'Stripe', ['GitHub', 'Stripe'])
@@ -137,7 +155,7 @@ class GeneratorCommandsTest extends TestCase
 
         $contents = $this->generatedFile($integrationsPath . '/Stripe/Requests/CreatePayment.php');
 
-        $this->assertStringContainsString('namespace Domain\Integrations\Stripe\Requests;', $contents);
+        $this->assertStringContainsString('namespace App\PromptIntegrations\Stripe\Requests;', $contents);
         $this->assertStringContainsString('protected Method $method = Method::POST;', $contents);
     }
 
@@ -162,8 +180,24 @@ class GeneratorCommandsTest extends TestCase
         }
     }
 
-    public function testConfiguredPathAndNamespaceAreIndependentDefaults(): void
+    public function testCustomIntegrationDirectoryUsesItsComposerNamespace(): void
     {
+        $files = new Filesystem;
+        $manifest = base_path('composer.json');
+        $original = $files->get($manifest);
+        $loader = Composer::getLoader();
+        $this->beforeApplicationDestroyed(static function () use ($files, $manifest, $original, $loader): void {
+            Composer::setLoader($loader);
+            $files->put($manifest, $original);
+        });
+        $composer = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+        $composer['autoload']['psr-4']['Domain\Integrations\\'] = 'domains/integrations/';
+        $files->put($manifest, json_encode($composer, JSON_THROW_ON_ERROR));
+        $custom = clone $loader;
+        $custom->addPsr4('Domain\Integrations\\', base_path('domains/integrations'));
+        Composer::setLoader($custom);
+        $this->generatedDirectories[] = base_path('domains/integrations');
+
         config()->set('saloon.integrations_path', base_path('domains/integrations'));
         config()->set('saloon.integrations_namespace', 'Domain\Integrations');
 
@@ -247,42 +281,32 @@ class GeneratorCommandsTest extends TestCase
         ];
     }
 
-    public function testCommandOptionsOverrideConfiguredPathAndNamespace(): void
+    public function testFullClassOverridesIntegrationDefaults(): void
     {
-        config()->set('saloon.integrations_path', base_path('ignored/integrations'));
-        config()->set('saloon.integrations_namespace', 'Ignored\Integrations');
-
-        $targetPath = base_path('generated');
-
         $this->artisan('saloon:response', [
             'integration' => 'Stripe',
-            'name' => 'StripeResponse',
-            '--target-path' => $targetPath,
-            '--target-namespace' => 'Domain\Responses',
+            'name' => 'App\Responses\StripeResponse',
             '--no-interaction' => true,
         ])->assertSuccessful();
 
-        $contents = $this->generatedFile($targetPath . '/StripeResponse.php');
-
-        $this->assertStringContainsString('namespace Domain\Responses;', $contents);
+        $contents = $this->generatedFile(app_path('Responses/StripeResponse.php'));
+        $this->assertStringContainsString('namespace App\Responses;', $contents);
     }
 
-    public function testTargetNamespaceDoesNotChangeTheConfiguredPath(): void
+    public function testMismatchedNamespaceAndDirectoryAreRejected(): void
     {
-        config()->set('saloon.integrations_path', base_path('domains/integrations'));
+        config()->set('saloon.integrations_path', app_path('Integrations'));
+        config()->set('saloon.integrations_namespace', 'App\Integrations\Other');
 
         $this->artisan('saloon:request', [
             'integration' => 'Stripe',
             'name' => 'Payments/CreatePayment',
             '--method' => 'POST',
-            '--target-namespace' => 'Domain\StripeRequests',
             '--no-interaction' => true,
-        ])->assertSuccessful();
+        ])->assertFailed()->assertOutputContains('saloon.integrations_namespace');
 
-        $path = base_path('domains/integrations/Stripe/Requests/Payments/CreatePayment.php');
-        $contents = $this->generatedFile($path);
-
-        $this->assertStringContainsString('namespace Domain\StripeRequests\Payments;', $contents);
+        $this->assertFileDoesNotExist(app_path('Integrations/Other/Stripe/Requests/Payments/CreatePayment.php'));
+        $this->assertFileDoesNotExist(app_path('Integrations/Stripe/Requests/Payments/CreatePayment.php'));
     }
 
     public function testPublishedStubOverridesThePackageStub(): void

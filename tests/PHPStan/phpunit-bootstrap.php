@@ -9,18 +9,23 @@ use App\Role;
 use App\User;
 use Composer\Autoload\ClassLoader;
 use Hypervel\ClickHouse\ClickHouseServiceProvider;
-use Hypervel\Console\Application;
-use Hypervel\Container\Container;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\Relation;
-use Hypervel\Filesystem\Filesystem;
-use Hypervel\Foundation\Console\ClosureCommand;
+use Hypervel\Foundation\Application;
+use Hypervel\Foundation\Bootstrap\LoadConfiguration;
+use Hypervel\Foundation\Bootstrap\RegisterProviders;
+use Hypervel\Foundation\Configuration\ApplicationEntry;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Foundation\Providers\ModulesServiceProvider;
 use Hypervel\NestedSet\NestedSetServiceProvider;
+use Hypervel\PHPStan\ApplicationResolver;
+use Hypervel\PHPStan\Support\EnvironmentSnapshot;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Testbench\Bootstrapper;
+use Hypervel\Testing\PackageRuntime;
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
+use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\ConfigFixtureServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\OverlappingConfigServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Console\WithArgumentCommand;
@@ -28,48 +33,55 @@ use Hypervel\Tests\PHPStan\Fixtures\Console\WithoutArgumentCommand;
 
 require_once __DIR__ . '/../bootstrap.php';
 
-// The Testbench skeleton declares these namespaces, but the components autoloader does not map them.
 /** @var ClassLoader $loader */
 $loader = require __DIR__ . '/../../vendor/autoload.php';
 $loader->addPsr4('App\\', __DIR__ . '/application/app/');
 $loader->addPsr4('Database\Factories\\', __DIR__ . '/application/database/factories/');
 $loader->addPsr4('Database\Migrations\\', __DIR__ . '/application/database/migrations/');
 
-// The analyzed application is this process's disposable Testbench runtime copy, so
-// its resources become the fixture application's before it boots.
-Bootstrapper::bootstrap();
-
-$filesystem = new Filesystem;
-
-foreach (['app/Console/Commands', 'database/migrations', 'database/schema', 'lang', 'resources/views'] as $directory) {
-    $filesystem->deleteDirectory(BASE_PATH . '/' . $directory);
-    $filesystem->copyDirectory(__DIR__ . '/application/' . $directory, BASE_PATH . '/' . $directory);
+EnvironmentSnapshot::capture();
+$entry = ApplicationEntry::discover();
+$app = $entry->create(PackageRuntime::temporary());
+// Application examples must live outside the project's exempt tests directory.
+foreach (['app/AppInternalsUsage.php', 'app/AppUsesApp.php', 'tables/AppQueriesModuleTables.php'] as $fixture) {
+    copy(__DIR__ . '/Fixtures/Rules/Modules/' . $fixture, $app->path(basename($fixture)));
 }
 
-// Fixture config files replace the skeleton's files of the same name; the rest stay.
-$filesystem->copyDirectory(__DIR__ . '/application/config', BASE_PATH . '/config');
-$filesystem->copyDirectory(__DIR__ . '/Fixtures/Config/application', BASE_PATH . '/config');
-
-// Registered only as a provider would, in this order, which the command lookup tests rely on.
-Application::starting(static function (Application $artisan): void {
-    $artisan->resolveCommands([WithoutArgumentCommand::class, WithArgumentCommand::class]);
-    $artisan->resolve(new ClosureCommand('lookup:closure', static function (): void {}));
+$kernel = $app->make(Kernel::class);
+$kernel->addCommandPaths([__DIR__ . '/application/app/Console/Commands']);
+$kernel->addCommands([WithoutArgumentCommand::class, WithArgumentCommand::class]);
+$kernel->command('lookup:closure', static function (): void {});
+$app->useDatabasePath(__DIR__ . '/application/database');
+$app->useLangPath(__DIR__ . '/application/lang');
+$app->afterBootstrapping(LoadConfiguration::class, static function (Application $app): void {
+    $app->make('config')->set([
+        'view.paths' => [__DIR__ . '/application/resources/views'],
+        'database.default' => 'testing',
+        'database.connections.testing' => ['driver' => 'sqlite', 'database' => ':memory:'],
+    ]);
+    $app->make(PackageManifest::class)->ignorePackageDiscoveriesFrom(['hypervel/components']);
 });
 
-// Testbench points the users provider at the shared workbench User model unless
-// AUTH_MODEL names one, which would override the fixture auth configuration.
-$_SERVER['AUTH_MODEL'] = $_ENV['AUTH_MODEL'] = 'App\User';
+$app->useConfigPath(__DIR__ . '/application/config');
+$app->make(RegisterProviders::class)->merge([
+    BillingServiceProvider::class,
+    NestedSetServiceProvider::class,
+    ClickHouseServiceProvider::class,
+    ConfigFixtureServiceProvider::class,
+    OverlappingConfigServiceProvider::class,
+], null);
 
-// Boot the analyzed application before any test, so its error and exception handlers
-// stay out of PHPUnit's per-test handler checks.
-require_once __DIR__ . '/../../src/phpstan/bootstrap.php';
+ApplicationResolver::boot($app, $entry);
+$migrator = $app->make('migrator');
+$migrator->path(dirname(__DIR__, 2) . '/src/testbench/hypervel/migrations');
+$migrator->path(dirname(__DIR__, 2) . '/src/testbench/workbench/database/migrations');
 
 // Register the shared fixture modules and their resources (views, Blade components,
 // translations, and migrations) on the booted analyzer application.
 $fixtureModules = ModuleFixtures::registry();
-Container::getInstance()->instance(ModuleRegistry::class, $fixtureModules);
+$app->instance(ModuleRegistry::class, $fixtureModules);
 
-if (($modulesProvider = Container::getInstance()->getProvider(ModulesServiceProvider::class)) instanceof ModulesServiceProvider) {
+if (($modulesProvider = $app->getProvider(ModulesServiceProvider::class)) instanceof ModulesServiceProvider) {
     foreach ($fixtureModules->all() as $module) {
         $modulesProvider->registerResources($module);
     }
@@ -83,11 +95,4 @@ User::resolveRelationUsing('untypedAccounts', static fn (User $user) => $user->h
 // loadMorph() reads by class first and MorphTo by alias first.
 Relation::morphMap(['post' => Post::class, Group::class => Role::class]);
 
-// First-party schema macros and package providers used by the fixtures.
 SearchableSchema::register();
-Container::getInstance()->register(NestedSetServiceProvider::class);
-Container::getInstance()->register(ClickHouseServiceProvider::class);
-
-// Package configuration sources, which the config analysis reads from the loaded providers.
-Container::getInstance()->register(ConfigFixtureServiceProvider::class);
-Container::getInstance()->register(OverlappingConfigServiceProvider::class);

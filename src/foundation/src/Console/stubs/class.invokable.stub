@@ -4,21 +4,10 @@ declare(strict_types=1);
 
 namespace {{ namespace }};
 
-class {{ class }}
+final class {{ class }}
 {
-    /**
-     * Create a new class instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
-     * Invoke the class instance.
-     */
     public function __invoke(): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

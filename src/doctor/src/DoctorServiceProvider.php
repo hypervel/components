@@ -48,6 +48,7 @@ use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\PhpRuntime;
 use Hypervel\Foundation\Application;
 use Hypervel\Routing\Router;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 
 class DoctorServiceProvider extends ServiceProvider
@@ -133,6 +134,8 @@ class DoctorServiceProvider extends ServiceProvider
                 DiagnosticMakeCommand::class,
                 DoctorCommand::class,
             ]);
+
+            $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/Console/stubs');
 
             $this->publishes([
                 __DIR__ . '/../config/doctor.php' => $this->app->configPath('doctor.php'),

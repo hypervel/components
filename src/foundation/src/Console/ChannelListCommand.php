@@ -156,11 +156,9 @@ class ChannelListCommand extends Command
     {
         $channelCountText = 'Showing [' . $channels->count() . '] private channels';
 
-        $offset = $terminalWidth - mb_strlen($channelCountText) - 2;
+        $spaces = str_repeat(' ', max(0, $terminalWidth - mb_strlen($channelCountText) - 2));
 
-        $spaces = str_repeat(' ', $offset);
-
-        return $spaces . '<fg=blue;options=bold>Showing [' . $channels->count() . '] private channels</>';
+        return $spaces . "<fg=blue;options=bold>{$channelCountText}</>";
     }
 
     /**

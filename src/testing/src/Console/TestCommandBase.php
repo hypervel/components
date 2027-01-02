@@ -12,6 +12,7 @@ use Dotenv\Store\StoreBuilder;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Composer;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
 use Hypervel\Testing\Coverage;
@@ -36,6 +37,7 @@ use function class_exists;
 use function dirname;
 use function getmypid;
 use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 use function in_array;
@@ -218,9 +220,10 @@ abstract class TestCommandBase extends Command
      */
     protected function binary(): array
     {
+        $vendor = Composer::vendorPath($this->basePath());
         $runner = $this->option('parallel')
-            ? $this->basePath('vendor', 'brianium', 'paratest', 'bin', 'paratest')
-            : $this->basePath('vendor', 'phpunit', 'phpunit', 'phpunit');
+            ? $vendor . '/brianium/paratest/bin/paratest'
+            : $vendor . '/phpunit/phpunit/phpunit';
 
         return PHP_SAPI === 'phpdbg' ? [PHP_BINARY, '-qrr', $runner] : [PHP_BINARY, $runner];
     }
@@ -429,6 +432,7 @@ abstract class TestCommandBase extends Command
         return $this->baseEnvironmentVariables()
             ->merge([
                 'HYPERVEL_PARALLEL_TESTING' => 1,
+                'HYPERVEL_PARALLEL_TESTING_PROJECT_PATH' => $this->basePath(),
                 'HYPERVEL_PARALLEL_TESTING_RECREATE_DATABASES' => $this->option('recreate-databases'),
                 'HYPERVEL_PARALLEL_TESTING_DROP_DATABASES' => $this->option('drop-databases'),
                 'HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES' => $this->option('without-databases'),
@@ -524,7 +528,7 @@ abstract class TestCommandBase extends Command
      */
     protected function basePath(string ...$paths): string
     {
-        return $this->hypervel->basePath(join_paths(null, ...$paths));
+        return join_paths($this->hypervel->projectPath(), ...$paths);
     }
 
     /**
@@ -636,7 +640,7 @@ abstract class TestCommandBase extends Command
 
         $tests = [];
 
-        foreach (glob(glob_quote($directory) . DIRECTORY_SEPARATOR . 'profile-*.json') ?: [] as $path) {
+        foreach (glob_paths(glob_quote($directory) . DIRECTORY_SEPARATOR . 'profile-*.json') as $path) {
             /** @var array<int, array{name: string, duration: float}> $workerTests */
             $workerTests = json_decode((string) file_get_contents($path), associative: true, flags: JSON_THROW_ON_ERROR);
             $tests = array_merge($tests, $workerTests);

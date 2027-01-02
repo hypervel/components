@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
-use Hypervel\Horizon\SupervisorCommandString;
 use Hypervel\Horizon\SupervisorOptions;
-use Hypervel\Horizon\WorkerCommandString;
-use Hypervel\Support\ProcessUtils;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use Symfony\Component\Process\Process;
 
@@ -67,11 +64,9 @@ class SupervisorOptionsTest extends IntegrationTestCase
             autoScalingStrategy: $value,
         );
 
-        SupervisorCommandString::$command = WorkerCommandString::$command = '@php -r '
-            . ProcessUtils::escapeArgument('echo json_encode(array_slice($argv, 1));') . ' --';
-
-        $supervisor = json_decode(Process::fromShellCommandline($options->toSupervisorCommand())->mustRun()->getOutput(), true);
-        $worker = json_decode(Process::fromShellCommandline($options->toWorkerCommand())->mustRun()->getOutput(), true);
+        $directory = __DIR__ . '/../Fixtures/Arguments';
+        $supervisor = json_decode(Process::fromShellCommandline($options->toSupervisorCommand(), $directory)->mustRun()->getOutput(), true);
+        $worker = json_decode(Process::fromShellCommandline($options->toWorkerCommand(), $directory)->mustRun()->getOutput(), true);
 
         $this->assertCount(21, $supervisor);
         $this->assertSame([$value, $value, "--workers-name={$value}", "--balance={$value}"], array_slice($supervisor, 0, 4));

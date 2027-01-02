@@ -59,7 +59,7 @@ class NoAppDependenciesInModulesExtensionTest extends ModuleBoundaryTestCase
 
     public function testApplicationCodeUsingApplicationClassesIsAllowed(): void
     {
-        $errors = $this->runAnalyser($this->fixturesPath() . '/app/AppUsesApp.php');
+        $errors = $this->runAnalyser(app_path('AppUsesApp.php'));
 
         $this->assertSame([], $errors);
     }

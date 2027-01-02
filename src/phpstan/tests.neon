@@ -11,6 +11,7 @@ rules:
     - Hypervel\PHPStan\Rules\RemovedClassReferenceRule
     - Hypervel\PHPStan\Rules\RemovedClassRule
     - Hypervel\PHPStan\Rules\RemovedMethodRule
+    - Hypervel\PHPStan\Rules\ObjectOffsetAccessRule
     - PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule
 
 services:
@@ -39,6 +40,7 @@ services:
                 - hypervel.extraArguments
                 - hypervel.removedClass
                 - hypervel.removedMethod
+                - hypervel.objectOffsetAccess
                 - method.resultDiscarded
         tags:
             - phpstan.ignoreErrorExtension

@@ -139,8 +139,6 @@ class EventWatcher extends Watcher
     {
         return str_starts_with($eventName, 'Hypervel\\')
             || str_starts_with($eventName, 'eloquent')
-            || str_starts_with($eventName, 'bootstrapped')
-            || str_starts_with($eventName, 'bootstrapping')
             || str_starts_with($eventName, 'creating')
             || str_starts_with($eventName, 'composing');
     }

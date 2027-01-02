@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Providers;
 
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Modules\Module;
@@ -14,7 +14,7 @@ use Hypervel\View\Compilers\BladeCompiler;
 use LogicException;
 
 use function basename;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function is_dir;
 use function is_file;
@@ -35,7 +35,7 @@ class ModulesServiceProvider extends ServiceProvider
         $owners = [];
 
         foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
-            foreach (glob(glob_quote($module->path('config')) . '/*.php') ?: [] as $file) {
+            foreach (glob_paths(glob_quote($module->path('config')) . '/*.php') as $file) {
                 $key = basename($file, '.php');
 
                 if (isset($owners[$key])) {
@@ -148,11 +148,12 @@ class ModulesServiceProvider extends ServiceProvider
             return;
         }
 
-        RouteServiceProvider::beforeLoadingRoutes(static function (Router $router) use ($api, $web): void {
+        $routing = $this->app->make(Routing::class);
+        $routing->beforeLoadingRoutes(static function (Router $router) use ($api, $web, $routing): void {
             foreach ($api as $name => $path) {
                 $router->group([
                     'middleware' => 'api',
-                    'prefix' => RouteServiceProvider::apiPrefix(),
+                    'prefix' => $routing->apiPrefix,
                     '_module' => $name,
                 ], $path);
             }

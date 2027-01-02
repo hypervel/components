@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Console\ConsoleApplicationTest;
 
-use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Console\Kernel;
@@ -16,14 +15,9 @@ class ConsoleApplicationTest extends TestCase
 {
     protected function setUp(): void
     {
-        Artisan::starting(function ($artisan) {
-            $artisan->resolveCommands([
-                FooCommand::class,
-                ZondaCommand::class,
-            ]);
-        });
-
         parent::setUp();
+
+        $this->app->make(Kernel::class)->addCommands([FooCommand::class, ZondaCommand::class]);
     }
 
     public function testArtisanCallUsingCommandName(): void

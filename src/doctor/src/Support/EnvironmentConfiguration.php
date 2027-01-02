@@ -8,8 +8,8 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Process\Factory as ProcessFactory;
-use Hypervel\Support\DotenvManager;
 
+use function Hypervel\Support\artisan_binary;
 use function is_file;
 use function json_decode;
 
@@ -28,15 +28,15 @@ final readonly class EnvironmentConfiguration
     public function refresh(string $key, bool|string $expected): ?string
     {
         $cachePath = $this->app->getCachedConfigPath();
-        $arguments = [PHP_BINARY, 'artisan'];
+        $arguments = [PHP_BINARY, artisan_binary()];
 
         $environment = EnvironmentDetector::startupEnvironmentOption();
         if ($environment !== null) {
             $arguments[] = '--env=' . $environment;
         }
 
-        $process = $this->processes->path($this->app->basePath())
-            ->env(['APP_CONFIG_CACHE' => $cachePath] + DotenvManager::freshProcessEnvironment());
+        $process = $this->processes->path($this->app->projectPath())
+            ->env(['APP_CONFIG_CACHE' => $cachePath] + EnvironmentDetector::freshCommandEnvironment($this->app));
 
         if (is_file($cachePath)
             && ! (clone $process)->forever()->run([...$arguments, 'config:cache'])->successful()) {

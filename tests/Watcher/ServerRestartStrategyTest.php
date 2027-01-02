@@ -14,6 +14,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -65,10 +66,11 @@ class ServerRestartStrategyTest extends TestCase
         new ServerRestartStrategy($this->app, new NullOutput);
     }
 
-    public function testServerCommandPreservesEveryArgumentLiterally(): void
+    #[TestWith(["artisan script'$(ignored)", true])]
+    #[TestWith(['/tmp/package root/vendor/bin/hypervel', false])]
+    public function testServerCommandPreservesEveryArgumentLiterally(string $script, bool $relative): void
     {
         $bin = "/tmp/php binary'$(ignored)";
-        $script = "artisan script'$(ignored)";
         $arguments = ['serve', '--host=example value', "--name=a'b", '$(ignored)'];
 
         $this->app->instance('config', new Repository([
@@ -83,7 +85,7 @@ class ServerRestartStrategyTest extends TestCase
             }
         };
 
-        $this->assertSame([$bin, base_path($script), ...$arguments], $strategy->commandForTest());
+        $this->assertSame([$bin, $relative ? base_path($script) : $script, ...$arguments], $strategy->commandForTest());
     }
 
     public function testConstructorRejectsAnEmptyExecutablePath(): void

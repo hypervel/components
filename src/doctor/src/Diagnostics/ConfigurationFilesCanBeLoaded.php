@@ -58,7 +58,7 @@ final class ConfigurationFilesCanBeLoaded extends Diagnostic
             }
         }
 
-        $basePrefix = $this->app->basePath() . DIRECTORY_SEPARATOR;
+        $projectPrefix = $this->app->projectPath() . DIRECTORY_SEPARATOR;
 
         foreach ($this->modules->enabled() as $module) {
             if (! $module->local || ! is_dir($moduleConfigPath = $module->path('config'))) {
@@ -67,7 +67,7 @@ final class ConfigurationFilesCanBeLoaded extends Diagnostic
 
             foreach (Finder::create()->files()->depth(0)->name('*.php')->in($moduleConfigPath)->sortByName() as $file) {
                 $pathname = $file->getPathname();
-                $files[Str::replaceStart($basePrefix, '', $pathname)] = $pathname;
+                $files[Str::replaceStart($projectPrefix, '', $pathname)] = $pathname;
             }
         }
 

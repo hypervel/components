@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing;
 
-use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\Assert as PHPUnit;
@@ -27,27 +26,12 @@ class TestComponent implements Stringable
     }
 
     /**
-     * The original component.
-     *
-     * @var TComponent
-     */
-    public Component $component;
-
-    /**
-     * The rendered component contents.
-     */
-    protected string $rendered;
-
-    /**
-     * Create a new test component instance.
-     *
      * @param TComponent $component
      */
-    public function __construct(Component $component, ViewContract $view)
-    {
-        $this->component = $component;
-
-        $this->rendered = $view->render();
+    public function __construct(
+        public readonly Component $component,
+        protected readonly string $rendered,
+    ) {
     }
 
     /**

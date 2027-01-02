@@ -32,7 +32,7 @@ class InterfaceMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return __DIR__ . '/stubs/interface.stub';
+        return $this->paths()->stub(__DIR__ . '/stubs/interface.stub');
     }
 
     /**

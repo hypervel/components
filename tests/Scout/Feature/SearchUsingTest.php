@@ -70,7 +70,7 @@ class SearchUsingTest extends TestCase
     {
         $model = new BookmarkWithSearchUsing;
         $grammar = $model->getConnection()->getQueryGrammar();
-        $like = $model->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $like = $model->getConnection()->getDriverName() === 'pgsql' ? '::text ilike' : ' like';
         $bookmarks = $grammar->wrapTable('bookmarks');
         $chirps = $grammar->wrapTable('chirps');
         $label = $grammar->wrap('bookmarks.label');
@@ -80,7 +80,7 @@ class SearchUsingTest extends TestCase
 
         BookmarkWithSearchUsing::search('hypervel')->query(function ($builder) use ($bookmarks, $chirps, $label, $chirpId, $id, $content, $like): void {
             $this->assertSame(
-                "select * from {$bookmarks} where ({$label} {$like} ? or exists (select * from {$chirps} where ({$chirpId} = {$id}) and (({$content} {$like} ?))))",
+                "select * from {$bookmarks} where ({$label}{$like} ? escape '!' or exists (select * from {$chirps} where ({$chirpId} = {$id}) and (({$content}{$like} ? escape '!'))))",
                 $builder->toSql(),
             );
         })->get();

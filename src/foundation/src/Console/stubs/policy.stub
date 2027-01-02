@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace {{ namespace }};
 
-use Hypervel\Auth\Access\Response;
 use {{ namespacedModel }};
 use {{ namespacedUserModel }};
 
-class {{ class }}
+final class {{ class }}
 {
     /**
      * Determine whether the user can view any models.

@@ -71,7 +71,7 @@ class DatabaseEngineTest extends TestCase
     {
         SearchableModel::search('Taylor')->query(function (EloquentBuilder $builder): void {
             $this->assertSame(
-                'select * from "searchable_models" where ("searchable_models"."title" like ? or "searchable_models"."body" like ?)',
+                'select * from "searchable_models" where ("searchable_models"."title" like ? escape \'!\' or "searchable_models"."body" like ? escape \'!\')',
                 $builder->toSql()
             );
         })->get();
@@ -81,7 +81,7 @@ class DatabaseEngineTest extends TestCase
     {
         SearchableModel::search('1')->query(function (EloquentBuilder $builder): void {
             $this->assertSame(
-                'select * from "searchable_models" where ("searchable_models"."id" = ? or "searchable_models"."title" like ? or "searchable_models"."body" like ?)',
+                'select * from "searchable_models" where ("searchable_models"."id" = ? or "searchable_models"."title" like ? escape \'!\' or "searchable_models"."body" like ? escape \'!\')',
                 $builder->toSql()
             );
         })->get();
@@ -137,7 +137,7 @@ class DatabaseEngineTest extends TestCase
 
         $model::search('30')->query(function (EloquentBuilder $builder): void {
             $this->assertSame(
-                'select * from "scout_through_models" where ("scout_through_models"."id" = ? or "scout_through_models"."intermediate_id" = ? or "scout_through_models"."title" like ?)',
+                'select * from "scout_through_models" where ("scout_through_models"."id" = ? or "scout_through_models"."intermediate_id" = ? or "scout_through_models"."title" like ? escape \'!\')',
                 $builder->toSql()
             );
         })->get();
@@ -332,7 +332,7 @@ class DatabaseEngineTest extends TestCase
 
         $model::search('30')->query(function (EloquentBuilder $builder): void {
             $this->assertSame(
-                'select "scout_through_models".* from "scout_through_models" inner join "searchable_models" on "searchable_models"."id" = "scout_through_models"."intermediate_id" where ("scout_through_models"."intermediate_id" = ? or "searchable_models"."id" like ? or "scout_through_models"."title" like ?)',
+                'select "scout_through_models".* from "scout_through_models" inner join "searchable_models" on "searchable_models"."id" = "scout_through_models"."intermediate_id" where ("scout_through_models"."intermediate_id" = ? or "searchable_models"."id" like ? escape \'!\' or "scout_through_models"."title" like ? escape \'!\')',
                 $builder->toSql()
             );
         })->get();

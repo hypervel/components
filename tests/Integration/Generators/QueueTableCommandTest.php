@@ -44,7 +44,7 @@ class QueueTableCommandTest extends TestCase
         $this->artisan(TableCommand::class, ['--module' => 'shop'])->assertExitCode(0);
 
         $this->assertCount(1, glob($module->path('database/migrations/*_create_jobs_table.php')));
-        $this->assertMigrationFileDoesNotExists('create_jobs_table.php');
+        $this->assertMigrationFileNotExists('create_jobs_table.php');
 
         $this->artisan(TableCommand::class, ['--module' => 'shop'])
             ->assertOutputContains('Migration already exists.')

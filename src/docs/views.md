@@ -172,7 +172,7 @@ View::addNamespace('admin', resource_path('views/admin'));
 return view('admin::dashboard');
 ```
 
-You may also use `addLocation` or `prependLocation` to register additional view paths, `prependNamespace` or `replaceNamespace` to control how namespaced view paths are searched, `addExtension` to map another file extension to a view engine, and `flushFinderCache` to clear the view finder's located-view cache.
+You may also use `addLocation` or `prependLocation` to register additional view paths, `prependNamespace` or `replaceNamespace` to control how namespaced view paths are searched, `addExtension` to map another file extension to a view engine, and `$factory->getFinder()->flush()` on `Hypervel\View\Factory` to clear cached view paths.
 
 > [!WARNING]
 > View paths, namespaces, extensions, and finder caches are shared for the life of the worker. Register or clear them during application boot or tests, not inside request-specific code.

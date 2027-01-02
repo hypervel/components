@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Exception;
+use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Horizon\AutoScaler;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
@@ -13,12 +14,10 @@ use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\Events\SupervisorLooped;
 use Hypervel\Horizon\Events\WorkerProcessRestarting;
 use Hypervel\Horizon\MasterSupervisor;
-use Hypervel\Horizon\PhpBinary;
 use Hypervel\Horizon\ProcessPool;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Horizon\SupervisorCommands\Scale;
 use Hypervel\Horizon\SupervisorOptions;
-use Hypervel\Horizon\WorkerCommandString;
 use Hypervel\Horizon\WorkerProcess;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
@@ -57,7 +56,7 @@ class SupervisorTest extends IntegrationTestCase
     {
         parent::setUp();
 
-        $this->phpBinary = PhpBinary::path();
+        $this->phpBinary = ConsoleApplication::phpBinary();
         $this->supervisor = null;
     }
 
@@ -87,7 +86,7 @@ class SupervisorTest extends IntegrationTestCase
 
         $host = MasterSupervisor::name();
         $this->assertSame(
-            "exec {$this->phpBinary} worker.php 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='default' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
+            "exec {$this->phpBinary} 'artisan' horizon:work 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='default' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
             $supervisor->processes()[0]->getCommandLine()
         );
     }
@@ -135,12 +134,12 @@ class SupervisorTest extends IntegrationTestCase
         $host = MasterSupervisor::name();
 
         $this->assertSame(
-            "exec {$this->phpBinary} worker.php 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='first' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
+            "exec {$this->phpBinary} 'artisan' horizon:work 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='first' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
             $supervisor->processes()[0]->getCommandLine()
         );
 
         $this->assertSame(
-            "exec {$this->phpBinary} worker.php 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='second' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
+            "exec {$this->phpBinary} 'artisan' horizon:work 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='second' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
             $supervisor->processes()[1]->getCommandLine()
         );
     }
@@ -157,12 +156,12 @@ class SupervisorTest extends IntegrationTestCase
         $host = MasterSupervisor::name();
 
         $this->assertSame(
-            "exec {$this->phpBinary} worker.php 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='first,second' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
+            "exec {$this->phpBinary} 'artisan' horizon:work 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='first,second' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
             $supervisor->processes()[0]->getCommandLine()
         );
 
         $this->assertSame(
-            "exec {$this->phpBinary} worker.php 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='first,second' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
+            "exec {$this->phpBinary} 'artisan' horizon:work 'redis' --name='default' --supervisor='{$host}:name' --backoff='0' --max-time=0 --max-jobs=0 --memory=128 --queue='first,second' --sleep=3 --timeout=60 --tries=0 --rest=0 --concurrency=1",
             $supervisor->processes()[1]->getCommandLine()
         );
     }
@@ -188,9 +187,9 @@ class SupervisorTest extends IntegrationTestCase
 
     public function testSupervisorMonitorsWorkerProcesses(): void
     {
-        $this->supervisor = $supervisor = new Supervisor($this->supervisorOptions());
-        // Force underlying worker to fail...
-        WorkerCommandString::$command = 'php wrong.php';
+        $options = $this->supervisorOptions();
+        $options->directory = __DIR__; // No artisan script, so the worker exits immediately.
+        $this->supervisor = $supervisor = new Supervisor($options);
 
         // Start the supervisor...
         $supervisor->scale(1);
@@ -670,10 +669,10 @@ class SupervisorTest extends IntegrationTestCase
      */
     public function supervisorOptions(): SupervisorOptions
     {
-        return tap(new SupervisorOptions(MasterSupervisor::name() . ':name', 'redis'), function ($options) {
-            $options->directory = realpath(__DIR__ . '/../Fixtures');
-            WorkerCommandString::$command = 'exec ' . $this->phpBinary . ' worker.php';
-        });
+        $options = new SupervisorOptions(MasterSupervisor::name() . ':name', 'redis');
+        $options->directory = realpath(__DIR__ . '/../Fixtures');
+
+        return $options;
     }
 
     /**

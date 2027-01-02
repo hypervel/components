@@ -23,7 +23,7 @@ class ConfigCompositionTest extends ResultCacheTestCase
     public function testApplicationAnalysisTypesMergedPackageFiles(): void
     {
         $applicationPath = $this->copyApplication();
-        (new Filesystem)->copyDirectory(__DIR__ . '/Fixtures/Config/application', $applicationPath . '/config');
+        (new Filesystem)->copyDirectory(__DIR__ . '/application/config', $applicationPath . '/config');
 
         // Each assertType() call that does not hold is reported.
         $this->assertSame([], $this->diagnostics($this->analyse($applicationPath), 0));
@@ -32,7 +32,7 @@ class ConfigCompositionTest extends ResultCacheTestCase
     public function testModuleConfigsComposeWithApplicationOverridesAndAllowEnvOnlyInConfigFiles(): void
     {
         $applicationPath = $this->copyApplication();
-        (new Filesystem)->copyDirectory(__DIR__ . '/Fixtures/Config/application', $applicationPath . '/config');
+        (new Filesystem)->copyDirectory(__DIR__ . '/application/config', $applicationPath . '/config');
 
         mkdir($applicationPath . '/vendor/composer', 0777, true);
         mkdir($applicationPath . '/modules/blog/config', 0777, true);

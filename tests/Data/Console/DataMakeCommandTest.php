@@ -53,11 +53,10 @@ class DataMakeCommandTest extends TestCase
         $this->assertStringContainsString('class TeamData extends Data', $suffixed);
     }
 
-    public function testNamespaceAndSuffixOptionsOverrideTheConfiguredDefaults(): void
+    public function testFullClassNameAndSuffixOverrideTheConfiguredDefaults(): void
     {
         $this->artisan('make:data', [
-            'name' => 'Invoice',
-            '--target-namespace' => 'App\Transfer',
+            'name' => 'App\Transfer\Invoice',
             '--suffix' => 'Dto',
             '--no-interaction' => true,
         ])->assertSuccessful();
@@ -128,7 +127,8 @@ class DataMakeCommandTest extends TestCase
         (new Filesystem)->put($path, 'sentinel');
 
         $this->artisan('make:data', $arguments)
-            ->assertOutputContains('Data already exists.');
+            ->assertOutputContains('Data [app/Data/ExistingData.php] already exists.')
+            ->assertFailed();
         $this->assertSame('sentinel', (new Filesystem)->get($path));
 
         $this->artisan('make:data', [

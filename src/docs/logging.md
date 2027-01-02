@@ -247,7 +247,7 @@ use App\Models\User;
 use Hypervel\Support\Facades\Log;
 use Hypervel\View\View;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Show the profile for the given user.

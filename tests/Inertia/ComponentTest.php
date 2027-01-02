@@ -34,7 +34,7 @@ class ComponentTest extends TestCase
         $state = InertiaState::current();
         $state->page = $data['page'] ?? [];
 
-        return Blade::render($contents, $data, true);
+        return Blade::renderUncached($contents, $data);
     }
 
     /**

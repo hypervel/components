@@ -58,7 +58,7 @@ final class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file($this->app->basePath('composer.json'))) {
+        if (! is_file($this->app->projectPath('composer.json'))) {
             return $this->skip('composer-missing');
         }
 
@@ -66,7 +66,7 @@ final class ComposerAutoloadIsValid extends Diagnostic implements Fixable
             return $this->skip('dependencies-missing');
         }
 
-        $process = $this->processes->path($this->app->basePath())->run([
+        $process = $this->processes->path($this->app->projectPath())->run([
             ...$this->composer->findComposer(),
             'dump-autoload',
             '--dry-run',
@@ -91,7 +91,7 @@ final class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     public function fix(DiagnosticResult $result): FixResult
     {
-        $process = $this->processes->path($this->app->basePath())->forever()->run([
+        $process = $this->processes->path($this->app->projectPath())->forever()->run([
             ...$this->composer->findComposer(),
             'dump-autoload',
             $this->autoloadOptimizationOption(),

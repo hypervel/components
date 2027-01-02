@@ -19,6 +19,8 @@ use function array_map;
 use function array_values;
 use function count;
 use function debug_backtrace;
+use function escapeshellarg;
+use function Hypervel\Support\artisan_binary;
 use function in_array;
 use function realpath;
 use function str_starts_with;
@@ -115,14 +117,15 @@ class DevCommands
     #[BootOnly]
     public static function registerDefaults(): void
     {
-        if (! app()->runningInConsole()) {
+        $application = app();
+        if (! $application->runningInConsole()) {
             return;
         }
 
         // Watcher owns the Swoole server process and restarts it after file changes.
         self::artisan('watch', 'server');
         self::artisan('queue:listen --tries=1 --timeout=0', 'queue');
-        if (File::exists(base_path('package.json'))) {
+        if (File::exists($application->projectPath('package.json'))) {
             self::node('dev', 'vite');
         }
     }
@@ -164,7 +167,10 @@ class DevCommands
     #[BootOnly]
     public static function artisan(string $command, ?string $name = null): DevCommand
     {
-        return self::register("php artisan {$command}", $name ?? DevCommand::nameFromCommand($command));
+        $binary = artisan_binary();
+        $script = $binary === 'artisan' ? $binary : escapeshellarg($binary);
+
+        return self::register("php {$script} {$command}", $name ?? DevCommand::nameFromCommand($command));
     }
 
     /**
@@ -423,7 +429,9 @@ class DevCommands
      */
     protected static function resolvePriority(array $trace): int
     {
-        $vendorPath = realpath(base_path('vendor')) ?: base_path('vendor');
+        $application = app();
+        $vendorPath = $application->make(PackageManifest::class)->resolvedVendorPath();
+        $entry = artisan_binary($application->projectPath());
 
         foreach ($trace as $frame) {
             $file = $frame['file'] ?? null;
@@ -441,7 +449,7 @@ class DevCommands
                 $file = (new ReflectionClass($class))->getFileName();
             }
 
-            if (! $file || $file === base_path('artisan')) {
+            if (! $file || $file === $entry) {
                 continue;
             }
 

@@ -60,7 +60,12 @@ trait CallsCommands
     {
         $arguments['command'] = $command;
 
-        $command = $this->resolveCommand($command);
+        return $this->runResolvedCommand($this->resolveCommand($command), $arguments, $output);
+    }
+
+    /** @param array<array-key, mixed> $arguments */
+    protected function runResolvedCommand(SymfonyCommand $command, array $arguments, OutputInterface $output): int
+    {
         $input = $this->createInputFromArguments($arguments);
         $result = $command instanceof Command
             ? $command->run($input, $output)

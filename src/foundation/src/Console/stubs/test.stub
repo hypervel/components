@@ -4,19 +4,12 @@ declare(strict_types=1);
 
 namespace {{ namespace }};
 
-use Hypervel\Foundation\Testing\RefreshDatabase;
-use Hypervel\Foundation\Testing\WithFaker;
-use Tests\TestCase;
+use {{ testCase }};
 
-class {{ class }} extends TestCase
+final class {{ class }} extends TestCase
 {
-    /**
-     * A basic feature test example.
-     */
-    public function test_example(): void
+    public function testExample(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->fail('Replace this failure with assertions for the expected behavior.');
     }
 }

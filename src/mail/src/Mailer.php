@@ -208,16 +208,13 @@ class Mailer implements MailerContract, MailQueueContract
      */
     public function render(array|Closure|string $view, array $data = []): string
     {
-        // First we need to parse the view, which could either be a string or an array
-        // containing both an HTML and plain text versions of the view which should
-        // be used when sending an e-mail. We will extract both of them out here.
         [$view, $plain] = $this->parseView($view);
 
         $data['message'] = $this->createMessage();
 
         return $this->replaceEmbeddedAttachments(
             // @phpstan-ignore argument.type (a view to render has an HTML or text part)
-            $this->renderView($view ?: $plain, $data),
+            $this->renderView($view === null || $view === '' ? $plain : $view, $data),
             $data['message']->getSymfonyMessage()->getAttachments()
         );
     }
@@ -362,11 +359,13 @@ class Mailer implements MailerContract, MailQueueContract
     protected function addContent(Message $message, Closure|Htmlable|string|null $view, Closure|Htmlable|string|null $plain, ?string $raw, array $data = []): void
     {
         if (isset($view)) {
-            $message->html($this->renderView($view, $data) ?: ' ');
+            $html = $this->renderView($view, $data);
+            $message->html($html === '' ? ' ' : $html);
         }
 
         if (isset($plain)) {
-            $message->text($this->renderView($plain, $data) ?: ' ');
+            $text = $this->renderView($plain, $data);
+            $message->text($text === '' ? ' ' : $text);
         }
 
         if (isset($raw)) {

@@ -60,11 +60,11 @@ final class ComposerAuditPasses extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file($this->app->basePath('composer.lock'))) {
+        if (! is_file($this->app->projectPath('composer.lock'))) {
             return $this->skip('lock-missing');
         }
 
-        $process = $this->processes->path($this->app->basePath())->timeout(10)->run([
+        $process = $this->processes->path($this->app->projectPath())->timeout(10)->run([
             ...$this->composer->findComposer(),
             'audit',
             '--format=json',

@@ -9,9 +9,11 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Testbench\Attributes\WithCachedViews;
 use Hypervel\Testbench\Concerns\WithWorkbench;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
 use function Hypervel\Testbench\workbench_path;
 use function realpath;
 
@@ -27,6 +29,22 @@ class WithCachedViewsTest extends TestCase
         tap($app->make('config'), function (ConfigRepository $config) {
             $config->set('view.paths', [workbench_path('resources', 'views')]);
         });
+
+        $app->make('view')->getEngineResolver()->resolve('blade');
+        $app->make('blade.compiler')->getCompiledPath('early');
+    }
+
+    public function testEarlyCompilerUsesTheWorkerDirectoryAcrossRefresh(): void
+    {
+        $testing = $this->app->make(ParallelTesting::class);
+        $directory = config('view.compiled');
+        if ($testing->inParallel()) {
+            $this->assertStringEndsWith('/test_' . $testing->token(), $directory);
+        }
+        $this->assertSame($directory, dirname($this->app->make('blade.compiler')->getCompiledPath('early')));
+
+        $this->refreshApplication();
+        $this->assertSame($directory, dirname($this->app->make('blade.compiler')->getCompiledPath('early')));
     }
 
     #[Test]

@@ -8,7 +8,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Image\Drivers\GdDriver;
 use Hypervel\Image\ImageManager;
 use Hypervel\Image\ImageServiceProvider;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
@@ -33,7 +33,7 @@ class ImageServiceProviderTest extends TestCase
     {
         $this->assertSame([
             dirname(__DIR__, 2) . '/src/image/config/images.php' => config_path('images.php'),
-        ], ServiceProvider::pathsToPublish(ImageServiceProvider::class, 'image-config'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(ImageServiceProvider::class, 'image-config'));
     }
 
     #[RequiresPhpExtension('gd')]

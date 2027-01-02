@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Saloon\Console\Commands;
 
 use Hypervel\Console\Command;
+use Hypervel\Console\GeneratorPaths;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use RuntimeException;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Finder\Finder;
 
 use function basename;
@@ -105,19 +107,10 @@ class ListCommand extends Command
      */
     protected function getIntegrations(): array
     {
-        $integrationsPath = $this->config->string('saloon.integrations_path');
+        $path = Path::canonicalize($this->config->string('saloon.integrations_path'));
+        $directories = $this->hypervel->make(GeneratorPaths::class)->existingSourceDirectories($path);
 
-        if (! $this->files->isDirectory($integrationsPath)) {
-            return [];
-        }
-
-        $integrations = [];
-
-        foreach (Finder::create()->directories()->depth(0)->sortByName()->in($integrationsPath) as $integration) {
-            $integrations[] = $integration->getPathname();
-        }
-
-        return $integrations;
+        return $directories === [] ? [] : $this->files->directories($directories);
     }
 
     /**

@@ -303,6 +303,7 @@ class DevCommandTest extends TestCase
             }
         };
 
+        $command->setHypervel($this->app);
         $command->setInput(new ArrayInput($options, $command->getDefinition()));
 
         return $command;

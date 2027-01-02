@@ -131,6 +131,7 @@ class ParallelRunnerTest extends TestCase
 
         $filesystem->deleteDirectory($packagePath);
         $filesystem->makeDirectory($packagePath, 0700, true);
+        $filesystem->put($packagePath . '/console.php', '<?php declare(strict_types=1); $this->command("package:probe", fn (): int => 0);');
         $filesystem->put($packagePath . DIRECTORY_SEPARATOR . 'composer.json', json_encode([
             'name' => 'hypervel/tests-parallel-runner-fixture',
             'extra' => [

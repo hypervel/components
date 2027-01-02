@@ -59,7 +59,7 @@ final class ModulesAreInSync extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $modulesPath = $this->app->basePath(trim($this->config->string('modules.path'), '/'));
+        $modulesPath = $this->app->projectPath(trim($this->config->string('modules.path'), '/'));
         $installed = $this->manifest->modules();
         $uninstalled = $this->manifest->uninstalledModules($modulesPath);
 

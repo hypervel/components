@@ -74,7 +74,7 @@ class CallTool implements Errable, Method
         $arguments = $request->get('arguments');
         $arguments = is_array($arguments) ? $arguments : [];
 
-        foreach (MirroredParameters::fromSchema($tool->toArray()['inputSchema'] ?? [])->all() as $parameter) {
+        foreach (MirroredParameters::fromSchema($tool->inputSchema())->all() as $parameter) {
             $header = trim((string) $headers->get($parameter->header()), " \t");
             $value = $parameter->raw($arguments);
 

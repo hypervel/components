@@ -55,23 +55,13 @@ abstract class Compiler implements CompilerInterface
             ? $path
             : Str::replaceStart(rtrim($this->basePath, '/') . DIRECTORY_SEPARATOR, "\0", $path);
 
-        $compiled = $this->cachePath . '/' . hash('xxh128', 'v3' . $identity) . '.' . $this->compiledExtension;
+        $compiled = $this->cachePath . '/' . hash('xxh128', 'v5' . $identity) . '.' . $this->compiledExtension;
 
         if (count($this->compiledPaths) < self::MAX_COMPILED_PATHS) {
             $this->compiledPaths[$path] = $compiled;
         }
 
         return $compiled;
-    }
-
-    /**
-     * Forget the compiled path of a source file that will not be rendered again.
-     *
-     * @internal
-     */
-    public function forgetCompiledPath(string $path): void
-    {
-        unset($this->compiledPaths[$path]);
     }
 
     /**

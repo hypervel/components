@@ -106,9 +106,7 @@ abstract class Server
 
     protected string $version = '0.0.1';
 
-    protected string $instructions = <<<'MARKDOWN'
-        This MCP server lets AI agents interact with our Hypervel application.
-    MARKDOWN;
+    protected string $instructions = '';
 
     /**
      * @var array<int, string>

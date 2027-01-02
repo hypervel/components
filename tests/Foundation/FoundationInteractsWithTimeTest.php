@@ -99,6 +99,26 @@ class FoundationInteractsWithTimeTest extends TestCase
         $this->assertFalse(Carbon::hasTestNow());
     }
 
+    public function testNestedTravelRestoresTheOuterTime(): void
+    {
+        $this->travelTo('2024-01-01', function (string $date): void {
+            $this->assertSame('2024-01-01', $date);
+            $this->assertFalse($this->travelTo(null, static fn (): bool => Carbon::hasTestNow()));
+            $this->assertSame($date, now()->toDateString());
+
+            $failure = new RuntimeException;
+            try {
+                $this->travelTo('2024-02-01', static fn () => throw $failure);
+            } catch (RuntimeException $caught) {
+                $this->assertSame($failure, $caught);
+                $this->assertSame($date, now()->toDateString());
+                return;
+            }
+
+            $this->fail('Expected the callback to throw.');
+        });
+    }
+
     public function testFreezeTimeRestoresRealTimeWhenTheCallbackThrows(): void
     {
         $exception = new RuntimeException('callback failed');

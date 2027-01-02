@@ -33,7 +33,8 @@ class Renderer
         protected Listener $listener,
         protected HtmlErrorRenderer $htmlErrorRenderer,
         protected BladeMapper $bladeMapper,
-        protected string $basePath,
+        protected readonly string $projectPath,
+        protected readonly string $vendorPath,
         protected Redactor $redactor,
     ) {
     }
@@ -47,7 +48,7 @@ class Renderer
             $this->htmlErrorRenderer->render($throwable),
         );
 
-        $exception = new Exception($flattenException, $request, $this->listener, $this->basePath, $this->redactor);
+        $exception = new Exception($flattenException, $request, $this->listener, $this->projectPath, $this->vendorPath, $this->redactor);
 
         $exceptionAsMarkdown = $this->viewFactory->make('hypervel-exceptions-renderer::markdown', [
             'exception' => $exception,

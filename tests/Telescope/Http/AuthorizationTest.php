@@ -6,32 +6,11 @@ namespace Hypervel\Tests\Telescope\Http;
 
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Authenticatable;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Foundation\Auth\User;
-use Hypervel\Http\Request;
 use Hypervel\Telescope\Telescope;
-use Hypervel\Telescope\TelescopeApplicationServiceProvider;
 use Hypervel\Tests\Telescope\FeatureTestCase;
-
-use function array_merge;
 
 class AuthorizationTest extends FeatureTestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return array_merge(
-            parent::getPackageProviders($app),
-            [TelescopeApplicationServiceProvider::class]
-        );
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        Telescope::auth(null);
-    }
-
     public function testCleanTelescopeInstallationDeniesAccessByDefault(): void
     {
         $this->post('/telescope/telescope-api/requests')
@@ -46,20 +25,15 @@ class AuthorizationTest extends FeatureTestCase
             ->assertStatus(403);
     }
 
-    public function testDefaultGateDeniesAccessToAUserWithoutAnEmailColumn(): void
+    public function testLocalAccessDoesNotRequireACallback(): void
     {
-        $this->actingAs((new User)->newFromBuilder(['id' => 1]));
-
-        $this->post('/telescope/telescope-api/requests')
-            ->assertStatus(403);
+        $this->app->instance('env', 'local');
+        $this->post('/telescope/telescope-api/requests')->assertSuccessful();
     }
 
-    public function testGuestsGetsUnauthorizedByGate(): void
+    public function testGateDeniesGuests(): void
     {
-        Telescope::auth(function (Request $request) {
-            return $this->app->make(GateContract::class)
-                ->check('viewTelescope', [$request->user()]);
-        });
+        Telescope::auth(fn (): bool => $this->app->make(GateContract::class)->check('viewTelescope'));
 
         $this->app->make(GateContract::class)
             ->define('viewTelescope', function ($user) {
@@ -74,10 +48,7 @@ class AuthorizationTest extends FeatureTestCase
     {
         $this->actingAs(new Authenticated);
 
-        Telescope::auth(function (Request $request) {
-            return $this->app->make(GateContract::class)
-                ->check('viewTelescope', [$request->user()]);
-        });
+        Telescope::auth(fn (): bool => $this->app->make(GateContract::class)->check('viewTelescope'));
 
         $this->app->make(GateContract::class)
             ->define('viewTelescope', function (Authenticatable $user) {
@@ -90,10 +61,7 @@ class AuthorizationTest extends FeatureTestCase
 
     public function testGuestsCanBeAuthorized(): void
     {
-        Telescope::auth(function (Request $request) {
-            return $this->app->make(GateContract::class)
-                ->check('viewTelescope', [$request->user()]);
-        });
+        Telescope::auth(fn (): bool => $this->app->make(GateContract::class)->check('viewTelescope'));
 
         $this->app->make(GateContract::class)
             ->define('viewTelescope', function (?Authenticatable $user) {
@@ -127,8 +95,6 @@ class AuthorizationTest extends FeatureTestCase
 
 class Authenticated implements Authenticatable
 {
-    public $email;
-
     public function getAuthIdentifierName(): string
     {
         return 'Telescope Test';

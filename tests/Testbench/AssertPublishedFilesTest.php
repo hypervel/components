@@ -8,7 +8,9 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_diff;
@@ -36,10 +38,6 @@ class AssertPublishedFilesTest extends TestCase
             'hypervel/hypervel',
         ], 'composer.json');
 
-        $this->assertFileDoesNotContains([
-            'orchestra/workbench',
-        ], 'composer.json');
-
         $this->assertFileNotContains([
             'orchestra/workbench',
         ], 'composer.json');
@@ -50,7 +48,6 @@ class AssertPublishedFilesTest extends TestCase
     {
         $this->assertFilenameExists('composer.json');
 
-        $this->assertFilenameDoesNotExists('composer.lock');
         $this->assertFilenameNotExists('composer.lock');
     }
 
@@ -62,12 +59,26 @@ class AssertPublishedFilesTest extends TestCase
             'Schema::create(\'users\', function (Blueprint $table) {',
         ], 'testbench_create_users_table.php', directory: 'migrations');
 
-        $this->assertMigrationFileDoesNotContains([
+        $this->assertMigrationFileNotContains([
             'class TestbenchCreateUsersTable extends Migration',
         ], 'testbench_create_users_table.php', directory: 'migrations');
 
         $this->assertMigrationFileExists('0001_01_01_000000_testbench_create_users_table.php', 'migrations');
-        $this->assertMigrationFileDoesNotExists('0001_01_01_000000_create_users_table.php', 'migrations');
+        $this->assertMigrationFileNotExists('0001_01_01_000000_create_users_table.php', 'migrations');
+    }
+
+    #[TestWith([[]])]
+    #[TestWith([['']])]
+    public function testPublishedFileRequiresANonemptySubstring(array $expected): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->assertFileContains($expected, 'composer.json');
+    }
+
+    public function testNegativeMigrationCheckRequiresExpectations(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->assertMigrationFileNotContains([], 'testbench_create_users_table.php', directory: 'migrations');
     }
 
     #[Test]

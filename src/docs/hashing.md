@@ -44,7 +44,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Hash;
 
-class PasswordController extends Controller
+class PasswordController
 {
     /**
      * Update the password for the user.

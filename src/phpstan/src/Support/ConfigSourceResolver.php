@@ -13,8 +13,8 @@ use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Internal\RecursionGuard;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Testbench\Bootstrap\LoadConfigurationWithWorkbench;
 use PhpParser\ConstExprEvaluationException;
 use PhpParser\ConstExprEvaluator;
 use PhpParser\Node;
@@ -76,9 +76,8 @@ use function count;
 use function dirname;
 use function explode;
 use function function_exists;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
-use function Hypervel\Testbench\workbench_path;
 use function implode;
 use function in_array;
 use function is_array;
@@ -185,8 +184,7 @@ class ConfigSourceResolver
     /**
      * Get the application's config directories, highest priority first.
      *
-     * Configured directories replace the booted config path. Testbench's workbench
-     * config directory overlays the booted path when its config discovery is on.
+     * Configured directories replace the booted config path.
      *
      * @return list<string>
      */
@@ -204,28 +202,11 @@ class ConfigSourceResolver
     /**
      * Get the config directories the booted application loaded, highest priority first.
      *
-     * Testbench's workbench config directory overlays the config path when its config
-     * discovery is on.
-     *
      * @return list<string>
      */
     public function getBootedConfigDirectories(): array
     {
-        if ($this->bootedConfigDirectories !== null) {
-            return $this->bootedConfigDirectories;
-        }
-
-        $directories = [];
-        $bootstrapper = $this->getApplication()->make(LoadConfiguration::class);
-
-        if ($bootstrapper instanceof LoadConfigurationWithWorkbench
-            && (fn (): bool => $this->usesWorkbenchConfigFile)->call($bootstrapper)) {
-            $directories[] = workbench_path('config');
-        }
-
-        $directories[] = $this->getApplication()->configPath();
-
-        return $this->bootedConfigDirectories = array_map($this->fileHelper->normalizePath(...), $directories);
+        return $this->bootedConfigDirectories ??= [$this->fileHelper->normalizePath($this->getApplication()->configPath())];
     }
 
     /**
@@ -444,7 +425,7 @@ class ConfigSourceResolver
 
         $configDirectory = $this->fileHelper->normalizePath($app->configPath());
 
-        foreach (ServiceProvider::pathsToPublish() as $source => $target) {
+        foreach ($app->make(ProviderRegistrations::class)->pathsToPublish() as $source => $target) {
             $target = $this->fileHelper->normalizePath($target);
 
             if ($target !== $configDirectory && ! str_starts_with($target, $configDirectory . DIRECTORY_SEPARATOR)) {
@@ -496,7 +477,7 @@ class ConfigSourceResolver
                 $configPath = $module->path('config');
                 $packageDirectories[] = $this->fileHelper->normalizePath($configPath);
 
-                foreach (glob(glob_quote($configPath) . '/*.php') ?: [] as $file) {
+                foreach (glob_paths(glob_quote($configPath) . '/*.php') as $file) {
                     $normalized = $this->fileHelper->normalizePath($file);
                     $mergedFiles[] = $normalized;
                     $merges[] = [

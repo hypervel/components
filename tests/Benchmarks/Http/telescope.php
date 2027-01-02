@@ -58,7 +58,7 @@ try {
     $event = new RequestHandled($request, new Response('ok'));
     $redactor = $application->make(Redactor::class);
     $requestWatcher = new RequestWatcher($redactor);
-    $queryWatcher = new QueryWatcher($redactor, ['ignore_paths' => [__FILE__]]);
+    $queryWatcher = $application->make(QueryWatcher::class)->setOptions(['ignore_paths' => [__FILE__]]);
     $caller = (new ReflectionMethod($queryWatcher, 'getCallerFromStackTrace'))->getClosure($queryWatcher);
     $ignore = (new ReflectionMethod(EventWatcher::class, 'shouldIgnore'))->getClosure(new EventWatcher($redactor));
     $method = (new ReflectionMethod($requestWatcher, 'shouldIgnoreHttpMethod'))->getClosure($requestWatcher);

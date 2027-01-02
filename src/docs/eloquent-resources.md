@@ -30,7 +30,7 @@ Of course, you may always convert Eloquent models or collections to JSON using t
 <a name="generating-resources"></a>
 ## Generating Resources
 
-To generate a resource class, you may use the `make:resource` Artisan command. By default, resources will be placed in the `app/Http/Resources` directory of your application. Resources extend the `Hypervel\Http\Resources\Json\JsonResource` class:
+Generate a `JsonResource` in `app/Http/Resources`. Replace the exception in `toArray()` with the fields your API exposes. Returning the entire model can expose new columns and loaded relationships without a change to the resource.
 
 ```shell
 php artisan make:resource UserResource
@@ -39,15 +39,13 @@ php artisan make:resource UserResource
 <a name="generating-resource-collections"></a>
 #### Resource Collections
 
-In addition to generating resources that transform individual models, you may generate resources that are responsible for transforming collections of models. This allows your JSON responses to include links and other meta information that is relevant to an entire collection of a given resource.
-
-To create a resource collection, you should use the `--collection` flag when creating the resource. Or, including the word `Collection` in the resource name will indicate to Hypervel that it should create a collection resource. Collection resources extend the `Hypervel\Http\Resources\Json\ResourceCollection` class:
+Use `UserResource::collection($users)` to apply the same fields to each item. Generate a dedicated collection when you need [collection metadata](#adding-meta-data). Pass the existing item resource with `--collects`. For JSON:API, use the item resource’s `collection()` method.
 
 ```shell
-php artisan make:resource User --collection
-
-php artisan make:resource UserCollection
+php artisan make:resource UserCollection --collects=UserResource
 ```
+
+The generated class declares [`$collects`](#customizing-the-underlying-resource-class) explicitly. Select fields in the item’s `toArray()` method. Only JSON:API resources support an `$attributes` list.
 
 <a name="concept-overview"></a>
 ## Concept Overview
@@ -186,7 +184,7 @@ return User::all()->toResourceCollection(CustomUserCollection::class);
 By default, resource collections do not allow any addition of custom meta data that may need to be returned with your collection. If you would like to customize the resource collection response, you may create a dedicated resource to represent the collection:
 
 ```shell
-php artisan make:resource UserCollection
+php artisan make:resource UserCollection --collects=UserResource
 ```
 
 Once the resource collection class has been generated, you may easily define any meta data that should be included with the response:
@@ -199,8 +197,10 @@ namespace App\Http\Resources;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-class UserCollection extends ResourceCollection
+final class UserCollection extends ResourceCollection
 {
+    public ?string $collects = UserResource::class;
+
     /**
      * Transform the resource collection into an array.
      *
@@ -275,9 +275,7 @@ return UserResource::collection(User::all()->keyBy->id)->preserveKeys();
 <a name="customizing-the-underlying-resource-class"></a>
 #### Customizing the Underlying Resource Class
 
-Typically, the `$this->collection` property of a resource collection is automatically populated with the result of mapping each item of the collection to its singular resource class. The singular resource class is assumed to be the collection's class name without the trailing `Collection` portion of the class name. In addition, depending on your personal preference, the singular resource class may or may not be suffixed with `Resource`.
-
-For example, `UserCollection` will attempt to map each user to a `UserResource`. To use a different resource, define the `$collects` property on the collection.
+Declare the resource for each item in `$collects`. Without it, `UserCollection` looks for `User` and then `UserResource` in its own namespace. If neither exists, the collection serializes the items directly.
 
 ```php
 <?php
@@ -391,8 +389,10 @@ namespace App\Http\Resources;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-class UserCollection extends ResourceCollection
+final class UserCollection extends ResourceCollection
 {
+    public ?string $collects = UserResource::class;
+
     /**
      * Transform the resource collection into an array.
      *
@@ -885,8 +885,10 @@ namespace App\Http\Resources;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-class UserCollection extends ResourceCollection
+final class UserCollection extends ResourceCollection
 {
+    public ?string $collects = UserResource::class;
+
     /**
      * Transform the resource collection into an array.
      *
@@ -944,7 +946,7 @@ To generate a JSON:API resource, use the `make:resource` Artisan command with th
 php artisan make:resource PostResource --json-api
 ```
 
-The generated class will extend `Hypervel\Http\Resources\JsonApi\JsonApiResource` and include `$attributes` and `$relationships` properties for you to define:
+The generated `$attributes` list starts empty. Add only the fields clients may read. Declare [relationships](#defining-jsonapi-relationships) separately if clients can request them.
 
 ```php
 <?php
@@ -955,21 +957,10 @@ namespace App\Http\Resources;
 
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 
-class PostResource extends JsonApiResource
+final class PostResource extends JsonApiResource
 {
-    /**
-     * The resource's attributes.
-     */
-    public array $attributes = [
-        // ...
-    ];
-
-    /**
-     * The resource's relationships.
-     */
-    public array $relationships = [
-        // ...
-    ];
+    /** @var list<string> */
+    public array $attributes = ['title', 'body'];
 }
 ```
 
@@ -1042,7 +1033,7 @@ JsonApiResource::configure(
 <a name="defining-jsonapi-attributes"></a>
 ### Defining Attributes
 
-By default, a resource uses its model's serialized attributes, excluding `id`, `type`, and declared relationship names. There are two ways to explicitly define which attributes are included in your JSON:API resource.
+If you omit both `$attributes` and a custom `toAttributes()`, Hypervel uses the model’s serialized attributes except `id`, `type` and declared relationship names. Keep the generated list to control which fields clients may read.
 
 The simplest approach is to define an `$attributes` property on your resource. You may list attribute names as values, which will be read directly from the underlying model:
 

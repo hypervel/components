@@ -18,14 +18,9 @@ use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\HttpServer\Events\ResponseSent;
 use Hypervel\Routing\Router;
-use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\Store;
-use Hypervel\Support\MessageBag;
-use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\LoggedExceptionCollection;
-use Hypervel\Testing\TestResponse;
-use PHPUnit\Framework\AssertionFailedError;
 use ReflectionMethod;
 use SensitiveParameter;
 
@@ -490,145 +485,6 @@ class MakesHttpRequestsTest extends TestCase
 
         $stored = json_decode($this->app->make('session')->driver()->getHandler()->read(session()->getId()), true);
         $this->assertSame('Hypervel', $stored['team']);
-    }
-
-    public function testAssertSessionHasErrors(): void
-    {
-        $this->app->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-
-        $store->put('errors', $errorBag = new ViewErrorBag);
-
-        $errorBag->put('default', new MessageBag([
-            'foo' => [
-                'foo is required',
-            ],
-        ]));
-
-        $response = TestResponse::fromBaseResponse(new Response);
-
-        $response->assertSessionHasErrors(['foo']);
-    }
-
-    public function testAssertJsonSerializedSessionHasErrors(): void
-    {
-        $handler = new ArraySessionHandler(1);
-        $store = new Store('test-session', $handler, serialization: 'json');
-
-        $store->put('errors', $errorBag = new ViewErrorBag);
-
-        $errorBag->put('default', new MessageBag([
-            'foo' => [
-                'foo is required',
-            ],
-        ]));
-
-        $store->save();
-
-        $store = new Store('test-session', $handler, $store->getId(), 'json');
-        $store->start();
-        $this->app->instance('session.store', $store);
-
-        $response = TestResponse::fromBaseResponse(new Response);
-
-        $response->assertSessionHasErrors(['foo']);
-    }
-
-    public function testAssertSessionDoesntHaveErrors(): void
-    {
-        $this->expectException(AssertionFailedError::class);
-
-        $this->app->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-
-        $store->put('errors', $errorBag = new ViewErrorBag);
-
-        $errorBag->put('default', new MessageBag([
-            'foo' => [
-                'foo is required',
-            ],
-        ]));
-
-        $response = TestResponse::fromBaseResponse(new Response);
-
-        $response->assertSessionDoesntHaveErrors(['foo']);
-    }
-
-    public function testAssertSessionHasNoErrors(): void
-    {
-        $this->app->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-
-        $store->put('errors', $errorBag = new ViewErrorBag);
-
-        $errorBag->put('default', new MessageBag([
-            'foo' => [
-                'foo is required',
-            ],
-        ]));
-
-        $errorBag->put('some-other-bag', new MessageBag([
-            'bar' => [
-                'bar is required',
-            ],
-        ]));
-
-        $response = TestResponse::fromBaseResponse(new Response);
-        $caughtException = null;
-
-        try {
-            $response->assertSessionHasNoErrors();
-        } catch (AssertionFailedError $exception) {
-            $caughtException = $exception;
-        }
-
-        $this->assertInstanceOf(AssertionFailedError::class, $caughtException);
-        $this->assertStringContainsString('foo is required', $caughtException->getMessage());
-        $this->assertStringContainsString('bar is required', $caughtException->getMessage());
-    }
-
-    public function testAssertSessionHas(): void
-    {
-        $this->app->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-
-        $store->put('foo', 'value');
-        $store->put('bar', 'value');
-
-        $response = TestResponse::fromBaseResponse(new Response);
-
-        $response->assertSessionHas('foo');
-        $response->assertSessionHas('bar');
-        $response->assertSessionHas(['foo', 'bar']);
-    }
-
-    public function testAssertSessionMissing(): void
-    {
-        $this->expectException(AssertionFailedError::class);
-
-        $this->app->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-
-        $store->put('foo', 'value');
-
-        $response = TestResponse::fromBaseResponse(new Response);
-        $response->assertSessionMissing('foo');
-    }
-
-    public function testAssertSessionHasInput(): void
-    {
-        $this->app->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-
-        $store->put('_old_input', [
-            'foo' => 'value',
-            'bar' => 'value',
-        ]);
-
-        $response = TestResponse::fromBaseResponse(new Response);
-
-        $response->assertSessionHasInput('foo');
-        $response->assertSessionHasInput('foo', 'value');
-        $response->assertSessionHasInput('bar');
-        $response->assertSessionHasInput('bar', 'value');
-        $response->assertSessionHasInput(['foo', 'bar']);
-        $response->assertSessionHasInput('foo', function ($value) {
-            return $value === 'value';
-        });
     }
 
     public function testRequestsTerminateInOrderAcrossARedirect(): void

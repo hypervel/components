@@ -4,27 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console\Fixtures\Commands;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Symfony\Component\Console\Input\InputInterface;
 
 class GeneratorCommandStub extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
-    public bool $matchingTestCreationHandled = false;
-
-    protected ?string $name = 'make:test-stub';
+    protected ?string $signature = 'make:test-stub {name} {--test : Generate an accompanying PHPUnit test}';
 
     protected string $description = 'Test stub command';
-
-    /**
-     * Set the input instance for testing.
-     */
-    public function setTestInput(InputInterface $input): void
-    {
-        $this->input = $input;
-    }
 
     /**
      * Expose getPath() for testing.
@@ -43,35 +29,11 @@ class GeneratorCommandStub extends GeneratorCommand
     }
 
     /**
-     * Expose isReservedName() for testing.
-     */
-    public function exposedIsReservedName(string $name): bool
-    {
-        return $this->isReservedName($name);
-    }
-
-    /**
      * Expose sortImports() for testing.
      */
     public function exposedSortImports(string $stub): string
     {
         return $this->sortImports($stub);
-    }
-
-    /**
-     * Expose rootNamespace() for testing.
-     */
-    public function exposedRootNamespace(): string
-    {
-        return $this->rootNamespace();
-    }
-
-    /**
-     * Expose userProviderModel() for testing.
-     */
-    public function exposedUserProviderModel(): ?string
-    {
-        return $this->userProviderModel();
     }
 
     /**
@@ -112,13 +74,5 @@ class GeneratorCommandStub extends GeneratorCommand
     protected function getDefaultNamespace(string $rootNamespace): string
     {
         return 'App';
-    }
-
-    /**
-     * Record matching test creation.
-     */
-    protected function handleTestCreation(string $path): void
-    {
-        $this->matchingTestCreationHandled = true;
     }
 }

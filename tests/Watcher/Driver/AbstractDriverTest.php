@@ -182,7 +182,7 @@ class PollingDriverStub extends AbstractDriver
         protected float $interval,
         protected Closure $scan,
     ) {
-        parent::__construct(new Option);
+        parent::__construct(new Option(__DIR__));
     }
 
     public function watch(Channel $channel): void

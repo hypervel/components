@@ -12,7 +12,7 @@ use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
@@ -165,7 +165,7 @@ class SanctumTablePolicyTest extends TestCase
 
     public function testPublishesSanctumMigrationsWithPublishesMigrationsAndRunsConditionally(): void
     {
-        $paths = ServiceProvider::pathsToPublish(SanctumServiceProvider::class, 'sanctum-migrations');
+        $paths = $this->app->make(ProviderRegistrations::class)->pathsToPublish(SanctumServiceProvider::class, 'sanctum-migrations');
         $this->assertNotSame([], $paths);
 
         $migration = require __DIR__ . '/../../../src/sanctum/database/migrations/2023_08_03_000000_create_personal_access_tokens_table.php';

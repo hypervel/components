@@ -6,7 +6,7 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Support\Collection;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Stringable;
 
 use function trim;
@@ -23,9 +23,11 @@ class ReloadCommand extends Command
      */
     protected string $description = 'Reload running services';
 
-    /**
-     * Execute the console command.
-     */
+    public function __construct(private readonly ProviderRegistrations $registrations)
+    {
+        parent::__construct();
+    }
+
     public function handle(): void
     {
         $this->components->info('Reloading services.');
@@ -57,7 +59,7 @@ class ReloadCommand extends Command
         return [
             'queue' => 'queue:restart',
             'schedule' => 'schedule:interrupt',
-            ...ServiceProvider::$reloadCommands,
+            ...$this->registrations->reloadCommands,
         ];
     }
 }

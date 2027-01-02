@@ -45,7 +45,9 @@ class ConstructArtisanBeforeOpenTelemetryProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->app->make(Kernel::class)->getArtisan();
+        $this->app->booted(static function (ApplicationContract $app): void {
+            $app->make(Kernel::class)->getArtisan();
+        });
     }
 }
 

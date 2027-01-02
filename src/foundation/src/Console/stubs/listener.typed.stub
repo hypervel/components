@@ -5,24 +5,11 @@ declare(strict_types=1);
 namespace {{ namespace }};
 
 use {{ eventNamespace }};
-use Hypervel\Contracts\Queue\ShouldQueue;
-use Hypervel\Queue\InteractsWithQueue;
 
-class {{ class }}
+final class {{ class }}
 {
-    /**
-     * Create the event listener.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
-     * Handle the event.
-     */
     public function handle({{ event }} $event): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

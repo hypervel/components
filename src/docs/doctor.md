@@ -89,7 +89,7 @@ php artisan doctor
 php artisan doctor --fix
 ```
 
-- Bundled fixes are deterministic local repairs: creating a missing `.env`, generating `APP_KEY`, turning off debug mode in production, ignoring `.env` in Git, creating the public storage link, repairing storage directory permissions, syncing modules and running pending migrations in local mode.
+- Bundled fixes are deterministic local repairs: creating a missing `.env`, generating `APP_KEY`, turning off debug mode in production, ignoring `.env` in Git, creating missing public storage links, repairing storage directory permissions, syncing modules and running pending migrations in local mode.
 - Three fixes run Composer or create a database file. In local mode a missing or stale `composer.lock` is repaired with `composer install`, `composer update --lock` or `composer update` for the mismatched packages, which can install or change packages. In any mode an invalid autoloader is rebuilt with `composer dump-autoload`, and a missing SQLite database file is created empty.
 - Doctor never switches cache stores. It probes the default store and the [coordination store](/docs/{{version}}/cache#coordination-store), including acquiring and releasing a lock where the store supports locks. When a probe fails, check the named store and its backing services.
 - Doctor never untracks files from Git or replaces a conflicting storage link.
@@ -128,7 +128,7 @@ Bootstrap caches cover configuration, routes and events. Missing caches warn in 
 | Modules | Local [modules](/docs/{{version}}/modules) are in sync with Composer and `modules.disabled` names only known modules |
 | Database | Every selectable read and write record of the default connection, the SQLite file, and pending migrations |
 | Cache, queue, session, scheduler | The selected drivers and their active Redis connections are reachable, `sync` queues outside local mode, degraded failover capacity, and a reminder to keep `schedule:run` running when tasks are scheduled |
-| Storage | The default disk is reachable, required directories are writable and the public storage link exists when expected |
+| Storage | The default disk is reachable, required directories are writable and configured public links point to the public disk. Repair creates only missing public links |
 | Security | Debug mode, `.env` ignored by Git, [trusted hosts](/docs/{{version}}/requests#configuring-trusted-hosts) in production when the application uses password resets, email verification or signed routes, and Composer's audit policy for vulnerable, abandoned and filtered packages |
 
 - **Environment file.** Checks use the file the application selected. A missing file is skipped in production, where variables may come from the deployment.

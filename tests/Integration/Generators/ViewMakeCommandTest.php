@@ -47,13 +47,16 @@ class ViewMakeCommandTest extends TestCase
 
         // A different view that maps to the same test class.
         $this->artisan('make:view', ['name' => 'foo_bar', '--test' => true])
-            ->assertOutputContains('Test already exists.')
-            ->assertExitCode(0);
+            ->assertOutputContains('already exists.')
+            ->assertFailed();
+
+        $this->assertFilenameNotExists('resources/views/foo_bar.blade.php');
 
         $this->assertSame('<?php // edited', file_get_contents($test));
 
         $this->artisan('make:view', ['name' => 'foo_bar', '--test' => true, '--force' => true])->assertExitCode(0);
 
+        $this->assertFilenameExists('resources/views/foo_bar.blade.php');
         $this->assertStringContainsString('class FooBarTest', file_get_contents($test));
     }
 

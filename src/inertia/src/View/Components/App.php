@@ -7,6 +7,7 @@ namespace Hypervel\Inertia\View\Components;
 use Hypervel\Inertia\InertiaState;
 use Hypervel\Inertia\Ssr\Response;
 use Hypervel\View\Component;
+use Hypervel\View\RawTemplate;
 
 use function json_encode;
 
@@ -33,14 +34,14 @@ class App extends Component
     /**
      * Render the component.
      */
-    public function render(): string
+    public function render(): RawTemplate
     {
-        return <<<'blade'
+        return new RawTemplate(<<<'blade'
 @if($response)
 {!! $response->body !!}
 @else
 <script data-page="{{ $id }}" type="application/json">{!! $pageJson !!}</script><div id="{{ $id }}"></div>
 @endif
-blade;
+blade);
     }
 }

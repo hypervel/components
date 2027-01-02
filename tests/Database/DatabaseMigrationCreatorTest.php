@@ -10,7 +10,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
@@ -31,8 +30,6 @@ class DatabaseMigrationCreatorTest extends TestCase
         $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.stub')->returns('return new class');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class');
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(['foo/foo_create_bar.php']);
-        $creator->getFilesystem()->expects('requireOnce')->with('foo/foo_create_bar.php');
 
         $creator->create('create_bar', 'foo');
     }
@@ -50,11 +47,9 @@ class DatabaseMigrationCreatorTest extends TestCase
 
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
         $creator->getFilesystem()->expects('exists')->with('stubs/migration.update.stub')->returns(false);
-        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class DummyTable');
+        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class {{ table }}');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class baz');
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(['foo/foo_create_bar.php']);
-        $creator->getFilesystem()->expects('requireOnce')->with('foo/foo_create_bar.php');
 
         $creator->create('create_bar', 'foo', $table);
 
@@ -69,11 +64,9 @@ class DatabaseMigrationCreatorTest extends TestCase
         $creator = $this->getCreator();
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
         $creator->getFilesystem()->expects('exists')->with('stubs/migration.update.stub')->returns(false);
-        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class DummyTable');
+        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.update.stub')->returns('return new class {{ table }}');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class baz');
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(['foo/foo_create_bar.php']);
-        $creator->getFilesystem()->expects('requireOnce')->with('foo/foo_create_bar.php');
 
         $creator->create('create_bar', 'foo', 'baz');
     }
@@ -83,25 +76,28 @@ class DatabaseMigrationCreatorTest extends TestCase
         $creator = $this->getCreator();
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
         $creator->getFilesystem()->expects('exists')->with('stubs/migration.create.stub')->returns(false);
-        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.create.stub')->returns('return new class DummyTable');
+        $creator->getFilesystem()->expects('get')->with($creator->stubPath() . '/migration.create.stub')->returns('return new class {{ table }}');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->with('foo/foo_create_bar.php', 'return new class baz');
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(['foo/foo_create_bar.php']);
-        $creator->getFilesystem()->expects('requireOnce')->with('foo/foo_create_bar.php');
 
         $creator->create('create_bar', 'foo', 'baz', true);
     }
 
-    public function testTableUpdateMigrationWontCreateDuplicateClass(): void
+    public function testAnonymousMigrationIgnoresUnrelatedClassesAndDoesNotLoadOtherMigrations(): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException('A MigrationCreatorFakeMigration class already exists.'));
+        $files = new Filesystem;
+        $path = ParallelTesting::tempDir('DatabaseMigrationCreatorTest-anonymous');
+        $files->deleteDirectory($path);
+        $files->ensureDirectoryExists($path);
 
-        $creator = $this->getCreator([]);
+        try {
+            $files->put($path . '/existing.php', '<?php throw new RuntimeException("Unexpected migration load");');
+            $migration = (new MigrationCreator($files))->create('date_time', $path);
 
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(['foo/foo_create_bar.php']);
-        $creator->getFilesystem()->expects('requireOnce')->with('foo/foo_create_bar.php');
-
-        $creator->create('migration_creator_fake_migration', 'foo');
+            $this->assertStringContainsString('return new class', $files->get($migration));
+        } finally {
+            $files->deleteDirectory($path);
+        }
     }
 
     public function testMigrationsCreatedWithinTheSameSecondHaveIncreasingDatePrefixes(): void
@@ -131,10 +127,7 @@ class DatabaseMigrationCreatorTest extends TestCase
         $path = ParallelTesting::tempDir('DatabaseMigrationCreatorTest-overridden-prefix');
         $files->deleteDirectory($path);
         $creator = new class($files, $path . '/stubs') extends MigrationCreator {
-            /**
-             * Get the date prefix for the migration.
-             */
-            protected function getDatePrefix(): string
+            protected function getDatePrefix(string $path): string
             {
                 return 'custom_prefix';
             }
@@ -151,34 +144,13 @@ class DatabaseMigrationCreatorTest extends TestCase
         }
     }
 
-    public function testOverriddenCreateMethodRetainsExistingDatePrefixBehavior(): void
-    {
-        $files = Double::for(Filesystem::class)->strict();
-        $files->expects('glob')->never();
-
-        $creator = new class($files, 'stubs') extends MigrationCreator {
-            /**
-             * Get the migration path without creating a file.
-             */
-            public function create(string $name, string $path, ?string $table = null, bool $create = false, ?string $stubPath = null): string
-            {
-                return $this->getPath($name, $path);
-            }
-        };
-
-        $this->assertMatchesRegularExpression(
-            '/^foo\/\d{4}_\d{2}_\d{2}_\d{6}_create_bar\.php$/',
-            $creator->create('create_bar', 'foo'),
-        );
-    }
-
     public function testCustomStubIsPublishedAsTheFinalMigrationBeforeHooksRun(): void
     {
         $filesystem = new Filesystem;
         $directory = ParallelTesting::tempDir('DatabaseMigrationCreatorTest-custom-stub');
         $migrationPath = $directory . '/migrations';
         $stubPath = $directory . '/package.stub';
-        $stub = '<?php return new class DummyTable {};';
+        $stub = '<?php return new class {{ table }} {};';
 
         $filesystem->deleteDirectory($directory);
         $filesystem->ensureDirectoryExists($directory);
@@ -209,7 +181,6 @@ class DatabaseMigrationCreatorTest extends TestCase
     {
         $exception = new RuntimeException('Unable to read stub.');
         $creator = $this->getCreator([]);
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns([]);
         $creator->getFilesystem()->expects('get')->with('package.stub')->throws($exception);
         $creator->getFilesystem()->expects('ensureDirectoryExists')->never();
         $creator->getFilesystem()->expects('replace')->never();
@@ -227,7 +198,6 @@ class DatabaseMigrationCreatorTest extends TestCase
         $exception = new RuntimeException('Unable to publish migration.');
         $creator = $this->getCreator();
         $creator->expects($this->once())->method('getDatePrefix')->willReturn('foo');
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns([]);
         $creator->getFilesystem()->expects('get')->with('package.stub')->returns('return new class');
         $creator->getFilesystem()->expects('ensureDirectoryExists')->with('foo');
         $creator->getFilesystem()->expects('replace')->throws($exception);
@@ -245,31 +215,6 @@ class DatabaseMigrationCreatorTest extends TestCase
         }
 
         $this->assertFalse($hookCalled);
-    }
-
-    public function testGlobFailureIsReported(): void
-    {
-        $creator = $this->getCreator([]);
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(false);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIsOrContains('Unable to read files matching [foo/*.php].');
-
-        $creator->create('create_bar', 'foo');
-    }
-
-    public function testDatePrefixUsesTheFrameworkClockWithoutAnActivePath(): void
-    {
-        $creator = new class(Double::for(Filesystem::class)->strict()) extends MigrationCreator {
-            public function datePrefix(): string
-            {
-                return $this->getDatePrefix();
-            }
-        };
-
-        Date::setTestNow('2026-07-23 12:34:56');
-
-        $this->assertSame('2026_07_23_123456', $creator->datePrefix());
     }
 
     public function testCollisionFreePrefixesAreIsolatedAcrossConcurrentPaths(): void
@@ -348,7 +293,7 @@ class BlockingMigrationCreator extends MigrationCreator
         parent::__construct($files);
     }
 
-    protected function getDatePrefix(): string
+    protected function getDatePrefix(string $path): string
     {
         if (++$this->datePrefixCalls === 1) {
             if (! $this->entered->push(true, 5.0)) {
@@ -360,6 +305,6 @@ class BlockingMigrationCreator extends MigrationCreator
             }
         }
 
-        return parent::getDatePrefix();
+        return parent::getDatePrefix($path);
     }
 }

@@ -1384,7 +1384,7 @@ EOT,
 
         TestResponse::fromBaseResponse(
             new StreamedResponse(static function (): void {
-                echo 'non-empty-response-content';
+                echo '0';
             }, 204)
         )->assertNoContent();
     }
@@ -2286,37 +2286,7 @@ EOT,
         $testResponse->assertOnlyJsonValidationErrors(['foo' => 'oops', 'bar' => 'another oops']);
     }
 
-    public function testAssertJsonValidationErrorsUsingAssertOnlyInvalid(): void
-    {
-        $data = [
-            'status' => 'ok',
-            'errors' => ['foo' => 'oops', 'bar' => 'another oops'],
-        ];
-
-        $testResponse = TestResponse::fromBaseResponse(
-            (new Response('', 200, ['Content-Type' => 'application/json']))->setContent(json_encode($data))
-        );
-
-        try {
-            $testResponse->assertOnlyInvalid('foo');
-            $this->fail();
-        } catch (AssertionFailedError $e) {
-            $this->assertStringStartsWith('Response has unexpected validation errors: \'bar\'', $e->getMessage());
-        }
-
-        $testResponse->assertOnlyInvalid(['foo', 'bar']);
-
-        try {
-            $testResponse->assertOnlyInvalid(['foo' => 'oops']);
-            $this->fail();
-        } catch (AssertionFailedError $e) {
-            $this->assertStringStartsWith('Response has unexpected validation errors: \'bar\'', $e->getMessage());
-        }
-
-        $testResponse->assertOnlyInvalid(['foo' => 'oops', 'bar' => 'another oops']);
-    }
-
-    public function testAssertSessionOnlyValidationErrorsUsingAssertOnlyInvalid(): void
+    public function testAssertSessionHasOnlyErrors(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -2335,42 +2305,28 @@ EOT,
         $testResponse = TestResponse::fromBaseResponse(new Response);
 
         try {
-            $testResponse->assertOnlyInvalid('first_name');
+            $testResponse->assertSessionHasOnlyErrors('first_name');
             $this->fail();
         } catch (AssertionFailedError $e) {
             $this->assertStringStartsWith('Response has unexpected validation errors: \'last_name\'', $e->getMessage());
         }
 
-        $testResponse->assertOnlyInvalid(['first_name', 'last_name']);
+        $testResponse->assertSessionHasOnlyErrors(['first_name', 'last_name']);
 
         try {
-            $testResponse->assertOnlyInvalid(['first_name' => 'required']);
+            $testResponse->assertSessionHasOnlyErrors(['first_name' => 'Your first name is required']);
             $this->fail();
         } catch (AssertionFailedError $e) {
             $this->assertStringStartsWith('Response has unexpected validation errors: \'last_name\'', $e->getMessage());
         }
 
-        $testResponse->assertOnlyInvalid(['first_name' => 'required', 'last_name' => 'required']);
-    }
-
-    public function testAssertJsonValidationErrorsUsingAssertInvalid(): void
-    {
-        $data = [
-            'status' => 'ok',
-            'errors' => ['foo' => 'oops'],
-        ];
-
-        $testResponse = TestResponse::fromBaseResponse(
-            (new Response('', 200, ['Content-Type' => 'application/json']))->setContent(json_encode($data))
-        );
-
-        $testResponse->assertInvalid('foo');
+        $testResponse->assertSessionHasOnlyErrors(['first_name' => 'Your first name is required', 'last_name' => 'Your last name is required']);
     }
 
     #[TestWith(['Application/Vnd.Api+Json'])]
     #[TestWith(['application/problem+json; charset=utf-8'])]
     #[TestWith(['text/json'])]
-    public function testValidationChecksAndFailureDetailsRecognizeJsonMediaTypes(string $type): void
+    public function testStatusFailuresIncludeValidationErrorsForJsonMediaTypes(string $type): void
     {
         $response = TestResponse::fromBaseResponse(new Response(
             '{"data":{"errors":{"users.0.name":["Missing name"]}},"errors":{"email":["Invalid email"]}}',
@@ -2378,10 +2334,10 @@ EOT,
             ['Content-Type' => $type],
         ));
 
-        $response->assertOnlyInvalid(['users.0.name' => 'Missing'], responseKey: 'data.errors');
+        $response->assertOnlyJsonValidationErrors(['users.0.name' => 'Missing name'], responseKey: 'data.errors');
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('Invalid email');
-        $response->assertValid([]);
+        $response->assertOk();
     }
 
     #[TestWith(['{"errors":{"name":null}}'])]
@@ -2401,41 +2357,38 @@ EOT,
     {
         $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => $error]]));
         $this->expectException(AssertionFailedError::class);
-        $response->assertInvalid(['email']);
+        $response->assertJsonValidationErrors(['email']);
     }
 
     public function testMessageComparisonsRequireStringErrors(): void
     {
         $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => [123]]]));
         $this->expectException(AssertionFailedError::class);
-        $response->assertOnlyInvalid(['email' => '123']);
+        $response->assertOnlyJsonValidationErrors(['email' => '123']);
     }
 
-    public function testAssertJsonValidationErrorsWithCharsetInContentType(): void
+    public function testJsonErrorsCannotSatisfyASessionAssertion(): void
     {
-        app()->instance('session.store', new Store('test-session', new ArraySessionHandler(1)));
-
-        $data = [
-            'message' => 'The given data was invalid.',
-            'errors' => ['foo' => ['oops']],
-        ];
-
-        $testResponse = TestResponse::fromBaseResponse(
-            (new Response('', 422, ['Content-Type' => 'application/json; charset=utf-8']))->setContent(json_encode($data))
+        $response = new TestResponseWithSession(
+            new Response('{"errors":{"email":["required"]}}', 422, ['Content-Type' => 'application/json; charset=utf-8']),
+            new Store('test', new ArraySessionHandler(1)),
         );
 
-        try {
-            $testResponse->assertValid('foo');
-            $this->fail('Expected assertValid() to fail for JSON response with charset.');
-        } catch (ExpectationFailedException $e) {
-            $this->assertStringContainsString('foo', $e->getMessage());
-        }
-
-        $testResponse->assertInvalid('foo');
-        $testResponse->assertOnlyInvalid('foo');
+        $this->expectException(AssertionFailedError::class);
+        $response->assertSessionHasErrors('email');
     }
 
-    public function testAssertSessionValidationErrorsUsingAssertInvalid(): void
+    public function testSessionErrorsCannotSatisfyAJsonAssertion(): void
+    {
+        $store = new Store('test', new ArraySessionHandler(1));
+        $store->put('errors', (new ViewErrorBag)->put('default', new MessageBag(['email' => ['required']])));
+        $response = new TestResponseWithSession(new Response('Invalid email', 422), $store);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonValidationErrors('email');
+    }
+
+    public function testSessionValidationChecksSelectedFields(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -2450,17 +2403,15 @@ EOT,
 
         $testResponse = TestResponse::fromBaseResponse(new Response);
 
-        $testResponse->assertValid('last_name');
-        $testResponse->assertValid(['last_name']);
+        $testResponse->assertSessionDoesntHaveErrors('last_name');
+        $testResponse->assertSessionDoesntHaveErrors(['last_name']);
 
         $testResponse->assertSessionHasErrors();
-        $testResponse->assertInvalid('first_name');
-        $testResponse->assertInvalid(['first_name']);
-        $testResponse->assertInvalid(['first_name' => 'required']);
-        $testResponse->assertInvalid(['first_name' => 'character']);
+        $testResponse->assertSessionHasErrors('first_name');
+        $testResponse->assertSessionHasErrors(['first_name']);
     }
 
-    public function testAssertSessionValidationErrorsUsingAssertValid(): void
+    public function testSessionWithoutValidationErrors(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -2470,31 +2421,31 @@ EOT,
 
         $testResponse = TestResponse::fromBaseResponse(new Response);
 
-        $testResponse->assertValid();
+        $testResponse->assertSessionDoesntHaveErrors();
     }
 
     public function testAssertingKeyIsInvalidErrorMessage(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
-        $store->put('errors', $errorBag = new ViewErrorBag);
+        $store->put('errors', new ViewErrorBag);
         $testResponse = TestResponse::fromBaseResponse(new Response);
 
         try {
-            $testResponse->assertInvalid(['input_name']);
+            $testResponse->assertSessionHasErrors(['input_name']);
             $this->fail();
         } catch (AssertionFailedError $e) {
             $this->assertStringStartsWith("Failed to find a validation error in session for key: 'input_name'", $e->getMessage());
         }
 
         try {
-            $testResponse->assertInvalid(['input_name' => 'Expected error message.']);
+            $testResponse->assertSessionHasErrors(['input_name' => 'Expected error message.']);
             $this->fail();
         } catch (AssertionFailedError $e) {
             $this->assertStringStartsWith("Failed to find a validation error in session for key: 'input_name'", $e->getMessage());
         }
     }
 
-    public function testInvalidWithListOfErrors(): void
+    public function testSessionWithMultipleMessagesForOneField(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -2509,12 +2460,12 @@ EOT,
 
         $testResponse = TestResponse::fromBaseResponse(new Response);
 
-        $testResponse->assertInvalid(['first_name' => 'Your first name is required']);
-        $testResponse->assertInvalid(['first_name' => 'Your first name must be at least 1 character']);
-        $testResponse->assertInvalid(['first_name' => ['Your first name is required', 'Your first name must be at least 1 character']]);
+        $testResponse->assertSessionHasErrors(['first_name' => 'Your first name is required']);
+        $testResponse->assertSessionHasErrors(['first_name' => 'Your first name must be at least 1 character']);
+        $testResponse->assertSessionHasErrors(['first_name' => ['Your first name is required', 'Your first name must be at least 1 character']]);
 
         try {
-            $testResponse->assertInvalid(['first_name' => ['Your first name is required', 'FOO']]);
+            $testResponse->assertSessionHasErrors(['first_name' => ['Your first name is required', 'FOO']]);
             $this->fail();
         } catch (AssertionFailedError $e) {
             $this->assertStringStartsWith("Failed to find a validation error for key and message: 'first_name' => 'FOO'", $e->getMessage());
@@ -2581,6 +2532,7 @@ EOT,
     public function testAssertJsonValidationErrorsFailsWhenGivenAnEmptyArray(): void
     {
         $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
 
         $testResponse = TestResponse::fromBaseResponse(
             (new Response)->setContent(json_encode(['errors' => ['foo' => 'oops']]))
@@ -2617,18 +2569,12 @@ EOT,
         $testResponse->assertJsonValidationErrors(['key' => 'foo']);
     }
 
-    public function testAssertJsonValidationErrorContainsMessages(): void
+    public function testJsonValidationErrorsRejectMessageFragments(): void
     {
-        $data = [
-            'status' => 'ok',
-            'errors' => ['key' => 'foo bar'],
-        ];
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['key' => 'foo bar']]));
 
-        $testResponse = TestResponse::fromBaseResponse(
-            (new Response)->setContent(json_encode($data))
-        );
-
-        $testResponse->assertJsonValidationErrors(['key' => 'foo']);
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonValidationErrors(['key' => 'foo']);
     }
 
     public function testAssertJsonValidationErrorMessagesCanFail(): void
@@ -2871,15 +2817,28 @@ EOT,
         $testResponse->assertJsonMissingValidationErrors();
     }
 
-    public function testAssertJsonMissingValidationErrorsOnInvalidJson(): void
+    #[TestWith([''])]
+    #[TestWith(['~invalid json'])]
+    public function testAssertJsonMissingValidationErrorsOnInvalidJson(string $body): void
     {
         $this->expectExceptionObject(new AssertionFailedError('Invalid JSON was returned from the route.'));
 
         $invalidJsonResponse = TestResponse::fromBaseResponse(
-            (new Response)->setContent('~invalid json')
+            (new Response)->setContent($body)
         );
 
         $invalidJsonResponse->assertJsonMissingValidationErrors();
+    }
+
+    #[TestWith([['email' => 'required']])]
+    #[TestWith([[false]])]
+    public function testMissingValidationErrorsRequiresFieldNames(array $keys): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => ['required']]]));
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('Pass a list of field names.');
+        $response->assertJsonMissingValidationErrors($keys);
     }
 
     public function testAssertJsonMissingValidationErrorsCustomErrorsName(): void
@@ -3399,7 +3358,9 @@ EOT,
 
     public function testAssertJsonSerializedSessionHasErrors(): void
     {
-        app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1), null, 'json'));
+        $handler = new ArraySessionHandler(1);
+        $store = new Store('test-session', $handler, serialization: 'json');
+        app()->instance('session.store', $store);
 
         $store->put('errors', $errorBag = new ViewErrorBag);
 
@@ -3409,11 +3370,13 @@ EOT,
             ],
         ]));
 
-        $store->save(); // Required to serialize error bag to JSON
+        $store->save();
+        TestResponse::fromBaseResponse(new Response)->assertSessionHasErrors(['foo']);
 
-        $response = TestResponse::fromBaseResponse(new Response);
-
-        $response->assertSessionHasErrors(['foo']);
+        $reloaded = new Store('test-session', $handler, $store->getId(), 'json');
+        $reloaded->start();
+        app()->instance('session.store', $reloaded);
+        TestResponse::fromBaseResponse(new Response)->assertSessionHasErrors(['foo']);
     }
 
     public function testAssertSessionDoesntHaveErrors(): void
@@ -3439,15 +3402,17 @@ EOT,
     #[TestWith([['name' => 'wrong']])]
     #[TestWith([['name' => null]])]
     #[TestWith([['name' => []]])]
+    #[TestWith([['name' => '']])]
+    #[TestWith([['name' => 'require']])]
     #[TestWith([[]])]
-    public function testOnlyInvalidChecksEveryExpectedSessionFieldAndMessage(array $expected): void
+    public function testSessionHasOnlyErrorsChecksEveryExpectedFieldAndMessage(array $expected): void
     {
         $store = new Store('test', new ArraySessionHandler(1));
         $store->put('errors', (new ViewErrorBag)->put('default', new MessageBag(['name' => ['required']])));
         $response = new TestResponseWithSession(new Response, $store);
 
         $this->expectException(AssertionFailedError::class);
-        $response->assertOnlyInvalid($expected);
+        $response->assertSessionHasOnlyErrors($expected);
     }
 
     public function testEmptyValidationChecksUseTheSelectedBag(): void
@@ -3459,7 +3424,9 @@ EOT,
 
         $bags->put('default', new MessageBag(['name' => []]));
         $bags->put('profile', new MessageBag(['name' => ['required']]));
-        $response->assertSessionDoesntHaveErrors([])->assertValid([])->assertSessionHasErrors(errorBag: 'profile');
+        $response->assertSessionDoesntHaveErrors([])->assertSessionDoesntHaveErrors('name');
+        $response->assertSessionHasErrors(errorBag: 'profile');
+        $response->assertSessionHasOnlyErrors('name', errorBag: 'profile');
 
         $this->expectException(AssertionFailedError::class);
         $response->assertSessionHasNoErrors();
@@ -4112,18 +4079,19 @@ EOT,
         $response->assertSeeText('<strong></strong>', escape: false);
     }
 
-    public function testAssertInvalidRejectsEmptyExpectationsDespiteSessionErrors(): void
+    #[TestWith(['assertSessionHasErrors'])]
+    #[TestWith(['assertSessionDoesntHaveErrors'])]
+    public function testSessionErrorAssertionsRejectADiscardedBagName(string $method): void
     {
         $store = new Store('test', new ArraySessionHandler(1));
-        $store->put('errors', (new ViewErrorBag)->put('default', new MessageBag(['email' => ['required']])));
+        $store->put('errors', (new ViewErrorBag)->put('profile', new MessageBag(['email' => ['required']])));
         $response = new TestResponseWithSession(new Response, $store);
 
-        $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
-        $response->assertInvalid([]);
+        $this->expectException(ArgumentCountError::class);
+        $response->{$method}('email', ':message', 'profile');
     }
 
-    public function testAssertInvalidRejectsEmptyExpectationsForJsonResponses(): void
+    public function testOnlyJsonValidationErrorsRejectsEmptyExpectations(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(
             '{"errors":{"email":["The email field is required."]}}',
@@ -4134,21 +4102,7 @@ EOT,
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
 
-        $response->assertInvalid([]);
-    }
-
-    public function testAssertOnlyInvalidRejectsEmptyExpectationsForJsonResponses(): void
-    {
-        $response = TestResponse::fromBaseResponse(new Response(
-            '{"errors":{"email":["The email field is required."]}}',
-            422,
-            ['Content-Type' => 'application/json'],
-        ));
-
-        $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
-
-        $response->assertOnlyInvalid([]);
+        $response->assertOnlyJsonValidationErrors([]);
     }
 
     public function testSessionMissingInputReportsTheUnexpectedKey(): void

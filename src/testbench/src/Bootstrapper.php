@@ -6,6 +6,7 @@ namespace Hypervel\Testbench;
 
 use FilesystemIterator;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Support\Composer;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Foundation\Config;
@@ -199,20 +200,6 @@ class Bootstrapper
     }
 
     /**
-     * Get the application base path set explicitly through APP_BASE_PATH.
-     *
-     * The lookup order matches the framework's base path inference, so the value
-     * is found whether or not PHP copies the process environment into $_ENV.
-     */
-    public static function explicitApplicationBasePath(): ?string
-    {
-        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the base path is needed before the application exists)
-        $basePath = $_ENV['APP_BASE_PATH'] ?? $_SERVER['APP_BASE_PATH'] ?? Env::get('APP_BASE_PATH');
-
-        return is_string($basePath) && $basePath !== '' ? $basePath : null;
-    }
-
-    /**
      * Get the persistent application base path a Testbench command runs on.
      *
      * An explicit APP_BASE_PATH takes precedence over the configured skeleton. Tests
@@ -220,7 +207,7 @@ class Bootstrapper
      */
     public static function commandApplicationBasePath(ConfigContract $config, string $workingPath): ?string
     {
-        return static::explicitApplicationBasePath()
+        return Application::explicitBasePath()
             ?? transform_relative_path($config['hypervel'] ?? null, $workingPath);
     }
 

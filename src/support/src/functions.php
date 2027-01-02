@@ -24,6 +24,7 @@ use function intdiv;
 use function is_float;
 use function is_int;
 use function round;
+use function str_starts_with;
 
 /**
  * Determine the PHP Binary.
@@ -36,9 +37,11 @@ function php_binary(): string
 /**
  * Determine the proper Artisan executable.
  */
-function artisan_binary(): string
+function artisan_binary(?string $basePath = null): string
 {
-    return defined('ARTISAN_BINARY') ? ARTISAN_BINARY : 'artisan';
+    $binary = defined('ARTISAN_BINARY') ? ARTISAN_BINARY : 'artisan';
+
+    return $basePath === null || str_starts_with($binary, '/') ? $binary : $basePath . '/' . $binary;
 }
 
 /**

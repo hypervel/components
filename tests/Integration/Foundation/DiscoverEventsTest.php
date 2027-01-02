@@ -4,41 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation;
 
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Events\DiscoverEvents;
-use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Events\EventOne;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Events\EventTwo;
-use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener;
-use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\ListenerInterface;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscoveredListeners\RegisteredListener;
-use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscoveredListeners\SkippedListener;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\UnionListeners\UnionListener;
-use SplFileInfo;
-
-use function class_alias;
-use function class_exists;
-use function getcwd;
-use function interface_exists;
+use RuntimeException;
 
 class DiscoverEventsTest extends TestCase
 {
     public function testEventsCanBeDiscovered(): void
     {
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener', false)) {
-            class_alias(Listener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener');
-        }
-
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener', false)) {
-            class_alias(AbstractListener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener');
-        }
-
-        if (! interface_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\ListenerInterface', false)) {
-            class_alias(ListenerInterface::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\ListenerInterface');
-        }
-
-        $events = DiscoverEvents::within(__DIR__ . '/Fixtures/EventDiscovery/Listeners', getcwd());
+        $events = $this->app->make(DiscoverEvents::class)->within(__DIR__ . '/Fixtures/EventDiscovery/Listeners');
 
         $this->assertEquals([
             EventOne::class => [
@@ -53,11 +33,7 @@ class DiscoverEventsTest extends TestCase
 
     public function testUnionEventsCanBeDiscovered(): void
     {
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\UnionListeners\UnionListener', false)) {
-            class_alias(UnionListener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\UnionListeners\UnionListener');
-        }
-
-        $events = DiscoverEvents::within(__DIR__ . '/Fixtures/EventDiscovery/UnionListeners', getcwd());
+        $events = $this->app->make(DiscoverEvents::class)->within(__DIR__ . '/Fixtures/EventDiscovery/UnionListeners');
 
         $this->assertEquals([
             EventOne::class => [
@@ -71,10 +47,10 @@ class DiscoverEventsTest extends TestCase
 
     public function testMultipleDirectoriesCanBeDiscovered(): void
     {
-        $events = DiscoverEvents::within([
+        $events = $this->app->make(DiscoverEvents::class)->within([
             __DIR__ . '/Fixtures/EventDiscovery/Listeners',
             __DIR__ . '/Fixtures/EventDiscovery/UnionListeners',
-        ], getcwd());
+        ]);
 
         $this->assertEquals([
             EventOne::class => [
@@ -91,15 +67,7 @@ class DiscoverEventsTest extends TestCase
 
     public function testListenersCanOptOutOfDiscovery(): void
     {
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscoveredListeners\RegisteredListener', false)) {
-            class_alias(RegisteredListener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscoveredListeners\RegisteredListener');
-        }
-
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscoveredListeners\SkippedListener', false)) {
-            class_alias(SkippedListener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscoveredListeners\SkippedListener');
-        }
-
-        $events = DiscoverEvents::within(__DIR__ . '/Fixtures/EventDiscovery/ShouldBeDiscoveredListeners', getcwd());
+        $events = $this->app->make(DiscoverEvents::class)->within(__DIR__ . '/Fixtures/EventDiscovery/ShouldBeDiscoveredListeners');
 
         $this->assertSame([
             EventOne::class => [
@@ -108,35 +76,28 @@ class DiscoverEventsTest extends TestCase
         ], $events);
     }
 
-    public function testNoExceptionForEmptyDirectories(): void
+    public function testMisnamedListenerReportsTheExpectedClassAndFile(): void
     {
-        $events = DiscoverEvents::within([], getcwd());
+        $files = new Filesystem;
+        $directory = $this->app->path('MisnamedListeners');
+        $path = $directory . '/Example.php';
 
-        $this->assertSame([], $events);
+        try {
+            $files->ensureDirectoryExists($directory);
+            $files->put($path, '<?php namespace App\MisnamedListeners; class Typo {}');
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessageIsOrContains('Expected [App\MisnamedListeners\Example] in [' . $path . ']');
+            $this->app->make(DiscoverEvents::class)->within($directory);
+        } finally {
+            $files->deleteDirectory($directory);
+        }
     }
 
-    public function testEventsCanBeDiscoveredUsingCustomClassNameGuessing(): void
+    public function testNoExceptionForEmptyDirectories(): void
     {
-        DiscoverEvents::guessClassNamesUsing(function (SplFileInfo $file, $basePath) {
-            return (new Stringable($file->getRealPath()))
-                ->after($basePath . DIRECTORY_SEPARATOR)
-                ->before('.php')
-                ->replace(DIRECTORY_SEPARATOR, '\\')
-                ->ucfirst()
-                ->prepend('Hypervel\\')
-                ->toString();
-        });
+        $events = $this->app->make(DiscoverEvents::class)->within([]);
 
-        $events = DiscoverEvents::within(__DIR__ . '/Fixtures/EventDiscovery/Listeners', getcwd());
-
-        $this->assertEquals([
-            EventOne::class => [
-                Listener::class . '@handle',
-                Listener::class . '@handleEventOne',
-            ],
-            EventTwo::class => [
-                Listener::class . '@handleEventTwo',
-            ],
-        ], $events);
+        $this->assertSame([], $events);
     }
 }

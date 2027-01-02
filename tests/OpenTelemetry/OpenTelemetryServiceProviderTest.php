@@ -20,7 +20,7 @@ use Hypervel\OpenTelemetry\OpenTelemetryManager;
 use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
 use Hypervel\ServerProcess\Events\AfterProcessHandle;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
-use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Testbench\Attributes\WithConfig;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -94,7 +94,7 @@ class OpenTelemetryServiceProviderTest extends TestCase
         );
         $this->assertSame([
             dirname(__DIR__, 2) . '/src/opentelemetry/src/../config/opentelemetry.php' => config_path('opentelemetry.php'),
-        ], ServiceProvider::pathsToPublish(OpenTelemetryServiceProvider::class, 'opentelemetry-config'));
+        ], $this->app->make(ProviderRegistrations::class)->pathsToPublish(OpenTelemetryServiceProvider::class, 'opentelemetry-config'));
     }
 
     #[WithConfig('opentelemetry.enabled', false)]

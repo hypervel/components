@@ -4,7 +4,6 @@
 # limitations.
 
 includes:
-  - tests/Tenancy/Fixtures/PHPStan/bootstrap.neon
   - src/phpstan/extension.neon
   - src/tenancy/extension.neon
   - vendor/phpstan/phpstan-deprecation-rules/rules.neon
@@ -29,6 +28,7 @@ parameters:
     - bin/sync-skeleton-config
     - src
     - src/sdk-generator/bin/hypervel-sdk
+    - src/testing/bin/hypervel
     - src/testing/bin/hypervel-test-profile
   scanFiles:
     - phpstan-stubs/constants.php

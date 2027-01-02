@@ -19,6 +19,7 @@ use Hypervel\Inertia\Support\Header;
 use Hypervel\Inertia\Testing\TestResponseMacros;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\TestResponse;
 use Hypervel\View\Compilers\BladeCompiler;
@@ -157,6 +158,8 @@ class InertiaServiceProvider extends ServiceProvider
         if (! $this->app->runningInConsole()) {
             return;
         }
+
+        $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../stubs');
 
         $this->commands([
             Commands\CreateMiddleware::class,

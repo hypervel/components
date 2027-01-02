@@ -81,8 +81,7 @@ class GenerateProxies
         $classMap = $this->buildClassMap();
 
         $replacements = ClassMapManager::getEntries();
-        $proxyManager = new ProxyManager($classMap, $proxyDir, $replacements);
-        $proxies = $proxyManager->getProxies();
+        $proxies = (new ProxyManager($classMap, $proxyDir))->getProxies();
 
         if ($proxies === []) {
             return;
@@ -143,26 +142,26 @@ class GenerateProxies
             );
         }
 
-        $rewritten = $helpers = [];
+        $methods = $reflection->getMethods();
+        $covered = [];
 
-        foreach ($reflection->getMethods() as $method) {
+        foreach ($methods as $method) {
             foreach ($method->getAttributes(ProxyMethod::class) as $attribute) {
-                $rewritten[$method->getName()] = true;
-                $helpers[$attribute->getArguments()[0]] = true;
+                $covered[$method->getName()] = true;
+                $covered[$attribute->newInstance()->originalMethod] = true;
             }
         }
 
         $rules = Aspect::parse($class);
 
-        foreach ($reflection->getMethods() as $method) {
+        foreach ($methods as $method) {
             $name = $method->getName();
 
             if (
-                $method->isAbstract()
+                isset($covered[$name])
+                || $method->isAbstract()
                 || $method->getDeclaringClass()->getName() !== $class
                 || $method->getFileName() !== $reflection->getFileName()
-                || isset($helpers[$name])
-                || isset($rewritten[$name])
                 || ! $rules->shouldRewrite($name)
             ) {
                 continue;

@@ -25,6 +25,7 @@ use Hypervel\Tests\Foundation\Fixtures\Modules\Reports\Models\Report;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -206,7 +207,11 @@ class PruneCommandTest extends TestCase
             $table->datetime('deleted_at')->nullable();
         });
 
-        $output = $this->artisan(['--path' => 'Models']);
+        $app = Application::getInstance();
+        $app->usePackageRoot(__DIR__, false);
+        $app->useAppPath(__DIR__ . '/Fixtures/Pruning/app');
+
+        $output = $this->artisan(['--path' => 'Fixtures/Pruning/Models']);
 
         $output = $output->fetch();
 
@@ -231,6 +236,19 @@ class PruneCommandTest extends TestCase
             'No prunable [Hypervel\Tests\Database\Fixtures\Pruning\Models\SomeEnum] records found.',
             $output,
         );
+    }
+
+    public function testDefaultModelScanReportsAMismatchedNamespace(): void
+    {
+        Closure::bind(
+            fn () => $this->namespace = 'Wrong\\',
+            Application::getInstance(),
+            Application::class,
+        )();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('Expected [Wrong\Models\\');
+        $this->artisan([]);
     }
 
     public function testModuleModelsArePrunedWithoutThePathOption(): void

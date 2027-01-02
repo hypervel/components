@@ -164,27 +164,32 @@ php artisan telescope:prune --hours=48 --keep-exceptions
 <a name="dashboard-authorization"></a>
 ### Dashboard Authorization
 
-The Telescope dashboard may be accessed via the `/telescope` route. By default, you will only be able to access this dashboard in the `local` environment. Within your `app/Providers/TelescopeServiceProvider.php` file, there is an [authorization gate](/docs/{{version}}/authorization#gates) definition. This authorization gate controls access to Telescope in **non-local** environments. You are free to modify this gate as needed to restrict access to your Telescope installation:
+Telescope allows access to `/telescope` only in `local` by default. To grant access in other environments, define the rule in `app/Providers/TelescopeServiceProvider.php`. The callback replaces the default. Check the user on each request. This example keeps local access and allows one verified account elsewhere.
 
 ```php
 use App\Models\User;
+use Hypervel\Http\Request;
+use Hypervel\Telescope\Telescope;
 
-/**
- * Register the Telescope gate.
- *
- * This gate determines who can access Telescope in non-local environments.
- */
-protected function gate(): void
+public function boot(): void
 {
-    Gate::define('viewTelescope', function (User $user) {
-        return in_array($user->email, [
-            'john@example.com',
-        ]);
+    $local = $this->app->isLocal();
+
+    Telescope::auth(static function (Request $request) use ($local): bool {
+        if ($local) {
+            return true;
+        }
+
+        $user = $request->user();
+
+        return $user instanceof User
+            && $user->hasVerifiedEmail()
+            && $user->getEmailForVerification() === 'operator@example.com';
     });
 }
 ```
 
-Since the dashboard doesn't require a login in the `local` environment, Telescope rejects local dashboard requests that a [trusted proxy](/docs/{{version}}/requests#configuring-trusted-proxies) forwards on behalf of a public IP address, such as visitors arriving through an ngrok or Expose tunnel. Until you configure trusted proxies, requests to ngrok and Expose hostnames fail with an error, since Telescope can't see the visitor's address. To share the dashboard through a tunnel, run the application in a non-local environment so the gate protects it.
+Since the dashboard doesn't require a login in the `local` environment, Telescope rejects local dashboard requests that a [trusted proxy](/docs/{{version}}/requests#configuring-trusted-proxies) forwards on behalf of a public IP address, such as visitors arriving through an ngrok or Expose tunnel. Until you configure trusted proxies, requests to ngrok and Expose hostnames fail with an error, since Telescope can't see the visitor's address. To share the dashboard through a tunnel, run the application in a non-local environment and authorize access in the callback.
 
 > [!WARNING]
 > You should ensure you change your `APP_ENV` environment variable to `production` in your production environment. Otherwise, your Telescope installation will be publicly available.

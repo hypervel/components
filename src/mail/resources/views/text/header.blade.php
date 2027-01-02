@@ -1,1 +1,2 @@
+@props(['url'])
 {{ $slot }}: {{ $url }}

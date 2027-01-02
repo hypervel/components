@@ -33,14 +33,10 @@ class CacheTableCommand extends MigrationGeneratorCommand
      */
     public function handle(): int
     {
-        $created = $this->createMissingMigrations([
+        $this->createMissingMigrations([
             self::TABLE => __DIR__ . '/stubs/cache.stub',
             DatabaseStore::DEFAULT_LOCK_TABLE => __DIR__ . '/stubs/cache-locks.stub',
         ]);
-
-        if ($created) {
-            $this->components->info('Migrations created successfully.');
-        }
 
         return self::SUCCESS;
     }

@@ -32,16 +32,7 @@ abstract class TestCase extends TestbenchTestCase
             $files->deleteDirectory(app_path('Mcp'));
             $files->deleteDirectory(resource_path('skills'));
             $files->deleteDirectory(resource_path('views/mcp'));
-            $files->delete([
-                base_path('stubs/mcp-app-resource.stub'),
-                base_path('stubs/mcp-app-resource.view.stub'),
-                base_path('stubs/mcp-prompt.stub'),
-                base_path('stubs/mcp-resource.stub'),
-                base_path('stubs/mcp-server.stub'),
-                base_path('stubs/mcp-skill.md.stub'),
-                base_path('stubs/mcp-skill.stub'),
-                base_path('stubs/mcp-tool.stub'),
-            ]);
+            $files->deleteDirectory(base_path('stubs'));
         } finally {
             parent::tearDown();
         }

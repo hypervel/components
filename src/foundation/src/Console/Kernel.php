@@ -25,12 +25,11 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
+use Hypervel\Support\ClassDiscovery;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Support\Str;
+use LogicException;
 use ReflectionClass;
-use SplFileInfo;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\ConsoleEvents;
@@ -44,25 +43,21 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Finder\Finder;
 use Throwable;
-use WeakMap;
 
+use function array_diff;
 use function array_filter;
 use function array_merge;
-use function array_push;
-use function array_slice;
 use function array_unique;
 use function array_values;
-use function count;
 use function define;
 use function defined;
-use function file_exists;
 use function func_get_args;
 use function Hypervel\Support\throw_with_previous;
 use function in_array;
 use function is_dir;
+use function is_file;
 use function is_null;
-use function realpath;
-use function str_replace;
+use function is_subclass_of;
 
 class Kernel implements KernelContract
 {
@@ -101,7 +96,7 @@ class Kernel implements KernelContract
      */
     protected bool $commandsLoaded = false;
 
-    private bool $bootstrapping = false;
+    private bool $loadingCommands = false;
 
     /**
      * Command instances registered before the final console is available.
@@ -111,32 +106,11 @@ class Kernel implements KernelContract
     private array $pendingRegisteredCommands = [];
 
     /**
-     * The commands paths that have been "loaded".
-     *
-     * @var list<string>
-     */
-    protected array $loadedPaths = [];
-
-    /**
      * The commands registered through the "load" and "command" methods.
      *
      * @var array<int, class-string<SymfonyCommand>|SymfonyCommand>
      */
     protected array $kernelCommands = [];
-
-    /**
-     * The commands discovered in the command paths, if discovery has run.
-     *
-     * @var null|list<class-string<SymfonyCommand>>
-     */
-    protected ?array $discoveredCommands = null;
-
-    /**
-     * The callback that should be used to resolve the discovered commands instead of scanning the command paths.
-     *
-     * @var null|(Closure(): list<class-string<SymfonyCommand>>)
-     */
-    protected static ?Closure $alwaysUseDiscoveredCommands = null;
 
     /**
      * All of the registered command duration handlers.
@@ -434,64 +408,23 @@ class Kernel implements KernelContract
      */
     protected function load(array|string $paths): void
     {
-        $paths = array_unique(Arr::wrap($paths));
-
-        $paths = array_filter($paths, function ($path) {
-            return is_dir($path);
-        });
-
-        if (empty($paths)) {
+        $paths = array_filter(array_unique(Arr::wrap($paths)), is_dir(...));
+        if ($paths === []) {
             return;
         }
 
-        $this->loadedPaths = array_values(
-            array_unique(array_merge($this->loadedPaths, $paths))
-        );
-
-        $modules = $this->app->make(ModuleRegistry::class);
-        $namespace = null;
-
-        $possibleCommands = new WeakMap;
-
-        $filterCommands = function (SplFileInfo $file) use ($modules, &$namespace, $possibleCommands) {
-            $commandClassName = $modules->classFromFile($file->getRealPath())
-                ?? $this->commandClassFromFile($file, $namespace ??= $this->app->getNamespace());
-
-            $possibleCommands[$file] = $commandClassName;
-
-            // @phpstan-ignore argument.type (reflection checks the candidate name and missing classes are skipped)
-            $command = rescue(fn () => new ReflectionClass($commandClassName), null, false);
-
-            return $command instanceof ReflectionClass
-                && $command->isSubclassOf(SymfonyCommand::class)
-                && ! $command->isAbstract();
-        };
-
-        foreach ($this->findCommands($paths)->filter($filterCommands) as $file) {
-            $this->kernelCommands[] = $possibleCommands[$file];
+        $discovery = $this->app->make(ClassDiscovery::class);
+        foreach ($discovery->classes($this->findCommands($paths), $this->app->make(ModuleRegistry::class)) as $class) {
+            if (is_subclass_of($class, SymfonyCommand::class) && ! (new ReflectionClass($class))->isAbstract()) {
+                $this->kernelCommands[] = $class;
+            }
         }
     }
 
-    /**
-     * Get the Finder instance for discovering command files.
-     *
-     * @param array<int, string> $paths
-     */
+    /** @param array<int, string> $paths */
     protected function findCommands(array $paths): Finder
     {
         return Finder::create()->in($paths)->name('*.php')->files();
-    }
-
-    /**
-     * Extract the command class name from the given file path.
-     */
-    protected function commandClassFromFile(SplFileInfo $file, string $namespace): string
-    {
-        return $namespace . str_replace(
-            ['/', '.php'],
-            ['\\', ''],
-            Str::after($file->getRealPath(), realpath($this->app->path()) . DIRECTORY_SEPARATOR)
-        );
     }
 
     /**
@@ -499,9 +432,8 @@ class Kernel implements KernelContract
      */
     public function registerCommand(SymfonyCommand $command): void
     {
-        if ($this->bootstrapping) {
+        if (! $this->app->isBooted() || $this->loadingCommands) {
             $this->pendingRegisteredCommands[] = $command;
-            $this->artisan?->add($command);
             return;
         }
 
@@ -585,36 +517,26 @@ class Kernel implements KernelContract
      */
     public function bootstrap(): void
     {
-        $needsBootstrap = ! $this->app->hasBeenBootstrapped();
-        if (! $needsBootstrap && $this->commandsLoaded) {
+        if (! $this->app->hasBeenBootstrapped()) {
+            $this->app->bootstrapWith($this->bootstrappers());
+        }
+
+        // HTTP boot and environment commands can open the console before providers have booted.
+        if ($this->commandsLoaded || $this->loadingCommands || ! $this->app->isBooted()) {
             return;
         }
 
-        $wasBootstrapping = $this->bootstrapping;
-        $this->bootstrapping = true;
+        $this->loadingCommands = true;
         try {
-            if ($needsBootstrap) {
-                $this->app->bootstrapWith($this->bootstrappers());
+            $this->commands();
+
+            if ($this->shouldDiscoverCommands()) {
+                $this->discoverCommands();
             }
 
-            // Discovery runs once because console route files can schedule tasks. If a provider
-            // opens Artisan during boot, command directories and route files registered later are missed.
-            if (! $this->commandsLoaded) {
-                $this->commands();
-
-                if ($this->shouldDiscoverCommands()) {
-                    $this->discoverCommands();
-                }
-
-                $this->commandsLoaded = true;
-            }
-        } catch (Throwable $exception) {
-            if (! $wasBootstrapping) {
-                $this->pendingRegisteredCommands = [];
-            }
-            throw $exception;
+            $this->commandsLoaded = true;
         } finally {
-            $this->bootstrapping = $wasBootstrapping;
+            $this->loadingCommands = false;
         }
     }
 
@@ -626,40 +548,19 @@ class Kernel implements KernelContract
         $moduleCommandPaths = [];
         $moduleRoutePaths = [];
 
-        // Like the application's own paths, module paths are only read once the application has booted.
-        if ($this->app->isBooted()) {
-            foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
-                $moduleCommandPaths[] = $module->sourcePath('Console/Commands');
-                $moduleRoutePaths[] = $module->path('routes/console.php');
+        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+            $moduleCommandPaths[] = $module->sourcePath('Console/Commands');
+            $path = $module->path('routes/console.php');
+            if (is_file($path)) {
+                $moduleRoutePaths[] = $path;
             }
         }
 
         // Load module commands before application commands so application overrides win.
-        $commandPaths = array_unique([...$moduleCommandPaths, ...$this->commandPaths]);
-
-        if (static::$alwaysUseDiscoveredCommands !== null) {
-            $discoveredCommands = $this->discoveredCommands = $this->app->call(static::$alwaysUseDiscoveredCommands);
-
-            $this->loadedPaths = array_values(
-                array_unique(array_merge($this->loadedPaths, array_filter($commandPaths, is_dir(...))))
-            );
-
-            array_push($this->kernelCommands, ...$discoveredCommands);
-        } else {
-            $count = count($this->kernelCommands);
-
-            foreach ($commandPaths as $path) {
-                $this->load($path);
-            }
-
-            // @phpstan-ignore assign.propertyType (load() appends command class names)
-            $this->discoveredCommands = array_slice($this->kernelCommands, $count);
-        }
+        $this->load([...$moduleCommandPaths, ...$this->commandPaths]);
 
         foreach (array_unique([...$moduleRoutePaths, ...$this->commandRoutePaths]) as $path) {
-            if (file_exists($path)) {
-                require $path;
-            }
+            require $path;
         }
     }
 
@@ -668,11 +569,9 @@ class Kernel implements KernelContract
      */
     public function bootstrapWithoutBootingProviders(): void
     {
-        $this->app->bootstrapWith(
-            (new Collection($this->bootstrappers()))
-                ->reject(fn (string $bootstrapper) => $bootstrapper === BootProviders::class)
-                ->all()
-        );
+        if (! $this->app->hasBeenBootstrapped()) {
+            $this->app->bootstrapWith(array_diff($this->bootstrappers(), [BootProviders::class]));
+        }
     }
 
     /**
@@ -688,29 +587,29 @@ class Kernel implements KernelContract
      */
     public function getArtisan(): ApplicationContract
     {
-        if (isset($this->artisan)) {
-            if ($this->pendingRegisteredCommands !== [] && ! $this->bootstrapping) {
-                $this->pendingRegisteredCommands = [];
-            }
+        if ($this->artisan !== null) {
             return $this->artisan;
         }
 
         $this->bootstrap();
 
-        // A provider may have opened Artisan during bootstrap. Build the final console
-        // here so application commands take precedence over provider commands.
+        // A booted callback may already have built the final console.
+        if ($this->artisan !== null) {
+            return $this->artisan;
+        }
+
         $artisan = (new ConsoleApplication($this->app, $this->events, $this->app->version()))
-            ->resolveCommands([...$this->kernelCommands, ...$this->commands, ...$this->pendingRegisteredCommands])
+            ->resolveCommands([...$this->kernelCommands, ...($this->commandsLoaded ? $this->commands : []), ...$this->pendingRegisteredCommands])
             ->setContainerCommandLoader();
 
         if ($this->symfonyDispatcher instanceof EventDispatcher) {
             $artisan->setDispatcher($this->symfonyDispatcher);
         }
 
-        if (! $this->bootstrapping) {
+        if ($this->commandsLoaded) {
             $this->pendingRegisteredCommands = [];
+            $this->setArtisan($artisan);
         }
-        $this->setArtisan($artisan);
 
         return $artisan;
     }
@@ -732,67 +631,54 @@ class Kernel implements KernelContract
     }
 
     /**
-     * Set the Artisan commands provided by the application.
+     * Add command classes before the console is built. The kernel keeps them for its lifetime.
      *
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommands(array $commands): static
     {
-        $this->commands = array_values(
-            array_unique(
-                array_merge($this->commands, $commands)
-            )
-        );
+        if ($this->artisan !== null) {
+            throw new LogicException('The console is already built. Use withCommands() during application setup or registerCommand() for a command instance.');
+        }
+
+        $this->commands = array_values(array_unique(array_merge($this->commands, $commands)));
 
         return $this;
     }
 
     /**
-     * Set the paths that should have their Artisan commands automatically discovered.
+     * Add command directories before the kernel scans them once at startup.
      *
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommandPaths(array $paths): static
     {
+        if ($this->loadingCommands || $this->commandsLoaded) {
+            throw new LogicException('Command discovery has started. Use withCommands() during application setup.');
+        }
+
         $this->commandPaths = array_values(array_unique(array_merge($this->commandPaths, $paths)));
 
         return $this;
     }
 
     /**
-     * Set the paths that should have their Artisan "routes" automatically discovered.
+     * Add console route files before the kernel loads them once at startup.
      *
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommandRoutePaths(array $paths): static
     {
+        if ($this->loadingCommands || $this->commandsLoaded) {
+            throw new LogicException('Command discovery has started. Use withCommands() during application setup.');
+        }
+
         $this->commandRoutePaths = array_values(array_unique(array_merge($this->commandRoutePaths, $paths)));
 
         return $this;
-    }
-
-    /**
-     * Get the commands discovered in the command paths, or null if discovery has not run.
-     *
-     * @return null|list<class-string<SymfonyCommand>>
-     */
-    public function discoveredCommands(): ?array
-    {
-        return $this->discoveredCommands;
-    }
-
-    /**
-     * Resolve the discovered commands using the given callback instead of scanning the command paths.
-     *
-     * The callback persists in a static property used while the console kernel boots;
-     * runtime use has no effect on already-discovered commands.
-     *
-     * @param null|(Closure(): list<class-string<SymfonyCommand>>) $callback
-     */
-    #[BootOnly]
-    public static function alwaysUseDiscoveredCommands(?Closure $callback): void
-    {
-        static::$alwaysUseDiscoveredCommands = $callback;
     }
 
     /**
@@ -825,13 +711,5 @@ class Kernel implements KernelContract
         }
 
         $this->app->make(ExceptionHandler::class)->renderForConsole($output, $e);
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$alwaysUseDiscoveredCommands = null;
     }
 }

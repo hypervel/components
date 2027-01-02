@@ -22,13 +22,13 @@ use Hypervel\Events\EventServiceProvider;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Events\LocaleUpdated;
+use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Log\Context\ContextServiceProvider;
 use Hypervel\Log\LogServiceProvider;
 use Hypervel\Routing\RoutingServiceProvider;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Env;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
@@ -48,12 +48,14 @@ use UnitEnum;
 
 use function array_column;
 use function array_diff;
+use function array_diff_key;
 use function array_filter;
 use function array_key_first;
 use function array_keys;
 use function array_map;
+use function array_merge;
+use function array_unique;
 use function array_values;
-use function array_walk;
 use function class_exists;
 use function count;
 use function dirname;
@@ -100,6 +102,10 @@ class Application extends Container implements ApplicationContract
      * The base path for the Hypervel installation.
      */
     protected ?string $basePath = null;
+
+    private ?string $packageRoot = null;
+
+    private bool $refreshPackages = false;
 
     /**
      * The path to the bootstrap directory.
@@ -169,6 +175,12 @@ class Application extends Container implements ApplicationContract
      * Indicates if the application has been bootstrapped before.
      */
     protected bool $hasBeenBootstrapped = false;
+
+    /** @var array<string, list<Closure(static): void>> */
+    private array $beforeBootstrappingCallbacks = [];
+
+    /** @var array<string, list<Closure(static): void>> */
+    private array $afterBootstrappingCallbacks = [];
 
     /**
      * Indicates if the application is running in the console.
@@ -263,9 +275,6 @@ class Application extends Container implements ApplicationContract
 
     /**
      * Configure and create a new application builder instance.
-     *
-     * The builder's provider list persists in a static property used when the
-     * application registers its providers.
      */
     #[BootOnly]
     public static function configure(?string $basePath = null): ApplicationBuilder
@@ -291,16 +300,19 @@ class Application extends Container implements ApplicationContract
      */
     public static function inferBasePath(): string
     {
-        return match (true) {
-            isset($_ENV['APP_BASE_PATH']) => $_ENV['APP_BASE_PATH'],
-            isset($_SERVER['APP_BASE_PATH']) => $_SERVER['APP_BASE_PATH'],
-            // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the base path is needed before the environment file and configuration load)
-            is_string($basePath = Env::get('APP_BASE_PATH')) => $basePath,
-            default => dirname(array_values(array_filter(
-                array_keys(ClassLoader::getRegisteredLoaders()),
-                fn ($path) => ! str_starts_with($path, 'phar://'),
-            ))[0]),
-        };
+        return self::explicitBasePath() ?? dirname(array_values(array_filter(
+            array_keys(ClassLoader::getRegisteredLoaders()),
+            fn ($path) => ! str_starts_with($path, 'phar://'),
+        ))[0]);
+    }
+
+    /** @internal */
+    public static function explicitBasePath(): ?string
+    {
+        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (needed before configuration loads)
+        $path = $_ENV['APP_BASE_PATH'] ?? $_SERVER['APP_BASE_PATH'] ?? Env::get('APP_BASE_PATH');
+
+        return is_string($path) && $path !== '' ? $path : null;
     }
 
     /**
@@ -324,11 +336,21 @@ class Application extends Container implements ApplicationContract
         $this->instance(ApplicationContract::class, $this);
         $this->instance(\Psr\Container\ContainerInterface::class, $this);
 
-        $this->singleton(PackageManifest::class, fn () => new PackageManifest(
-            new Filesystem,
-            $this->basePath(),
-            $this->getCachedPackagesPath()
-        ));
+        $this->singleton(PackageManifest::class, function (): PackageManifest {
+            $manifest = new PackageManifest(
+                new Filesystem,
+                $this->projectPath(),
+                $this->getCachedPackagesPath(),
+                discoverRootPackage: $this->packageRoot !== null,
+            );
+
+            // Composer updates the project without clearing a separate development runtime.
+            if ($this->refreshPackages && $manifest->manifestPath === $this->basePath('bootstrap/cache/packages.php')) {
+                $manifest->build();
+            }
+
+            return $manifest;
+        });
 
         // Bound here because registering the configured providers needs it. It is
         // first resolved at that point, after the configuration has loaded.
@@ -344,7 +366,7 @@ class Application extends Container implements ApplicationContract
 
         // Console application must be bound before service providers because
         // resolving it triggers Kernel::getArtisan() which calls bootstrap().
-        $this->singleton(
+        $this->bind(
             \Hypervel\Contracts\Console\Application::class,
             fn ($app) => $app->make(\Hypervel\Contracts\Console\Kernel::class)->getArtisan()
         );
@@ -388,39 +410,38 @@ class Application extends Container implements ApplicationContract
         $this->hasBeenBootstrapped = true;
 
         foreach ($bootstrappers as $bootstrapper) {
-            $this->make('events')->dispatch('bootstrapping: ' . $bootstrapper, [$this]);
+            foreach ($this->beforeBootstrappingCallbacks[$bootstrapper] ?? [] as $callback) {
+                $callback($this);
+            }
 
             $this->make($bootstrapper)->bootstrap($this);
 
-            $this->make('events')->dispatch('bootstrapped: ' . $bootstrapper, [$this]);
+            foreach ($this->afterBootstrappingCallbacks[$bootstrapper] ?? [] as $callback) {
+                $callback($this);
+            }
         }
     }
 
     /**
      * Register a callback to run before a bootstrapper.
+     *
+     * @param Closure(static): void $callback
      */
+    #[BootOnly(whenShared: true)]
     public function beforeBootstrapping(string $bootstrapper, Closure $callback): void
     {
-        $this->make('events')->listen('bootstrapping: ' . $bootstrapper, $callback);
+        $this->beforeBootstrappingCallbacks[$bootstrapper][] = $callback;
     }
 
     /**
      * Register a callback to run after a bootstrapper.
+     *
+     * @param Closure(static): void $callback
      */
+    #[BootOnly(whenShared: true)]
     public function afterBootstrapping(string $bootstrapper, Closure $callback): void
     {
-        $this->make('events')->listen('bootstrapped: ' . $bootstrapper, $callback);
-    }
-
-    /**
-     * Register a callback to run after loading the environment.
-     */
-    public function afterLoadingEnvironment(Closure $callback): void
-    {
-        $this->afterBootstrapping(
-            Bootstrap\LoadEnvironmentVariables::class,
-            $callback
-        );
+        $this->afterBootstrappingCallbacks[$bootstrapper][] = $callback;
     }
 
     /**
@@ -507,6 +528,28 @@ class Application extends Container implements ApplicationContract
     public function basePath(string $path = ''): string
     {
         return $this->joinPaths($this->basePath, $path);
+    }
+
+    /**
+     * The Composer project root. In a package, basePath() points to the writable runtime instead.
+     *
+     * @return ($path is non-empty-string ? non-empty-string : string)
+     */
+    public function projectPath(string $path = ''): string
+    {
+        return $this->packageRoot === null ? $this->basePath($path) : $this->joinPaths($this->packageRoot, $path);
+    }
+
+    /** @internal Changing the project after discovery would discard provider exclusions. */
+    #[BootOnly(whenShared: true)]
+    public function usePackageRoot(string $root, bool $refreshPackages): void
+    {
+        if ($this->resolvedShared(PackageManifest::class)) {
+            throw new RuntimeException('Resolve PackageManifest in beforeBootstrapping(RegisterProviders::class, ...) in tests/app.php so discovery uses the package root.');
+        }
+
+        $this->packageRoot = $root;
+        $this->refreshPackages = $refreshPackages;
     }
 
     /**
@@ -1077,30 +1120,45 @@ class Application extends Container implements ApplicationContract
      *
      * The providers' bindings persist on the application for every subsequent
      * request in the worker.
+     *
+     * @param null|Closure(list<class-string>): array<int, class-string> $configure
      */
     #[BootOnly(whenShared: true)]
-    public function registerConfiguredProviders(): void
+    public function registerConfiguredProviders(?Closure $configure = null): void
     {
         $registry = $this->make(ModuleRegistry::class);
 
-        $providers = (new Collection($this->make('config')->array('app.providers')))
-            ->reject(static function (string $provider) use ($registry): bool {
-                $module = $registry->forClass($provider);
+        /** @var array<array-key, class-string> $configured */
+        $configured = $this->make('config')->array('app.providers');
+        $framework = [];
+        $application = [];
+        foreach ($configured as $provider) {
+            $module = $registry->forClass($provider);
+            if ($module !== null && ! $registry->isEnabled($module->name)) {
+                continue;
+            }
 
-                return $module !== null && ! $registry->isEnabled($module->name);
-            })
-            ->partition(fn (string $provider) => str_starts_with($provider, 'Hypervel\\'));
+            if (str_starts_with($provider, 'Hypervel\\')) {
+                $framework[] = $provider;
+            } else {
+                $application[] = $provider;
+            }
+        }
 
-        $discovered = static::sortByPriority($this->discoverProviders());
+        $groups = [$framework, static::sortByPriority($this->discoverProviders())];
+        foreach ($registry->enabled() as $module) {
+            $groups[] = static::sortByPriority($module->providers);
+        }
+        $groups[] = $application;
 
-        $modules = array_map(
-            static::sortByPriority(...),
-            array_column($registry->enabled(), 'providers')
-        );
+        $classes = array_merge(...$groups);
+        $classes[] = RouteServiceProvider::class;
+        $classes = array_unique($classes);
+        if ($configure !== null) {
+            $classes = $configure(array_values($classes));
+        }
 
-        $providers->splice(1, 0, [$discovered, ...$modules]);
-
-        foreach ($providers->collapse()->unique() as $provider) {
+        foreach ($classes as $provider) {
             $this->register($provider);
         }
 
@@ -1277,14 +1335,20 @@ class Application extends Container implements ApplicationContract
             $this->make(HttpKernelContract::class);
         }
 
-        // Once the application has booted we will also fire some "booted" callbacks
-        // for any listeners that need to do work after this initial booting gets
-        // finished. This is useful when ordering the boot-up processes we run.
         $this->fireAppCallbacks($this->bootingCallbacks);
 
-        array_walk($this->serviceProviders, function ($p) {
-            $this->bootProvider($p);
-        });
+        $booted = [];
+        while ($pending = array_diff_key($this->serviceProviders, $booted)) {
+            // Let providers added during boot register their patterns before routes load.
+            if (count($pending) > 1) {
+                unset($pending[RouteServiceProvider::class]);
+            }
+
+            $booted += $pending;
+            foreach (array_keys($pending) as $class) {
+                $this->bootProvider($this->serviceProviders[$class]);
+            }
+        }
 
         $this->booted = true;
 
@@ -1663,6 +1727,8 @@ class Application extends Container implements ApplicationContract
         parent::flush();
 
         $this->loadedProviders = [];
+        $this->beforeBootstrappingCallbacks = [];
+        $this->afterBootstrappingCallbacks = [];
         $this->bootedCallbacks = [];
         $this->bootingCallbacks = [];
         $this->reboundCallbacks = [];

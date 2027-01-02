@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Features\ParallelRunner;
@@ -55,7 +56,7 @@ try {
         'environment' => Env::get('HYPERVEL_TEST_PARALLEL_RUNNER_ENV'),
         'provider' => $secondApplication->bound('parallel-runner.configured-provider'),
         'excluded_provider' => $secondApplication->bound('parallel-runner.excluded-provider'),
-        'bootstrapper' => $secondApplication->make('config')->boolean('parallel-runner.configured-bootstrapper'),
+        'bootstrapper' => $secondApplication->make(Kernel::class)->getArtisan()->has('package:probe'),
         'setup_callbacks' => count(
             $parallelTestingReflection->getProperty('setUpProcessCallbacks')->getValue($parallelTesting),
         ),

@@ -415,7 +415,7 @@ class TypesenseEngineTest extends TestCase
 
         $engine = $this->createSemanticEngine([
             'attribute' => 'embedding',
-            'dimensions' => 2,
+            'dimensions' => '2',
             'provider' => 'openai',
             'model' => 'text-embedding-test',
         ], client: $client);
@@ -1761,6 +1761,19 @@ class TypesenseEngineTest extends TestCase
 
         $this->expectException(ScoutException::class);
         $this->expectExceptionMessageIs('The Typesense query [vector] must be a non-empty embedding array.');
+
+        $engine->buildSearchParameters($builder, 1, 10);
+    }
+
+    public function testSemanticSearchRejectsFloatDimensionsEvenWithAPrecomputedVector(): void
+    {
+        $engine = $this->createSemanticEngine(['attribute' => 'embedding', 'dimensions' => 2.0]);
+        $builder = (new Builder(new SearchableModelWithPrecomputedEmbedding, 'conceptual query'))
+            ->options(['vector' => [0.4, 0.6]])
+            ->semantic();
+
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIs('Typesense embedding [dimensions] must be a positive integer.');
 
         $engine->buildSearchParameters($builder, 1, 10);
     }

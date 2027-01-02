@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
+use Hypervel\Contracts\View\ViewCompilationException;
+use PHPUnit\Framework\Attributes\TestWith;
+
 class BladePhpStatementsTest extends AbstractBladeTestCase
 {
     public function testPhpStatementsWithExpressionAreCompiled(): void
@@ -121,27 +124,43 @@ class BladePhpStatementsTest extends AbstractBladeTestCase
         $this->assertEquals($expected, $this->compiler->compileString($string));
     }
 
-    public function testUnclosedParenthesisForBladeTags(): void
+    #[TestWith(['@include(strtolower("x") @if($show) hidden @endif'])]
+    #[TestWith(['@if(in_array($role, ["admin"]) hidden @else public @endif'])]
+    #[TestWith(['@auth ("admin" hidden @endauth'])]
+    public function testUnclosedDirectiveCannotExposeConditionalContent(string $template): void
     {
-        $string = "<span @class(['(']></span>";
-        $expected = "<span class=\"<?php echo e(\\Hypervel\\Support\\Arr::toCssClasses([]), false); ?>\"(['(']></span>";
+        $this->expectException(ViewCompilationException::class);
 
-        $this->assertEquals($expected, $this->compiler->compileString($string));
+        $this->compiler->compileString($template);
+    }
 
-        $string = "<span @class(['']></span>";
-        $expected = "<span class=\"<?php echo e(\\Hypervel\\Support\\Arr::toCssClasses([]), false); ?>\"(['']></span>";
+    public function testParenthesesAfterArgumentlessDirectivesRemainText(): void
+    {
+        $this->assertSame(
+            '<?php echo csrf_field(); ?> <?php if(false): ?> yes <?php else: ?> (none) <?php endif; ?> (optional)',
+            $this->compiler->compileString('@csrf() @if (false) yes @else (none) @endif (optional)')
+        );
+    }
 
-        $this->assertEquals($expected, $this->compiler->compileString($string));
+    public function testLiteralOpenParenthesesDoNotDisableLaterDirectives(): void
+    {
+        $this->assertSame(
+            '<?php echo csrf_field(); ?> (note @if($unclosed <?php if($ok): ?> hidden <?php endif; ?>',
+            $this->compiler->compileString('@csrf (note @@if($unclosed @if($ok) hidden @endif')
+        );
+    }
 
-        $string = "<span @class([')']></span>";
-        $expected = "<span @class([')']></span>";
+    #[TestWith(["<span @class(['(']></span>"])]
+    #[TestWith(["<span @class(['']></span>"])]
+    #[TestWith(["<span @class([')']></span>"])]
+    #[TestWith(["<span @class(['))']></span>"])]
+    #[TestWith(["<a @class(['k\\' => ()])></a>"])]
+    public function testUnclosedClassExpressionIsRejected(string $template): void
+    {
+        $this->expectException(ViewCompilationException::class);
+        $this->expectExceptionMessageIsOrContains('Unclosed expression for @class.');
 
-        $this->assertEquals($expected, $this->compiler->compileString($string));
-
-        $string = "<span @class(['))']></span>";
-        $expected = "<span @class(['))']></span>";
-
-        $this->assertEquals($expected, $this->compiler->compileString($string));
+        $this->compiler->compileString($template);
     }
 
     public function testNestedTagCalls(): void
@@ -169,11 +188,5 @@ class BladePhpStatementsTest extends AbstractBladeTestCase
         $string = "<span @class(['k' => @empty(\$v), 't' => @empty(\$v1), 'r' => @empty(\$v2), 'l' => 'l'])></span><span @class(['k' => @empty(\$v)])></span>";
         $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1), \'r\' => @empty($v2), \'l\' => \'l\']), false); ?>"></span><span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
-    }
-
-    public function testItDoesNotCompileInvalidSyntax(): void
-    {
-        $template = "<a @class(['k\\' => ()])></a>";
-        $this->assertEquals($template, $this->compiler->compileString($template));
     }
 }

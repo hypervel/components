@@ -37,7 +37,6 @@ use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
-use RuntimeException;
 use Throwable;
 use WeakReference;
 
@@ -733,13 +732,8 @@ class Migrator
                 }
 
                 $pattern = (is_dir($path) ? glob_quote($path) : $path) . '/*_*.php';
-                $files = $this->files->glob($pattern);
 
-                if ($files === false) {
-                    throw new RuntimeException("Unable to read files matching [{$pattern}].");
-                }
-
-                return $files;
+                return $this->files->glob($pattern);
             })
             ->filter()
             ->values()

@@ -28,13 +28,24 @@ use function strtolower;
 #[RegisteredRule(level: 0)]
 final class RemovedClassRule implements Rule
 {
+    private const string REMOVE_CACHE_TRAIT = 'Remove the trait. Each test starts a fresh application.';
+
     /** @var array<string, string> */
     private const array REPLACEMENTS = [
+        'hypervel\console\concerns\createsmatchingtest' => 'Declare --test on your generator command.',
         'hypervel\doctor\facades\doctor' => 'Inject Hypervel\Doctor\Doctor.',
         'hypervel\doctor\support\composer' => 'Inject Hypervel\Support\Composer and call findComposer().',
         'hypervel\domainparser\facades\domainparser' => 'Inject Hypervel\DomainParser\DomainParser.',
+        'hypervel\foundation\events\publishingstubs' => 'Call registerStubDirectory() on Hypervel\Support\ProviderRegistrations in your provider.',
+        'hypervel\foundation\testing\cachedstate' => 'Use a fresh application for each test.',
+        'hypervel\foundation\testing\withcachedcommands' => self::REMOVE_CACHE_TRAIT,
+        'hypervel\foundation\testing\withcachedconfig' => self::REMOVE_CACHE_TRAIT,
+        'hypervel\foundation\testing\withcachedevents' => self::REMOVE_CACHE_TRAIT,
+        'hypervel\foundation\testing\withcachedroutes' => self::REMOVE_CACHE_TRAIT,
+        'hypervel\horizon\horizonapplicationserviceprovider' => 'Call Horizon::auth() in AppServiceProvider.',
         'hypervel\jmespath\facades\jmespath' => 'Inject Hypervel\JmesPath\JmesPath.',
         'hypervel\jmespath\factory' => 'Inject Hypervel\JmesPath\JmesPath.',
+        'hypervel\telescope\telescopeapplicationserviceprovider' => 'Call Telescope::auth() in your TelescopeServiceProvider.',
     ];
 
     /**

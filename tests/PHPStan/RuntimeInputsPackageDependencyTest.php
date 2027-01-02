@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan;
 
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\PHPStan\Fixtures\RuntimeInputs\Package\FrenchGreeterServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\RuntimeInputs\Package\PackageServiceProvider;
 use PHPUnit\Framework\Attributes\Large;
@@ -15,15 +14,10 @@ use function file_get_contents;
 use function file_put_contents;
 use function json_encode;
 use function mkdir;
-use function rmdir;
 use function symlink;
-use function touch;
 use function unlink;
+use function var_export;
 
-/**
- * A package's analysis boots a disposable Testbench copy of its skeleton in every process, so
- * what the boot decides depends on the skeleton, the Testbench YAML and the environment.
- */
 #[Large]
 class RuntimeInputsPackageDependencyTest extends ResultCacheTestCase
 {
@@ -35,52 +29,74 @@ class RuntimeInputsPackageDependencyTest extends ResultCacheTestCase
     public function testPackageInputChangesReanalyzeTheirConsumers(): void
     {
         $packagePath = $this->createPackage();
-        $skeletonPath = $packagePath . '/skeleton';
-        // The test models a standalone analysis, so it drops ParaTest's worker token, which
-        // would make Testbench give the SQLite connection a per-worker file.
-        $unset = ['PACKAGE_GREETER' => false, 'MYSQL_DATABASE' => false, 'TEST_TOKEN' => false];
+        $unset = ['PACKAGE_GREETER' => false];
 
         $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
 
-        // The second run boots another runtime copy.
         $process = $this->analysePackage($packagePath, $unset);
         $this->assertSame([self::ENGLISH], $this->diagnostics($process, 1));
         $this->assertReanalyzed(0, $process);
 
-        // A skeleton configuration file.
-        $this->edit($skeletonPath . '/config/package.php', "'english'", "'french'");
+        $this->edit($packagePath . '/config/package.php', "'english'", "'french'");
         $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
-        $this->edit($skeletonPath . '/config/package.php', "'french'", "'english'");
+        $this->edit($packagePath . '/config/package.php', "'french'", "'english'");
         $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
 
-        // The Testbench YAML's environment.
-        $this->edit($packagePath . '/testbench.yaml', "hypervel: ./skeleton\n", "hypervel: ./skeleton\nenv:\n  PACKAGE_GREETER: french\n");
+        file_put_contents($packagePath . '/.env', "PACKAGE_GREETER=french\n");
         $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
-        $this->edit($packagePath . '/testbench.yaml', "env:\n  PACKAGE_GREETER: french\n", '');
+        $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, ['PACKAGE_GREETER' => 'english']), 1));
+
+        $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
+        $this->edit($packagePath . '/tests/app.php', '->useEnvironmentPath($root)', '');
         $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
 
-        // A database override Testbench reads from the process environment.
-        $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, [...$unset, 'MYSQL_DATABASE' => 'french']), 0));
-        $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
-
-        // Testbench makes the testing connection the default while the skeleton's SQLite file is missing.
-        touch($skeletonPath . '/database/database.sqlite');
+        $provider = json_encode(PackageServiceProvider::class, JSON_THROW_ON_ERROR);
+        $french = json_encode(FrenchGreeterServiceProvider::class, JSON_THROW_ON_ERROR);
+        $this->edit($packagePath . '/composer.json', $provider, $provider . ',' . $french);
         $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
-        unlink($skeletonPath . '/database/database.sqlite');
+
+        $process = $this->analysePackage($packagePath, $unset);
+        $this->assertSame([], $this->diagnostics($process, 0));
+        $this->assertReanalyzed(0, $process);
+
+        mkdir($packagePath . '/bootstrap/cache', 0777, true);
+        file_put_contents($packagePath . '/bootstrap/app.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+            use Hypervel\Tests\PHPStan\Fixtures\RuntimeInputs\Package\PackageServiceProvider;
+
+            return Application::configure(dirname(__DIR__))->withProviders([PackageServiceProvider::class])->create()->useEnvironmentPath(__DIR__);
+            PHP);
         $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
 
         $this->assertStringNotContainsString("env-pattern\t*", (string) file_get_contents($packagePath . '/cache/resultCache.php'));
     }
 
+    public function testPackageAnalysisRespectsAnExternalManifest(): void
+    {
+        $packagePath = $this->createPackage();
+        $manifest = $this->tempDir . '/packages.php';
+        $contents = '<?php return ' . var_export([
+            'custom/greeter' => ['providers' => [FrenchGreeterServiceProvider::class]],
+        ], true) . ';';
+        file_put_contents($manifest, $contents);
+
+        $process = $this->analysePackage($packagePath, ['APP_PACKAGES_CACHE' => $manifest, 'PACKAGE_GREETER' => false]);
+
+        $this->assertSame([], $this->diagnostics($process, 0));
+        $this->assertSame($contents, file_get_contents($manifest));
+    }
+
     public function testVendorSourceChangesReanalyzeTheirConsumers(): void
     {
         $packagePath = $this->createPackage();
-        $skeletonVendorPath = $packagePath . '/skeleton/vendor';
-        $unset = ['PACKAGE_GREETER' => false, 'MYSQL_DATABASE' => false, 'TEST_TOKEN' => false];
+        $unset = ['PACKAGE_GREETER' => false];
         $englishVendorPath = $this->createVendor($this->tempDir . '/english', french: false);
         $frenchVendorPath = $this->createVendor($this->tempDir . '/french', french: true);
 
-        // Without a skeleton vendor directory, the runtime copy links the package's.
         symlink($englishVendorPath, $packagePath . '/vendor');
         $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
 
@@ -93,32 +109,30 @@ class RuntimeInputsPackageDependencyTest extends ResultCacheTestCase
         symlink($frenchVendorPath, $packagePath . '/vendor');
         $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
 
-        // An empty skeleton vendor directory is copied instead, so no package is discovered.
-        mkdir($skeletonVendorPath);
-        $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
-        rmdir($skeletonVendorPath);
-        $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
-
-        // Skeleton metadata appears after the package's was used.
         unlink($packagePath . '/vendor');
         symlink($englishVendorPath, $packagePath . '/vendor');
         $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
-        $this->createVendor($skeletonVendorPath, french: true);
-        $this->assertSame([], $this->diagnostics($this->analysePackage($packagePath, $unset), 0));
-        (new Filesystem)->deleteDirectory($skeletonVendorPath);
-        $this->assertSame([self::ENGLISH], $this->diagnostics($this->analysePackage($packagePath, $unset), 1));
     }
 
-    /**
-     * Create a package whose Testbench YAML names a copy of the default skeleton.
-     */
     private function createPackage(): string
     {
         $packagePath = $this->tempDir . '/package';
-        (new Filesystem)->copyDirectory(dirname(__DIR__, 2) . '/src/testbench/hypervel', $packagePath . '/skeleton');
+        mkdir($packagePath . '/config', 0777, true);
+        mkdir($packagePath . '/tests');
+        file_put_contents($packagePath . '/config/package.php', "<?php\n\nreturn ['greeter' => env('PACKAGE_GREETER', 'english')];\n");
+        file_put_contents($packagePath . '/tests/app.php', <<<'PHP'
+            <?php
 
-        file_put_contents($packagePath . '/skeleton/config/package.php', "<?php\n\nreturn ['greeter' => env('PACKAGE_GREETER', 'english')];\n");
-        file_put_contents($packagePath . '/testbench.yaml', "hypervel: ./skeleton\n");
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+
+            $root = dirname(__DIR__);
+
+            return static fn (string $path): Application => Application::configure($path)->create()
+                ->useConfigPath($root . '/config')
+                ->useEnvironmentPath($root);
+            PHP);
         // The provider is declared only in the package's own Composer metadata, as an installing application would discover it.
         file_put_contents($packagePath . '/composer.json', json_encode([
             'name' => 'hypervel-phpstan/runtime-inputs-package',

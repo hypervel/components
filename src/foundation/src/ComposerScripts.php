@@ -12,6 +12,7 @@ use Hypervel\Concurrency\ProcessDriver;
 use Hypervel\Encryption\EncryptionServiceProvider;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
+use Hypervel\Support\Exceptions\ManualProviderUpdateRequired;
 use RuntimeException;
 use Throwable;
 
@@ -84,6 +85,8 @@ class ComposerScripts
             $hypervel->make(ProcessDriver::class)->run(
                 static fn (): mixed => app()->make('events')->dispatch($eventName)
             );
+        } catch (ManualProviderUpdateRequired $exception) {
+            $event->getIO()->writeError($exception->getMessage());
         } catch (Throwable $e) {
             // Ignore any errors to allow the package removal to complete...
             $event->getIO()->write('There was an error dispatching or handling the [' . ($eventName ?? 'unknown') . '] event. Continuing with package removal...');

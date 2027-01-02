@@ -4,16 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-
-use function file_exists;
-use function trim;
 
 class JobMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
@@ -21,7 +15,8 @@ class JobMakeCommand extends GeneratorCommand
                     {name : The name of the job}
                     {--f|force : Create the class even if the job already exists}
                     {--sync : Indicates that the job should be synchronous}
-                    {--batched : Indicates that the job should be batchable}';
+                    {--batched : Indicates that the job should be batchable}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.
@@ -39,22 +34,12 @@ class JobMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         if ($this->option('batched')) {
-            return $this->resolveStubPath('/stubs/job.batched.queued.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/job.batched.queued.stub');
         }
 
         return $this->option('sync')
-            ? $this->resolveStubPath('/stubs/job.stub')
-            : $this->resolveStubPath('/stubs/job.queued.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/job.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/job.queued.stub');
     }
 
     /**

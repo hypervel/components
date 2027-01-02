@@ -102,52 +102,22 @@ You can create an MCP server using the `make:mcp-server` Artisan command. Server
 php artisan make:mcp-server WeatherServer
 ```
 
-This command will create a new server class in the `app/Mcp/Servers` directory. The generated server class extends Hypervel MCP's base `Hypervel\Mcp\Server` class and provides properties for configuring the server and registering tools, resources, and prompts:
+The generated class in `app/Mcp/Servers` sets the server name. Register tools, resources and prompts in the server’s `$tools`, `$resources` and `$prompts` arrays. Set `$instructions` to give clients guidance during discovery and initialization. Both responses omit empty instructions.
 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\Mcp\Servers;
 
 use Hypervel\Mcp\Server;
-use Hypervel\Mcp\Server\Prompt;
-use Hypervel\Mcp\Server\Resource;
-use Hypervel\Mcp\Server\Tool;
 
-class WeatherServer extends Server
+final class WeatherServer extends Server
 {
     protected string $name = 'Weather Server';
 
-    protected string $version = '1.0.0';
-
-    protected string $instructions = 'This server provides weather information and forecasts.';
-
-    /**
-     * The tools registered with this MCP server.
-     *
-     * @var array<int, class-string<Tool>>
-     */
-    protected array $tools = [
-        // GetCurrentWeatherTool::class,
-    ];
-
-    /**
-     * The resources registered with this MCP server.
-     *
-     * @var array<int, class-string<Resource>>
-     */
-    protected array $resources = [
-        // WeatherGuidelinesResource::class,
-    ];
-
-    /**
-     * The prompts registered with this MCP server.
-     *
-     * @var array<int, class-string<Prompt>>
-     */
-    protected array $prompts = [
-        // DescribeWeatherPrompt::class,
-    ];
+    protected string $instructions = 'Use this server for current weather and forecasts.';
 }
 ```
 
@@ -441,6 +411,18 @@ class CurrentWeatherTool extends Tool
                 ->default('celsius'),
         ];
     }
+}
+```
+
+To mirror a string, integer or boolean argument in an HTTP header, add `x-mcp-header` to the serialized schema. For example, the weather tool can require `Mcp-Param-Location` to match the `location` argument. Legacy clients may omit the header.
+
+```php
+public function inputSchema(): array
+{
+    $schema = parent::inputSchema();
+    $schema['properties']['location']['x-mcp-header'] = 'Location';
+
+    return $schema;
 }
 ```
 
@@ -1567,7 +1549,7 @@ You may create an app resource using the `make:mcp-app-resource` Artisan command
 php artisan make:mcp-app-resource WeatherDashboardApp
 ```
 
-This command creates two files: a PHP class in `app/Mcp/Resources` and a Blade view in `resources/views/mcp`. The view name is automatically inferred from the class name. For example, `WeatherDashboardApp` maps to `mcp.weather-dashboard-app`:
+The command creates `app/Mcp/Resources/WeatherDashboardApp.php` and `resources/views/mcp/weather-dashboard-app.blade.php`. Give the resource a description and replace the exception in the generated view with your interface.
 
 ```php
 <?php
@@ -1598,7 +1580,7 @@ class WeatherDashboardApp extends AppResource
 
 `AppResource` extends the base `Resource` class and automatically configures the `ui://` URI scheme and the `text/html;profile=mcp-app` MIME type required by the MCP Apps specification. Like any other resource, you must register it in your server's `$resources` array.
 
-The generated Blade view uses the `<x-mcp::app>` component, which renders a complete HTML document with the client-side MCP SDK bundled and ready to use:
+Keep `<x-mcp::app>` to load the bundled client SDK. This example calls a registered `get-weather-data` tool.
 
 ```blade
 <x-mcp::app :title="$title">
@@ -1744,7 +1726,7 @@ To generate a skill class and starter `SKILL.md` file, run the `make:mcp-skill` 
 php artisan make:mcp-skill ReleaseChecklist
 ```
 
-This creates `app/Mcp/Skills/ReleaseChecklist.php` and `resources/skills/release-checklist/SKILL.md`. Each `SKILL.md` must begin with a YAML frontmatter block whose `name` matches the directory name (lowercase letters, digits, and hyphens, up to 64 characters) and includes a `description` (up to 1,024 characters):
+The command creates `app/Mcp/Skills/ReleaseChecklist.php` and `resources/skills/release-checklist/SKILL.md`. Fill in the blank `description` in the YAML frontmatter before registering the skill. Use up to 1,024 characters. Keep `name` identical to the directory name (lowercase letters, digits and hyphens, up to 64 characters).
 
 ```markdown
 ---

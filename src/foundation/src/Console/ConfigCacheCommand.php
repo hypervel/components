@@ -8,18 +8,16 @@ use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\EnvironmentDetector;
-use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Arr;
-use Hypervel\Support\DotenvManager;
 use LogicException;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function Hypervel\Support\artisan_binary;
 use function intval;
 use function is_array;
-use function is_file;
 use function is_string;
 use function serialize;
 use function sys_get_temp_dir;
@@ -132,7 +130,7 @@ class ConfigCacheCommand extends Command
 
             $arguments = [
                 PHP_BINARY,
-                $this->hypervel->basePath('artisan'),
+                artisan_binary(),
                 'config:cache',
                 '--dump-to=' . $dumpPath,
             ];
@@ -143,11 +141,8 @@ class ConfigCacheCommand extends Command
 
             $process = new Process(
                 $arguments,
-                $this->hypervel->basePath(),
-                [
-                    'APP_CONFIG_CACHE' => $buildPath,
-                    'HYPERVEL_AUTOLOAD_PATH' => $this->resolveSubprocessAutoloadPath(),
-                ] + DotenvManager::freshProcessEnvironment(),
+                $this->hypervel->projectPath(),
+                ['APP_CONFIG_CACHE' => $buildPath] + EnvironmentDetector::freshCommandEnvironment($this->hypervel),
             );
 
             $process->setTimeout(null);
@@ -261,19 +256,5 @@ class ConfigCacheCommand extends Command
                 throw $cleanupException;
             }
         }
-    }
-
-    /**
-     * Resolve the Composer autoload path for the cache subprocess.
-     */
-    protected function resolveSubprocessAutoloadPath(): string
-    {
-        $autoloadPath = $this->hypervel->make(PackageManifest::class)->vendorPath . '/autoload.php';
-
-        if (! is_file($autoloadPath)) {
-            throw new LogicException('Unable to locate the Composer autoloader for the configuration cache subprocess.');
-        }
-
-        return $autoloadPath;
     }
 }

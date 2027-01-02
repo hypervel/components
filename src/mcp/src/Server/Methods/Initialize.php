@@ -29,7 +29,7 @@ class Initialize implements Method
                 : $supported[0],
             'capabilities' => $context->serverCapabilities ?: (object) [],
             'serverInfo' => $context->implementation->toArray(),
-            'instructions' => $context->instructions,
+            ...($context->instructions === '' ? [] : ['instructions' => $context->instructions]),
         ]);
     }
 }

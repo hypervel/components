@@ -131,7 +131,7 @@ Packages with `"type": "hypervel-module"` in their `composer.json` are discovere
 <a name="opting-out-of-package-discovery"></a>
 #### Opting Out of Package Discovery
 
-If you are the consumer of a package and would like to disable package discovery for a package, you may list the package name in the `extra` section of your application's `composer.json` file:
+Only the root project can exclude packages from discovery. List their names under `extra.hypervel.dont-discover` in the root `composer.json`. This also controls module and test registrar discovery.
 
 ```json
 "extra": {
@@ -175,15 +175,17 @@ The registrar must be autoloadable from the package's normal `autoload` section 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace Vendor\Package\Testing;
 
 use Hypervel\Testing\PHPUnit\AfterEachTestCleanup;
 
-class TestState
+final class TestState
 {
     public static function register(): void
     {
-        AfterEachTestCleanup::flushUsing('vendor/package', fn () => static::flushState());
+        AfterEachTestCleanup::flushUsing('vendor/package', self::flushState(...));
     }
 
     public static function flushState(): void
@@ -214,19 +216,16 @@ Packages may listen for an event before Composer removes them. To enable these e
 }
 ```
 
-Register a listener in your package's service provider using the event name `composer_package.vendor/package:pre_uninstall`, replacing `vendor/package` with your Composer package name. For example, you may remove a manually registered provider from the application's `bootstrap/providers.php` file:
+Register a listener in your package's service provider using the event name `composer_package.vendor/package:pre_uninstall`, replacing `vendor/package` with your Composer package name. To remove a manually registered provider, pass its exact class name and the application’s bootstrap file path. Hypervel edits literal lists of class constants, including imported names. It leaves dynamic lists untouched and tells the user what to change.
 
 ```php
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\ServiceProvider;
 
-/**
- * Bootstrap any package services.
- */
 public function boot(Dispatcher $events): void
 {
-    $events->listen('composer_package.vendor/courier:pre_uninstall', static function (): void {
-        ServiceProvider::removeProviderFromBootstrapFile(CourierServiceProvider::class);
+    $events->listen('composer_package.vendor/courier:pre_uninstall', function (): void {
+        ServiceProvider::removeProviderFromBootstrapFile(CourierServiceProvider::class, $this->app->getBootstrapProvidersPath());
     });
 }
 ```
@@ -428,36 +427,23 @@ public function boot(): void
 <a name="loading-routes-before-the-application-routes"></a>
 #### Loading Routes Before the Application's Routes
 
-The `loadRoutesFrom` method registers your routes while your service provider boots, which is before the application's own service providers boot. So, route patterns the application defines using `Route::pattern` in its service providers will not apply to your routes. Registering your routes later, after the application has booted, has the opposite problem: a broad application route defined earlier, such as a catch-all route for a single-page application, would be matched before yours.
-
-When your routes need the application's route patterns and must not be shadowed by its broader routes, you may register them using the `beforeLoadingRoutes` method of the `RouteServiceProvider`. The given callback runs just before the application's routes are loaded. When an application configures its routing using the `withRouting` method, that happens after every other service provider has booted:
+Inject `Routing` in the provider's `boot()` method when package routes need application patterns or must precede a catch-all route. Hypervel runs these callbacks in registration order after package providers boot and before loading application routes, even when the application defines no routes of its own. For an API group, read the configured prefix from `$routing->apiPrefix` (default `api`).
 
 ```php
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
-use Hypervel\Support\Facades\Route;
+use Hypervel\Foundation\Configuration\Routing;
+use Hypervel\Routing\Router;
 
-/**
- * Bootstrap any package services.
- */
-public function boot(): void
+public function boot(Routing $routing): void
 {
-    RouteServiceProvider::beforeLoadingRoutes(function () {
-        Route::middleware('web')->group(__DIR__.'/../routes/web.php');
+    $routing->beforeLoadingRoutes(static function (Router $router) use ($routing): void {
+        $router->middleware('api')
+            ->prefix($routing->apiPrefix)
+            ->group(__DIR__ . '/../routes/api.php');
     });
 }
 ```
 
-Your routes are then matched before the routes the application defines in the same domain scope, such as a catch-all route. Routes that specify a domain are still matched before routes that do not, and an application route with the same HTTP method, domain, and URI as one of your routes replaces it. When the application's routes are cached, the callback is not called, since the cached routes already include your routes.
-
-If your package registers API routes, you may read the application's configured API prefix (defaulting to `'api'`) using `RouteServiceProvider::apiPrefix()`:
-
-```php
-RouteServiceProvider::beforeLoadingRoutes(function () {
-    Route::middleware('api')
-        ->prefix(RouteServiceProvider::apiPrefix())
-        ->group(__DIR__.'/../routes/api.php');
-});
-```
+The route cache includes these routes. A cached boot skips the callbacks. Domain-specific routes still take precedence over routes without a domain. An application route with the same method, domain and URI replaces the package route.
 
 <a name="migrations"></a>
 ### Migrations
@@ -741,7 +727,7 @@ php artisan vendor:publish --tag=public --force
 <a name="publishing-file-groups"></a>
 ## Publishing File Groups
 
-You may want to publish groups of package assets and resources separately. For instance, you might want to allow your users to publish your package's configuration files without being forced to publish your package's assets. You may do this by "tagging" them when calling the `publishes` method from a package's service provider. For example, let's use tags to define two publish groups for the `courier` package (`courier-config` and `courier-migrations`) in the `boot` method of the package's service provider:
+Register each group in your service provider’s `boot()` method. Use `publishesMigrations()` for migrations. Set `database.migrations.update_date_on_publish` before providers boot to control whether newly published migrations receive fresh timestamps. Omitting the setting preserves the original filenames.
 
 ```php
 /**
@@ -759,13 +745,13 @@ public function boot(): void
 }
 ```
 
-Now your users may publish these groups separately by referencing their tag when executing the `vendor:publish` command:
+Use `--tag` to select a group. Add `--provider` to restrict it to one provider. Each selector needs a nonblank value. An unknown group publishes nothing and succeeds. Hypervel checks all selected groups before copying. If a registered source is missing, no files are copied, even with `--force`.
 
 ```shell
 php artisan vendor:publish --tag=courier-config
 ```
 
-Your users can also publish all publishable files defined by your package's service provider using the `--provider` flag:
+Use `--provider` alone to include untagged files from that provider. To inspect the registered paths in code, inject `Hypervel\Support\ProviderRegistrations` and call `pathsToPublish(provider: CourierServiceProvider::class)`.
 
 ```shell
 php artisan vendor:publish --provider="Your\Package\ServiceProvider"

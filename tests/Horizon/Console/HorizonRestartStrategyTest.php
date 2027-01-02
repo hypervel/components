@@ -235,7 +235,7 @@ PHP,
 
         $application = Double::for(ApplicationContract::class, override: true)->strict();
         $application->expects('environmentFilePath')->returns($applicationPath . '/.env');
-        $application->expects('basePath')->returns($applicationPath);
+        $application->expects('projectPath')->returns($applicationPath);
 
         return [$files, $applicationPath, $application->instance()];
     }

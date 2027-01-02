@@ -6,7 +6,6 @@ namespace Hypervel\Doctor\Diagnostics;
 
 use FilesystemIterator;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
@@ -16,7 +15,7 @@ use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Doctor\Support\Details;
+use Hypervel\Filesystem\Filesystem;
 use Throwable;
 
 use function array_diff;
@@ -30,7 +29,6 @@ use function is_link;
 use function realpath;
 use function rtrim;
 use function sprintf;
-use function trim;
 
 #[DiagnosticMetadata(group: 'storage', name: 'Public storage is linked')]
 final class PublicStorageLinkExists extends Diagnostic implements Fixable
@@ -38,7 +36,7 @@ final class PublicStorageLinkExists extends Diagnostic implements Fixable
     public function __construct(
         private readonly Repository $config,
         private readonly Configured $configured,
-        private readonly ConsoleKernel $artisan,
+        private readonly Filesystem $files,
     ) {
     }
 
@@ -57,7 +55,7 @@ final class PublicStorageLinkExists extends Diagnostic implements Fixable
             'missing' => Message::make(
                 summary: 'The public storage link does not exist.',
                 remediation: 'Create the public storage link with `php artisan storage:link`.',
-                confirmation: 'Create the public storage link using `php artisan storage:link`?',
+                confirmation: 'Create the missing public storage links?',
             )->link(Link::docs('filesystem', 'the-public-disk')),
             'wrong-link' => Message::make(
                 summary: 'A public storage symlink is dangling or points to the wrong target.',
@@ -119,7 +117,11 @@ final class PublicStorageLinkExists extends Diagnostic implements Fixable
         }
 
         try {
-            $exitCode = $this->artisan->call('storage:link');
+            foreach ($failures as $link => $failure) {
+                if ($this->files->link($links[$link], $link) === false) {
+                    return $this->fixFailed('creation-failed')->withDetails("Unable to link [{$link}] to [{$links[$link]}].");
+                }
+            }
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -130,13 +132,8 @@ final class PublicStorageLinkExists extends Diagnostic implements Fixable
 
         $failures = $this->inspectLinks($links);
 
-        if ($exitCode !== 0 || $failures !== []) {
-            return $this->fixFailed('creation-failed')
-                ->withDetails(trim($this->linkDetails($links, $failures) . PHP_EOL . Details::processOutput(
-                    $this->artisan->output(),
-                    '',
-                    'The storage:link command exited without output.',
-                )));
+        if ($failures !== []) {
+            return $this->fixFailed('creation-failed')->withDetails($this->linkDetails($links, $failures));
         }
 
         return $this->fixed('created');

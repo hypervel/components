@@ -1,0 +1,5 @@
+<?php
+
+declare(strict_types=1);
+
+echo json_encode(array_slice($argv, 2), JSON_THROW_ON_ERROR);

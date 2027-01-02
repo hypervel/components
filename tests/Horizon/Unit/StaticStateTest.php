@@ -6,8 +6,6 @@ namespace Hypervel\Tests\Horizon\Unit;
 
 use Hypervel\Horizon\Horizon;
 use Hypervel\Horizon\MasterSupervisor;
-use Hypervel\Horizon\SupervisorCommandString;
-use Hypervel\Horizon\WorkerCommandString;
 use Hypervel\Tests\Horizon\UnitTestCase;
 use ReflectionClass;
 
@@ -46,20 +44,5 @@ class StaticStateTest extends UnitTestCase
 
         $this->assertNull(MasterSupervisor::$nameResolver);
         $this->assertNull($token->getValue());
-    }
-
-    public function testCommandFlushStateRestoresDefaults(): void
-    {
-        WorkerCommandString::$command = 'worker.php';
-        SupervisorCommandString::$command = 'supervisor.php';
-
-        $this->assertSame('worker.php', WorkerCommandString::$command);
-        $this->assertSame('supervisor.php', SupervisorCommandString::$command);
-
-        WorkerCommandString::flushState();
-        SupervisorCommandString::flushState();
-
-        $this->assertSame('exec @php artisan horizon:work', WorkerCommandString::$command);
-        $this->assertSame('exec @php artisan horizon:supervisor', SupervisorCommandString::$command);
     }
 }

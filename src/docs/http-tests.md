@@ -13,7 +13,6 @@
 - [Testing File Uploads](#testing-file-uploads)
 - [Testing Views](#testing-views)
     - [Rendering Blade and Components](#rendering-blade-and-components)
-- [Caching Routes](#caching-routes)
 - [Available Assertions](#available-assertions)
     - [Response Assertions](#response-assertions)
     - [Authentication Assertions](#authentication-assertions)
@@ -381,29 +380,22 @@ In addition, if you would like to ensure that your application is not utilizing 
 $response = $this->withoutDeprecationHandling()->get('/');
 ```
 
-The `assertThrows` method may be used to assert that code within a given closure throws an exception of the specified type:
+Use `assertThrows()` with an exception class or a typed predicate. The optional third argument checks for a nonempty substring. To check for an exact message, including an empty one, compare it in the predicate.
 
 ```php
 $this->assertThrows(
     fn () => (new ProcessOrder)->execute(),
-    OrderInvalid::class
+    OrderInvalid::class,
+    'payment declined',
 );
-```
 
-If you would like to inspect and make assertions against the exception that is thrown, you may provide a closure as the second argument to the `assertThrows` method:
-
-```php
 $this->assertThrows(
     fn () => (new ProcessOrder)->execute(),
-    fn (OrderInvalid $e) => $e->orderId() === 123
+    fn (OrderInvalid $exception): bool => $exception->orderId() === 123,
 );
 ```
 
-The `assertDoesntThrow` method may be used to assert that the code within a given closure does not throw any exceptions:
-
-```php
-$this->assertDoesntThrow(fn () => (new ProcessOrder)->execute());
-```
+If the operation should succeed, run it directly and assert the result. PHPUnit reports any uncaught exception.
 
 <a name="testing-json-apis"></a>
 ## Testing JSON APIs
@@ -435,14 +427,7 @@ class ExampleTest extends TestCase
 }
 ```
 
-In addition, JSON response data may be accessed as array variables on the response, making it convenient for you to inspect the individual values returned within a JSON response:
-
-```php
-$this->assertTrue($response['created']);
-```
-
-> [!NOTE]
-> The `assertJson` method converts the response to an array to verify that the given array exists within the JSON response returned by the application. So, if there are other properties in the JSON response, this test will still pass as long as the given fragment is present.
+`assertJson()` allows extra object properties. Read a required value with `$response->json('created')`. For a literal top-level key, `isset($response->json()['created'])` returns false for both null and missing values. Use `$response->viewData()` for view data.
 
 JSON requests send the cookies and headers configured on the test client. Use `withCookie()` for encrypted cookies and `withUnencryptedCookie()` for plain values.
 
@@ -818,36 +803,6 @@ $view->assertSee('John');
 
 The `TestComponent` class provides the following assertion methods: `assertSee`, `assertSeeHtml`, `assertSeeInOrder`, `assertSeeHtmlInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeHtml`, and `assertDontSeeText`.
 
-<a name="caching-routes"></a>
-## Caching Routes
-
-Before a test runs, Hypervel boots a fresh instance of the application, including collecting all defined routes. If your applications have many route files, you may wish to add the `Hypervel\Foundation\Testing\WithCachedRoutes` trait to your test cases. On tests which use this trait, routes are built once and stored in memory, meaning the route collection process is only run once for all tests in your suite:
-
-```php
-<?php
-
-namespace Tests\Feature;
-
-use App\Http\Controllers\UserController;
-use Hypervel\Foundation\Testing\WithCachedRoutes;
-use Tests\TestCase;
-
-class BasicTest extends TestCase
-{
-    use WithCachedRoutes;
-
-    /**
-     * A basic functional test example.
-     */
-    public function test_basic_example(): void
-    {
-        $response = $this->get(action([UserController::class, 'index']));
-
-        // ...
-    }
-}
-```
-
 <a name="available-assertions"></a>
 ## Available Assertions
 
@@ -930,8 +885,6 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertPlainCookie](#assert-plain-cookie)
 [assertRedirect](#assert-redirect)
 [assertRedirectBack](#assert-redirect-back)
-[assertRedirectBackWithErrors](#assert-redirect-back-with-errors)
-[assertRedirectBackWithoutErrors](#assert-redirect-back-without-errors)
 [assertRedirectContains](#assert-redirect-contains)
 [assertRedirectToAction](#assert-redirect-to-action)
 [assertRedirectToRoute](#assert-redirect-to-route)
@@ -949,6 +902,7 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertSessionHas](#assert-session-has)
 [assertSessionHasInput](#assert-session-has-input)
 [assertSessionHasErrors](#assert-session-has-errors)
+[assertSessionHasOnlyErrors](#assert-session-has-only-errors)
 [assertSessionHasNoErrors](#assert-session-has-no-errors)
 [assertSessionDoesntHaveErrors](#assert-session-doesnt-have-errors)
 [assertSessionMissing](#assert-session-missing)
@@ -961,9 +915,6 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertUnauthorized](#assert-unauthorized)
 [assertUnprocessable](#assert-unprocessable)
 [assertUnsupportedMediaType](#assert-unsupported-media-type)
-[assertValid](#assert-valid)
-[assertInvalid](#assert-invalid)
-[assertOnlyInvalid](#assert-only-invalid)
 [assertViewHas](#assert-view-has)
 [assertViewIs](#assert-view-is)
 [assertViewMissing](#assert-view-missing)
@@ -1266,7 +1217,7 @@ $response->assertJsonMissingExact(['active' => false, 'role' => 'admin']);
 <a name="assert-json-missing-validation-errors"></a>
 #### assertJsonMissingValidationErrors
 
-Check literal field names in the JSON error map. Omit keys or pass `[]` to require no errors.
+Require a valid JSON body. Check literal field names in the error map, or omit the names to require no errors. For an empty 204 response, use [assertNoContent](#assert-no-content).
 
 ```php
 $response->assertJsonMissingValidationErrors(['users.0.email']);
@@ -1441,7 +1392,7 @@ $response->assertJsonStructure([
 <a name="assert-json-validation-errors"></a>
 #### assertJsonValidationErrors
 
-Check one or more fields in a JSON error map. Use [assertInvalid](#assert-invalid) when the response may flash errors to the session.
+Check one or more fields in a JSON error map. Use [assertSessionHasErrors](#assert-session-has-errors) for errors flashed during a redirect.
 
 ```php
 $response->assertJsonValidationErrors('email');
@@ -1451,10 +1402,10 @@ $response->assertJsonValidationErrors(['email', 'name'], responseKey: 'data.erro
 <a name="assert-only-json-validation-errors"></a>
 #### assertOnlyJsonValidationErrors
 
-Assert that the response has the given JSON validation errors but does not have any other JSON validation errors:
+Require exactly the listed fields. Each supplied message must match a complete message for that field.
 
 ```php
-$response->assertOnlyJsonValidationErrors($errors, $responseKey = 'errors');
+$response->assertOnlyJsonValidationErrors(['email' => 'The email field is required.']);
 ```
 
 <a name="assert-method-not-allowed"></a>
@@ -1613,31 +1564,13 @@ $response->assertRedirect('/dashboard');
 <a name="assert-redirect-back"></a>
 #### assertRedirectBack
 
-Assert whether the response is redirecting back to the previous page:
+Check the destination before checking [session errors](#assert-session-has-errors). Name the bag when the form uses one.
 
 ```php
-$response->assertRedirectBack();
+$response->assertRedirectBack()->assertSessionHasErrors('email', errorBag: 'profile');
 ```
 
-<a name="assert-redirect-back-with-errors"></a>
-#### assertRedirectBackWithErrors
-
-Assert whether the response is redirecting back to the previous page and the [session has the given errors](#assert-session-has-errors):
-
-```php
-$response->assertRedirectBackWithErrors(
-    array $keys = [], $format = null, $errorBag = 'default'
-);
-```
-
-<a name="assert-redirect-back-without-errors"></a>
-#### assertRedirectBackWithoutErrors
-
-Assert whether the response is redirecting back to the previous page and the session does not contain any error messages:
-
-```php
-$response->assertRedirectBackWithoutErrors();
-```
+Use `$response->assertRedirectBack()->assertSessionHasNoErrors()` to check that every bag is empty.
 
 <a name="assert-redirect-contains"></a>
 #### assertRedirectContains
@@ -1799,12 +1732,21 @@ $response->assertSessionHasInput($key, function (string $value) {
 <a name="assert-session-has-errors"></a>
 #### assertSessionHasErrors
 
-Omit the fields to require at least one error in the selected [error bag](/docs/{{version}}/validation#named-error-bags). Supply names to check particular fields, or map a field to an exact message. Use [assertInvalid](#assert-invalid) for message fragments.
+Omit the fields to require at least one error in the selected [error bag](/docs/{{version}}/validation#named-error-bags). Supply literal names to check particular fields, or map a field to an exact message.
 
 ```php
 $response->assertSessionHasErrors('email', errorBag: 'profile');
 $response->assertSessionHasErrors(['name', 'email']);
 $response->assertSessionHasErrors(['name' => 'The given name was invalid.']);
+```
+
+<a name="assert-session-has-only-errors"></a>
+#### assertSessionHasOnlyErrors
+
+Require exactly the listed fields in the selected bag. An empty message list counts as no error for that field.
+
+```php
+$response->assertSessionHasOnlyErrors(['name', 'email'], errorBag: 'profile');
 ```
 
 <a name="assert-session-has-no-errors"></a>
@@ -1822,7 +1764,7 @@ $response->assertSessionHasNoErrors();
 Check the selected session bag only. Omit keys or pass `[]` to require no errors in that bag.
 
 ```php
-$response->assertSessionDoesntHaveErrors($keys = [], $format = null, $errorBag = 'default');
+$response->assertSessionDoesntHaveErrors(['email'], errorBag: 'profile');
 ```
 
 <a name="assert-session-missing"></a>
@@ -1994,34 +1936,15 @@ $this->assertInvalidCredentials(array $credentials, $guard = null);
 <a name="validation-assertions"></a>
 ## Validation Assertions
 
-Use `assertValid()`, `assertInvalid()` and `assertOnlyInvalid()` for both JSON responses and session errors. Media types ending in `/json` or `+json` select JSON, including `application/problem+json`. Set `responseKey` for a nested error map or `errorBag` for a named session bag.
+Check the source the route promises. Use [JSON assertions](#assert-json-validation-errors) for API errors and [session assertions](#assert-session-has-errors) for form redirects. To check a successful submission, assert the status or redirect as well as the absence of errors.
 
-<a name="assert-valid"></a>
-<a name="validation-assert-valid"></a>
-#### assertValid
-
-Omit the keys or pass `[]` to require no errors. Pass a list to check only those fields.
+Field names are literal, including dots. Map a name to one message or a list of messages to require each exact string. The `Only` assertions reject extra fields but allow other messages for the same field.
 
 ```php
-$response->assertValid(errorBag: 'profile');
-$response->assertValid(['email']);
+$response->assertUnprocessable()->assertJsonValidationErrors(
+    ['users.0.email' => 'Supply an email address.'],
+    responseKey: 'data.errors',
+);
 ```
 
-<a name="assert-invalid"></a>
-<a name="validation-assert-invalid"></a>
-#### assertInvalid
-
-Supply at least one field for both JSON and session responses. List field names or pair them with message fragments. Each listed field must have a nonempty string or a nonempty set of nonempty string messages. Dots in field names are literal. To check for any error in a session bag, use `assertSessionHasErrors(errorBag: 'profile')`.
-
-```php
-$response->assertInvalid(['users.0.email' => 'required'], responseKey: 'data.errors');
-```
-
-<a name="assert-only-invalid"></a>
-#### assertOnlyInvalid
-
-Require all listed fields and message fragments and reject any extra fields. Supply at least one field.
-
-```php
-$response->assertOnlyInvalid(['name', 'email' => 'valid email address']);
-```
+For a partial message, pass a predicate to [assertJsonPath](#assert-json-path) or [assertSessionHas](#assert-session-has) on the session's `errors` value.

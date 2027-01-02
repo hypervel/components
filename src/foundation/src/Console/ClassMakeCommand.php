@@ -6,9 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 
-use function file_exists;
-use function trim;
-
 class ClassMakeCommand extends GeneratorCommand
 {
     /**
@@ -35,17 +32,7 @@ class ClassMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->option('invokable')
-            ? $this->resolveStubPath('/stubs/class.invokable.stub')
-            : $this->resolveStubPath('/stubs/class.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/class.invokable.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/class.stub');
     }
 }

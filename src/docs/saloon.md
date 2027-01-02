@@ -137,7 +137,7 @@ The connector generator's `--oauth` option generates an OAuth 2 authorization-co
 php artisan saloon:connector GitHub GitHubConnector --oauth
 ```
 
-Like Hypervel's other generator commands, each generator supports `--target-path` and `--target-namespace`. You may inspect the generated integrations using the `saloon:list` command:
+Pass a [fully qualified class name](/docs/{{version}}/artisan#generator-destinations) to override the integration's default namespace. To inspect integrations in the configured directory, run `saloon:list`.
 
 ```shell
 php artisan saloon:list
@@ -2916,11 +2916,7 @@ php artisan vendor:publish --tag=saloon-config
 
 The configuration file contains the fixed HTTP connection, default cache and rate-limiter stores, fixture settings, and generated integration path and namespace.
 
-You may publish the generator stubs using the `saloon-stubs` tag:
-
-```shell
-php artisan vendor:publish --tag=saloon-stubs
-```
+Use [`stub:publish`](/docs/{{version}}/artisan#stub-customization) to customize Saloon generator templates.
 
 Set `saloon.integrations_path` to change where generated files are written. When the path is inside your application directory, generated classes follow it beneath your application's namespace, so `app_path('Integrations')` produces classes in `App\Integrations`. For a path outside the application directory, also set `saloon.integrations_namespace` to the namespace Composer loads from that path.
 

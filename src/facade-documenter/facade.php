@@ -578,7 +578,7 @@ function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode 
     $declared = facadeTemplateTags($doc);
 
     if ($declared === []) {
-        return resolveDocblockTypes($method, $type);
+        return resolveDocblockTypes($method, $type, isParameter: ! $isReturn);
     }
 
     $activeTemplates = $isReturn
@@ -586,12 +586,12 @@ function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode 
         : facadeParamTemplateReferences($doc, $declared);
 
     if ($activeTemplates === []) {
-        return resolveDocblockTypes($method, $type);
+        return resolveDocblockTypes($method, $type, isParameter: ! $isReturn);
     }
 
     $node = qualifyFacadeDocNode($method, $type, $activeTemplates);
     if ($node === null) {
-        return resolveDocblockTypes($method, $type);
+        return resolveDocblockTypes($method, $type, isParameter: ! $isReturn);
     }
 
     if (! $isReturn) {
@@ -602,7 +602,7 @@ function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode 
             unset($pending[$name]);
             $qualified = qualifyFacadeDocNode($method, $declared[$name], $declared);
             if (! $qualified instanceof TemplateTagValueNode) {
-                return resolveDocblockTypes($method, $type);
+                return resolveDocblockTypes($method, $type, isParameter: true);
             }
             $qualified->description = '';
             $declarations[$name] = $qualified;
@@ -769,17 +769,17 @@ function qualifyFacadeDocNode(ReflectionClassDocblockContext|ReflectionMethodDec
  * @param positive-int $depth
  * @return ($depth is 1 ? null|string : string)
  */
-function resolveDocblockTypes($method, $typeNode, int $depth = 1)
+function resolveDocblockTypes($method, $typeNode, int $depth = 1, bool $isParameter = false)
 {
     try {
         if ($typeNode instanceof UnionTypeNode) {
-            return implode('|', resolveDocblockUnionMembers($method, $typeNode, $depth));
+            return implode('|', resolveDocblockUnionMembers($method, $typeNode, $depth, $isParameter));
         }
 
         if ($typeNode instanceof IntersectionTypeNode) {
             return collect($typeNode->types)
-                ->map(function ($node) use ($method, $depth) {
-                    $type = (string) resolveDocblockTypes($method, $node, $depth + 1);
+                ->map(function ($node) use ($method, $depth, $isParameter) {
+                    $type = (string) resolveDocblockTypes($method, $node, $depth + 1, $isParameter);
 
                     return count(splitTopLevelTypes($type)) > 1
                         ? "({$type})"
@@ -821,7 +821,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
 
             if (isArrayRefinementType($identifier)) {
                 $genericTypes = collect($typeNode->genericTypes)
-                    ->map(fn ($node) => resolveDocblockTypes($method, $node, $depth + 1));
+                    ->map(fn ($node) => resolveDocblockTypes($method, $node, $depth + 1, $isParameter));
 
                 if (in_array($identifier, ['list', 'non-empty-list'], true)) {
                     return 'array<int, ' . ($genericTypes->first() ?? 'mixed') . '>';
@@ -832,14 +832,14 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
                     : 'array<' . $genericTypes->implode(', ') . '>';
             }
 
-            $baseType = resolveDocblockTypes($method, $typeNode->type, $depth + 1);
+            $baseType = resolveDocblockTypes($method, $typeNode->type, $depth + 1, $isParameter);
 
             if ($baseType === 'mixed') {
                 return 'mixed';
             }
 
             $genericArgs = collect($typeNode->genericTypes)
-                ->map(function (TypeNode $node, int $index) use ($method, $typeNode, $depth): string {
+                ->map(function (TypeNode $node, int $index) use ($method, $typeNode, $depth, $isParameter): string {
                     $variance = $typeNode->variances[$index] ?? GenericTypeNode::VARIANCE_INVARIANT;
 
                     // Match GenericTypeNode's rendering: '*' is stored as mixed with
@@ -848,7 +848,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
                         return '*';
                     }
 
-                    $type = resolveDocblockTypes($method, $node, $depth + 1);
+                    $type = resolveDocblockTypes($method, $node, $depth + 1, $isParameter);
 
                     return $variance === GenericTypeNode::VARIANCE_INVARIANT
                         ? $type
@@ -871,7 +871,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
         }
 
         if ($typeNode instanceof ArrayTypeNode) {
-            $type = (string) resolveDocblockTypes($method, $typeNode->type, $depth + 1);
+            $type = (string) resolveDocblockTypes($method, $typeNode->type, $depth + 1, $isParameter);
 
             return count(splitTopLevelTypes($type)) > 1
                 || count(splitTopLevelTypes($type, '&')) > 1
@@ -892,7 +892,15 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
                 return (string) $typeNode;
             }
 
-            if ($typeNode->name === 'class-string' || isStringRefinementType($typeNode->name)) {
+            if (isStringRefinementType($typeNode->name)) {
+                return $isParameter ? $typeNode->name : 'string';
+            }
+
+            if (isIntegerRefinementType($typeNode->name)) {
+                return $isParameter ? $typeNode->name : 'int';
+            }
+
+            if ($typeNode->name === 'class-string') {
                 return 'string';
             }
 
@@ -900,8 +908,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
                 return 'array';
             }
 
-            if (isIntegerRefinementType($typeNode->name)
-                || in_array($typeNode->name, ['int-mask', 'int-mask-of'], strict: true)) {
+            if (in_array($typeNode->name, ['int-mask', 'int-mask-of'], strict: true)) {
                 return 'int';
             }
 
@@ -921,20 +928,20 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
         }
 
         if ($typeNode instanceof ConditionalTypeNode) {
-            $if = resolveDocblockTypes($method, $typeNode->if, $depth + 1);
-            $else = resolveDocblockTypes($method, $typeNode->else, $depth + 1);
+            $if = resolveDocblockTypes($method, $typeNode->if, $depth + 1, $isParameter);
+            $else = resolveDocblockTypes($method, $typeNode->else, $depth + 1, $isParameter);
 
             return flattenConditionalBranches($if, $else);
         }
 
         if ($typeNode instanceof NullableTypeNode) {
-            return implode('|', resolveDocblockUnionMembers($method, $typeNode, $depth));
+            return implode('|', resolveDocblockUnionMembers($method, $typeNode, $depth, $isParameter));
         }
 
         if ($typeNode instanceof CallableTypeNode) {
             $node = qualifyFacadeDocNode($method, $typeNode, []);
             return $node === null
-                ? resolveDocblockTypes($method, $typeNode->identifier, $depth + 1)
+                ? resolveDocblockTypes($method, $typeNode->identifier, $depth + 1, $isParameter)
                 : '(' . (new Printer)->print($node) . ')';
         }
 
@@ -980,8 +987,8 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
         }
 
         if ($typeNode instanceof ConditionalTypeForParameterNode) {
-            $if = resolveDocblockTypes($method, $typeNode->if, $depth + 1);
-            $else = resolveDocblockTypes($method, $typeNode->else, $depth + 1);
+            $if = resolveDocblockTypes($method, $typeNode->if, $depth + 1, $isParameter);
+            $else = resolveDocblockTypes($method, $typeNode->else, $depth + 1, $isParameter);
 
             if ($if === $else) {
                 return $if;
@@ -991,7 +998,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
                 return flattenConditionalBranches($if, $else);
             }
 
-            $target = resolveDocblockTypes($method, $typeNode->targetType, $depth + 1);
+            $target = resolveDocblockTypes($method, $typeNode->targetType, $depth + 1, $isParameter);
 
             return sprintf(
                 '(%s %s %s ? %s : %s)',
@@ -1029,13 +1036,13 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
  * @param positive-int $depth
  * @return list<string>
  */
-function resolveDocblockUnionMembers($method, $typeNode, int $depth): array
+function resolveDocblockUnionMembers($method, $typeNode, int $depth, bool $isParameter): array
 {
     if ($typeNode instanceof UnionTypeNode) {
         $members = [];
 
         foreach ($typeNode->types as $node) {
-            foreach (resolveDocblockUnionMembers($method, $node, $depth + 1) as $member) {
+            foreach (resolveDocblockUnionMembers($method, $node, $depth + 1, $isParameter) as $member) {
                 if (! in_array($member, $members, true)) {
                     $members[] = $member;
                 }
@@ -1046,7 +1053,7 @@ function resolveDocblockUnionMembers($method, $typeNode, int $depth): array
     }
 
     if ($typeNode instanceof NullableTypeNode) {
-        $members = resolveDocblockUnionMembers($method, $typeNode->type, $depth + 1);
+        $members = resolveDocblockUnionMembers($method, $typeNode->type, $depth + 1, $isParameter);
 
         if (in_array('mixed', $members, true)) {
             return ['mixed'];
@@ -1059,7 +1066,7 @@ function resolveDocblockUnionMembers($method, $typeNode, int $depth): array
         return $members;
     }
 
-    $type = (string) resolveDocblockTypes($method, $typeNode, $depth + 1);
+    $type = (string) resolveDocblockTypes($method, $typeNode, $depth + 1, $isParameter);
     $members = [];
 
     foreach (splitTopLevelTypes($type) as $member) {

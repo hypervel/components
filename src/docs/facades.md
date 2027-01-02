@@ -118,7 +118,7 @@ namespace App\Http\Controllers;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\View\View;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Show the profile for the given user.

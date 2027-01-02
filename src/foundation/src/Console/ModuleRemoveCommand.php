@@ -51,7 +51,14 @@ class ModuleRemoveCommand extends Command
             return self::FAILURE;
         }
 
-        if (! str_starts_with($module->path(), realpath($this->hypervel->basePath()) . DIRECTORY_SEPARATOR)) {
+        $root = realpath($this->hypervel->projectPath());
+        if ($module->path() === $root) {
+            $this->components->error("Module [{$module->name}] is the root package and cannot be removed.");
+
+            return self::FAILURE;
+        }
+
+        if ($root === false || ! str_starts_with($module->path(), $root . DIRECTORY_SEPARATOR)) {
             $this->components->error(
                 "Module [{$module->name}] is outside the application at [{$module->path()}]. Remove it with [composer remove {$module->package}] and delete the directory yourself."
             );

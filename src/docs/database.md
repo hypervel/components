@@ -795,7 +795,7 @@ namespace App\Http\Controllers;
 use Hypervel\Support\Facades\DB;
 use Hypervel\View\View;
 
-class UserController extends Controller
+class UserController
 {
     /**
      * Show a list of all of the application's users.

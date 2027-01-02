@@ -37,7 +37,7 @@ class EventPingTest extends TestCase
             ),
         ]);
 
-        $this->swap(HttpClient::class, $httpMock);
+        $this->instance(HttpClient::class, $httpMock);
 
         $event = new Event(new EventMutex(CoordinationCache::make()), 'php -i');
 

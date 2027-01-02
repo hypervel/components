@@ -8,8 +8,7 @@ use Hypervel\Console\GeneratorCommand;
 use Override;
 use Symfony\Component\Console\Input\InputOption;
 
-use function file_exists;
-use function trim;
+use function dirname;
 
 class MakeToolCommand extends GeneratorCommand
 {
@@ -39,17 +38,7 @@ class MakeToolCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath('/stubs/tool.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . '/../../../' . $stub;
+        return $this->paths()->stub(dirname(__DIR__, 3) . '/stubs/tool.stub');
     }
 
     /**

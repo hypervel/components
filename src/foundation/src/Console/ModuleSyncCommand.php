@@ -39,7 +39,7 @@ class ModuleSyncCommand extends Command
      */
     public function handle(Filesystem $files, PackageManifest $manifest, Composer $composer): int
     {
-        if (in_array('*', PackageManifest::packagesToIgnoreFromComposer($files, $this->hypervel->basePath()), true)) {
+        if (in_array('*', PackageManifest::packagesToIgnoreFromComposer($files, $this->hypervel->projectPath()), true)) {
             $this->components->error(
                 'Modules are found through package discovery, which is disabled by ["*"] in composer.json [extra.hypervel.dont-discover].'
             );
@@ -48,7 +48,7 @@ class ModuleSyncCommand extends Command
         }
 
         $modulesPath = trim(Str::replaceStart('./', '', $this->hypervel->make('config')->string('modules.path')), '/');
-        $uninstalled = $manifest->uninstalledModules($this->hypervel->basePath($modulesPath));
+        $uninstalled = $manifest->uninstalledModules($this->hypervel->projectPath($modulesPath));
         $outdated = $manifest->outdatedModules();
 
         if ($uninstalled === [] && $outdated === []) {
@@ -96,7 +96,7 @@ class ModuleSyncCommand extends Command
      */
     protected function ensurePathRepository(Filesystem $files, Composer $composer, string $url): void
     {
-        $composerFile = $this->hypervel->basePath('composer.json');
+        $composerFile = $this->hypervel->projectPath('composer.json');
 
         if ($this->hasPathRepository(Json::decode($files->get($composerFile)), $url)) {
             return;

@@ -41,9 +41,9 @@ You may use the `make:migration` [Artisan command](/docs/{{version}}/artisan) to
 php artisan make:migration create_flights_table
 ```
 
-Hypervel will use the name of the migration to attempt to guess the name of the table and whether or not the migration will be creating a new table. If Hypervel is able to determine the table name from the migration name, Hypervel will pre-fill the generated migration file with the specified table. Otherwise, you may simply specify the table in the migration file manually.
+Hypervel infers the table and operation from the migration name when it can. Blank migrations and table updates throw until you replace the exceptions in `up()` and `down()` with the change and its reversal. This prevents an empty update from being recorded as complete.
 
-If you would like to specify a custom path for the generated migration, you may use the `--path` option when executing the `make:migration` command. The given path should be relative to your application's base path.
+If you would like to specify a custom path for the generated migration, you may use the `--path` option when executing the `make:migration` command. Relative `--path` values for generating and running migrations start at the project root.
 
 > [!NOTE]
 > Migration stubs may be customized using [stub publishing](/docs/{{version}}/artisan#stub-customization).

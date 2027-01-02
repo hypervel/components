@@ -1162,7 +1162,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1205,7 +1205,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1261,7 +1261,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1544,7 +1544,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1601,7 +1601,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -2413,9 +2413,7 @@ class ImportCsv implements ShouldQueue
      */
     public function handle(): void
     {
-        if ($this->batch()->cancelled()) {
-            // Determine if the batch has been cancelled...
-
+        if ($this->batch()?->cancelled()) {
             return;
         }
 
@@ -2582,11 +2580,13 @@ use Hypervel\Support\Collection;
  */
 public function handle(): void
 {
-    if ($this->batch()->cancelled()) {
+    $batch = $this->batch();
+
+    if ($batch === null || $batch->cancelled()) {
         return;
     }
 
-    $this->batch()->add(Collection::times(1000, function () {
+    $batch->add(Collection::times(1000, function () {
         return new ImportContacts;
     }));
 }
@@ -2674,13 +2674,15 @@ Sometimes you may need to cancel a given batch's execution. This can be accompli
  */
 public function handle(): void
 {
-    if ($this->user->exceedsImportLimit()) {
-        $this->batch()->cancel();
+    $batch = $this->batch();
 
+    if ($batch?->cancelled()) {
         return;
     }
 
-    if ($this->batch()->cancelled()) {
+    if ($this->user->exceedsImportLimit()) {
+        $batch?->cancel();
+
         return;
     }
 }

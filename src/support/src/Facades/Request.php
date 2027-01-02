@@ -168,7 +168,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<int, string> segments()
  * @method static ($key is null ? array<string, mixed> : mixed) server(string|null $key = null, mixed $default = null)
  * @method static \Hypervel\Contracts\Session\Session session()
- * @method static void setAllowedHttpMethodOverride(string[]|null $methods)
+ * @method static void setAllowedHttpMethodOverride(uppercase-string[]|null $methods)
  * @method static void setDefaultLocale(string $locale)
  * @method static void setDefaultRequestLocale(string $locale)
  * @method static void setDefaultUserResolver(\Closure $callback)

@@ -1,0 +1,10 @@
+<?php
+
+declare(strict_types=1);
+
+use {{ userModel }};
+use Hypervel\Support\Facades\Broadcast;
+
+Broadcast::channel('{{ channel }}.{id}', static function (mixed $user, string $id): bool {
+    return $user instanceof User && (string) $user->getKey() === $id;
+});

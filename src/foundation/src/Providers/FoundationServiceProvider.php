@@ -44,7 +44,6 @@ use Hypervel\Foundation\Console\EnvironmentDecryptCommand;
 use Hypervel\Foundation\Console\EnvironmentEncryptCommand;
 use Hypervel\Foundation\Console\EventCacheCommand;
 use Hypervel\Foundation\Console\EventClearCommand;
-use Hypervel\Foundation\Console\EventGenerateCommand;
 use Hypervel\Foundation\Console\EventListCommand;
 use Hypervel\Foundation\Console\EventMakeCommand;
 use Hypervel\Foundation\Console\ExceptionMakeCommand;
@@ -90,6 +89,7 @@ use Hypervel\Foundation\Exceptions\Renderer\Mappers\BladeMapper;
 use Hypervel\Foundation\Exceptions\Renderer\Renderer;
 use Hypervel\Foundation\Http\HtmlDumper;
 use Hypervel\Foundation\MaintenanceModeManager;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Foundation\Precognition;
 use Hypervel\Foundation\Validation\InputFileCollisions;
 use Hypervel\Foundation\WorkerCachedMaintenanceMode;
@@ -103,6 +103,7 @@ use Hypervel\Support\DateFactory;
 use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Facades\URL;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\Redactor;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Uri;
@@ -150,6 +151,8 @@ class FoundationServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
+            $this->app->make(ProviderRegistrations::class)->registerStubDirectory(__DIR__ . '/../Console/stubs');
+
             $this->publishes([
                 __DIR__ . '/../Exceptions/views' => $this->app->resourcePath('views/errors/'),
             ], 'hypervel-errors');
@@ -165,7 +168,7 @@ class FoundationServiceProvider extends ServiceProvider
 
         $this->app->singleton('composer', fn ($app) => new Composer(
             $app->make('files'),
-            $app->basePath()
+            $app->projectPath()
         ));
 
         $this->app->singletonIf('date', DateFactory::class);
@@ -207,7 +210,6 @@ class FoundationServiceProvider extends ServiceProvider
             EnumMakeCommand::class,
             EventCacheCommand::class,
             EventClearCommand::class,
-            EventGenerateCommand::class,
             EventListCommand::class,
             EventMakeCommand::class,
             ExceptionMakeCommand::class,
@@ -290,7 +292,7 @@ class FoundationServiceProvider extends ServiceProvider
         AbstractCloner::$defaultCasters[Dispatcher::class] ??= [StubCaster::class, 'cutInternals'];
         AbstractCloner::$defaultCasters[Grammar::class] ??= [StubCaster::class, 'cutInternals'];
 
-        $basePath = $this->app->basePath();
+        $basePath = $this->app->projectPath();
 
         $compiledViewPath = $this->config->string('view.compiled');
 
@@ -467,7 +469,8 @@ class FoundationServiceProvider extends ServiceProvider
                 $this->app->make(Listener::class),
                 $errorRenderer,
                 $this->app->make(BladeMapper::class),
-                $this->app->basePath(),
+                $this->app->projectPath(),
+                $this->app->make(PackageManifest::class)->resolvedVendorPath(),
                 $this->app->make(Redactor::class),
             );
         });

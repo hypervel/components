@@ -14,9 +14,7 @@ class PackageServiceProvider extends ServiceProvider
     public function register(): void
     {
         $config = $this->app->make('config');
-        $french = $config->string('package.greeter') === 'french'
-            || $config->string('database.connections.mysql.database') === 'french'
-            || $config->string('database.default') === 'sqlite';
+        $french = $config->string('package.greeter') === 'french';
 
         $this->app->bind(Greeter::class, $french ? FrenchGreeter::class : EnglishGreeter::class);
     }

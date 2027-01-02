@@ -6,10 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 
-use function file_exists;
-use function is_dir;
-use function trim;
-
 class ScopeMakeCommand extends GeneratorCommand
 {
     /**
@@ -34,17 +30,7 @@ class ScopeMakeCommand extends GeneratorCommand
      */
     protected function getStub(): string
     {
-        return $this->resolveStubPath('/stubs/scope.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/scope.stub');
     }
 
     /**
@@ -52,6 +38,6 @@ class ScopeMakeCommand extends GeneratorCommand
      */
     protected function getDefaultNamespace(string $rootNamespace): string
     {
-        return is_dir($this->sourcePath('Models')) ? $rootNamespace . '\Models\Scopes' : $rootNamespace . '\Scopes';
+        return $rootNamespace . '\Models\Scopes';
     }
 }

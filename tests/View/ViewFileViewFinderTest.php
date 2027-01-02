@@ -110,10 +110,64 @@ class ViewFileViewFinderTest extends TestCase
         $finder->find('name::foo');
     }
 
+    public function testChangingPathPriorityReplacesWarmHits(): void
+    {
+        $root = __DIR__ . '/Fixtures';
+        $finder = new FileViewFinder(new Filesystem, [$root]);
+        $this->assertSame($root . '/basic.php', $finder->find('basic'));
+
+        $finder->prependLocation($root . '/nested');
+        $this->assertSame($root . '/nested/basic.php', $finder->find('basic'));
+
+        $finder->setPaths([$root]);
+        $this->assertSame($root . '/basic.php', $finder->find('basic'));
+    }
+
+    public function testNewNamespacesAndLowerPriorityPathsKeepWarmHits(): void
+    {
+        $finder = $this->getFinder();
+        $path = __DIR__ . '/foo.blade.php';
+        $finder->getFilesystem()->expects('exists')->with($path)->returns(true);
+        $this->assertSame($path, $finder->find('foo'));
+
+        $copy = clone $finder;
+        $copy->replaceNamespace('mail', __DIR__ . '/Fixtures');
+        $this->assertSame($path, $copy->find('foo'));
+
+        $mail = __DIR__ . '/Fixtures/foo.blade.php';
+        $copy->getFilesystem()->expects('exists')->with($mail)->returns(true);
+        $this->assertSame($mail, $copy->find('mail::foo'));
+        $copy->replaceNamespace('mail', __DIR__ . '/Fixtures');
+        $copy->addNamespace('mail', __DIR__);
+        $copy->addLocation(__DIR__ . '/Fixtures');
+        $this->assertSame($mail, $copy->find('mail::foo'));
+        $this->assertSame($path, $copy->find('foo'));
+    }
+
+    public function testNamespaceOverridesAreLocalToTheFinder(): void
+    {
+        $root = __DIR__ . '/Fixtures';
+        $finder = new FileViewFinder(new Filesystem, []);
+        $finder->addNamespace('mail', $root);
+        $this->assertSame($root . '/basic.php', $finder->find('mail::basic'));
+
+        $copy = clone $finder;
+        $copy->replaceNamespace('mail', $root . '/nested');
+        $this->assertSame($root . '/nested/basic.php', $copy->find('mail::basic'));
+        $copy->prependNamespace('mail', $root . '/namespaced');
+        $this->assertSame($root . '/namespaced/basic.php', $copy->find('mail::basic'));
+        $this->assertSame($root . '/basic.php', $finder->find('mail::basic'));
+    }
+
     public function testAddingExtensionPrependsNotAppends(): void
     {
         $finder = $this->getFinder();
+        $finder->getFilesystem()->expects('exists')->with(__DIR__ . '/foo.blade.php')->returns(true);
+        $this->assertSame(__DIR__ . '/foo.blade.php', $finder->find('foo'));
+
         $finder->addExtension('baz');
+        $finder->getFilesystem()->expects('exists')->with(__DIR__ . '/foo.baz')->returns(true);
+        $this->assertSame(__DIR__ . '/foo.baz', $finder->find('foo'));
         $extensions = $finder->getExtensions();
         $this->assertSame('baz', reset($extensions));
     }

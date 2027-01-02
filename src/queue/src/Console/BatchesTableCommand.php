@@ -43,8 +43,6 @@ class BatchesTableCommand extends MigrationGeneratorCommand
             return self::FAILURE;
         }
 
-        $this->components->info('Migrations created successfully.');
-
         return self::SUCCESS;
     }
 

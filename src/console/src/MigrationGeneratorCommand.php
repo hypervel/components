@@ -6,10 +6,8 @@ namespace Hypervel\Console;
 
 use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Filesystem\Filesystem;
-use RuntimeException;
 use Symfony\Component\Console\Input\InputOption;
 
-use function array_values;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
@@ -59,8 +57,6 @@ abstract class MigrationGeneratorCommand extends Command
 
         $this->createBaseMigration($table);
 
-        $this->components->info('Migration created successfully.');
-
         return self::SUCCESS;
     }
 
@@ -91,13 +87,17 @@ abstract class MigrationGeneratorCommand extends Command
      */
     protected function createBaseMigration(string $table, ?string $stubPath = null): string
     {
-        return $this->hypervel->make('migration.creator')->create(
+        $path = $this->hypervel->make('migration.creator')->create(
             'create_' . $table . '_table',
             $this->migrationPath(),
             $table,
             true,
             $stubPath ?? $this->migrationStubFile(),
         );
+
+        $this->components->info("Migration [{$path}] created successfully.");
+
+        return $path;
     }
 
     /**
@@ -105,7 +105,7 @@ abstract class MigrationGeneratorCommand extends Command
      */
     protected function migrationExists(string $table): bool
     {
-        return $this->matchingMigrationFiles(
+        return $this->files->glob(
             join_paths(glob_quote($this->migrationPath()), '*_*_*_*_create_' . glob_quote($table) . '_table.php')
         ) !== [];
     }
@@ -115,23 +115,10 @@ abstract class MigrationGeneratorCommand extends Command
      */
     protected function migrationPath(): string
     {
-        return $this->localModule()?->path('database/migrations')
-            ?? $this->hypervel->databasePath('migrations');
-    }
-
-    /**
-     * Get migration files matching the given pattern.
-     *
-     * @return list<string>
-     */
-    protected function matchingMigrationFiles(string $pattern): array
-    {
-        $files = $this->files->glob($pattern);
-
-        if ($files === false) {
-            throw new RuntimeException("Unable to read migration files matching [{$pattern}].");
+        if ($module = $this->localModule()) {
+            return $this->hypervel->make(GeneratorPaths::class)->migrationDirectory($module);
         }
 
-        return array_values($files);
+        return $this->hypervel->databasePath('migrations');
     }
 }

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Foundation\Configuration;
 
 use Closure;
-use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Commands\ScheduleListCommand;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Providers\FoundationServiceProvider;
@@ -20,9 +20,11 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use ReflectionProperty;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 use function array_any;
 use function array_filter;
+use function array_last;
 use function array_map;
 use function count;
 use function range;
@@ -86,6 +88,8 @@ class WithScheduleTest extends TestCase
                 foreach ($schedule->events() as $event) {
                     $event->description('Configured by application');
                 }
+            })->withSchedule(static function (Schedule $schedule): void {
+                $schedule->command('about')->description('Added last');
             })->create();
         $app->booting(static function (Application $app): void {
             $app->make('config')->set('queue.batching.pruning.enabled', true);
@@ -94,7 +98,9 @@ class WithScheduleTest extends TestCase
         $app->make(ConsoleKernel::class)->getArtisan();
         $this->assertFalse($app->resolved(Schedule::class));
 
-        $configured = array_filter($app->make(Schedule::class)->events(), static fn ($event) => $event->description === 'Configured by application');
+        $tasks = $app->make(Schedule::class)->events();
+        $this->assertSame('Added last', array_last($tasks)->description);
+        $configured = array_filter($tasks, static fn ($event) => $event->description === 'Configured by application');
         $commands = array_map(static fn ($event) => $event->command, $configured);
         $this->assertTrue(array_any($commands, static fn ($command) => str_contains($command, 'queue:prune-batches')));
     }
@@ -110,22 +116,35 @@ class WithScheduleTest extends TestCase
         $this->assertContains('schedule:clear-cache', $commands);
     }
 
-    public function testArtisanCannotRestartWithAPartiallyConfiguredSchedule(): void
+    public function testFailedConfigurationCannotExposeOrRepeatPartialChanges(): void
     {
         $failure = new RuntimeException('Schedule configuration failed.');
-        (new ApplicationBuilder($this->app))->withSchedule(static function (Schedule $schedule) use ($failure) {
+        $calls = 0;
+        (new ApplicationBuilder($this->app))->withSchedule(static function (Schedule $schedule) use ($failure, &$calls): void {
+            ++$calls;
             $schedule->command('about');
             throw $failure;
         });
         $schedule = $this->app->make(Schedule::class);
-        $events = $this->app->make('events');
 
-        $start = fn () => new Artisan($this->app, $events, $this->app->version());
-        $this->assertThrows($start, static fn (RuntimeException $exception) => $exception === $failure);
+        $this->assertThrows($schedule->events(...), static fn (RuntimeException $exception) => $exception === $failure);
+        $this->assertThrows($schedule->events(...), static fn (RuntimeException $exception) => $exception->getPrevious() === $failure);
+        $this->assertSame(1, $calls);
+    }
 
-        $registered = count($schedule->events());
-        $this->assertThrows($start, RuntimeException::class, 'A previous callback failed');
-        $this->assertCount($registered, $schedule->events());
+    public function testCanceledConfigurationDoesNotCancelTheNextReader(): void
+    {
+        $schedule = $this->app->make(Schedule::class);
+        $schedule->configureUsing(static function (): void {
+            try {
+                throw new CanceledException;
+            } finally {
+                throw new RuntimeException('Cleanup failed.');
+            }
+        });
+
+        $this->assertThrows($schedule->events(...), static fn (RuntimeException $failure) => Coroutine::causedByCancellation($failure));
+        $this->assertThrows($schedule->events(...), static fn (RuntimeException $failure) => ! Coroutine::causedByCancellation($failure));
     }
 
     public function testScheduleIsRegisteredOnceInEachClonedApplication(): void
@@ -133,7 +152,6 @@ class WithScheduleTest extends TestCase
         $this->app->make(ConsoleKernel::class)->all();
         $expected = count($this->app->make(Schedule::class)->events());
 
-        // Long-running servers such as Octane boot the application once and clone it for each request...
         $this->app->forgetInstance(ConsoleKernel::class);
         $this->app->forgetInstance(Schedule::class);
 

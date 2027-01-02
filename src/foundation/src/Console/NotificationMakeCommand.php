@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
@@ -12,25 +11,21 @@ use Override;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function dirname;
-use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\text;
-use function sprintf;
+use function is_string;
 use function str_replace;
-use function trim;
 
 class NotificationMakeCommand extends GeneratorCommand
 {
-    use CreatesMatchingTest;
-
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'make:notification
                     {name : The name of the notification}
                     {--f|force : Create the class even if the notification already exists}
-                    {--m|markdown= : Create a new Markdown template for the notification}';
+                    {--m|markdown= : Create a new Markdown template for the notification}
+                    {--test : Generate an accompanying PHPUnit test}';
 
     /**
      * The console command description.
@@ -52,42 +47,14 @@ class NotificationMakeCommand extends GeneratorCommand
         $this->getDefinition()->getOption('markdown')->setDefault(false);
     }
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
+    protected function generate(): void
     {
-        if (parent::handle() === false && ! $this->option('force')) {
-            return static::SUCCESS;
-        }
+        parent::generate();
 
         if ($this->option('markdown') !== false) {
-            $this->writeMarkdownTemplate();
+            $path = $this->viewPath($this->getView()) . '.blade.php';
+            $this->queueFile($path, $this->files->get($this->paths()->stub(__DIR__ . '/stubs/markdown.stub')), 'View', reuse: true);
         }
-
-        return static::SUCCESS;
-    }
-
-    /**
-     * Write the Markdown template for the notification.
-     */
-    protected function writeMarkdownTemplate(): void
-    {
-        $path = $this->viewPath(
-            str_replace('.', '/', $this->getView()) . '.blade.php'
-        );
-
-        if ($this->files->exists($path)) {
-            $this->components->error(sprintf('%s [%s] already exists.', 'Markdown view', $path));
-
-            return;
-        }
-
-        $this->files->ensureDirectoryExists(dirname($path));
-
-        $this->replaceFile($path, $this->files->get(__DIR__ . '/stubs/markdown.stub'));
-
-        $this->components->info(sprintf('%s [%s] created successfully.', 'Markdown', $path));
     }
 
     /**
@@ -98,7 +65,7 @@ class NotificationMakeCommand extends GeneratorCommand
         $class = parent::buildClass($name);
 
         if ($this->option('markdown') !== false) {
-            $class = str_replace(['DummyView', '{{ view }}'], $this->qualifyView($this->getView()), $class);
+            $class = str_replace('{{ view }}', $this->qualifyView($this->getView()), $class);
         }
 
         return $class;
@@ -110,18 +77,8 @@ class NotificationMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         return $this->option('markdown') !== false
-            ? $this->resolveStubPath('/stubs/markdown-notification.stub')
-            : $this->resolveStubPath('/stubs/notification.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+            ? $this->paths()->stub(__DIR__ . '/stubs/markdown-notification.stub')
+            : $this->paths()->stub(__DIR__ . '/stubs/notification.stub');
     }
 
     /**
@@ -155,11 +112,12 @@ class NotificationMakeCommand extends GeneratorCommand
      */
     protected function getView(): string
     {
-        if ($view = $this->option('markdown')) {
+        $view = $this->option('markdown');
+        if (is_string($view) && $view !== '') {
             return $view;
         }
 
-        return (new Stringable($this->argument('name')))->replace('\\', '/')->explode('/')
+        return (new Stringable($this->relativeClassName()))->replace('\\', '/')->explode('/')
             ->map(fn (string $path): string => Str::kebab($path))
             ->prepend('mail')
             ->implode('.');

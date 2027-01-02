@@ -10,6 +10,7 @@ use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Auth\Access\AuthorizesRequests;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Redactor;
 use Hypervel\Telescope\EntryType;
@@ -330,7 +331,7 @@ class GateWatcherTest extends FeatureTestCase
 
     public function testGateWatcherUsesConfiguredPackageAndPathStackFilters(): void
     {
-        $watcher = new class($this->app->make(Redactor::class), ['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends GateWatcher {
+        $watcher = new class($this->app->make(Redactor::class), $this->app->make(PackageManifest::class), ['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends GateWatcher {
             public function stackTraceIgnoredPaths(): array
             {
                 return $this->ignoredPaths();
@@ -338,7 +339,7 @@ class GateWatcherTest extends FeatureTestCase
         };
 
         $this->assertSame([
-            base_path('vendor' . DIRECTORY_SEPARATOR),
+            dirname(__DIR__, 3) . '/vendor/',
             '/custom/path',
         ], $watcher->stackTraceIgnoredPaths());
 
@@ -348,7 +349,7 @@ class GateWatcherTest extends FeatureTestCase
         ]);
 
         $this->assertSame([
-            base_path('vendor' . DIRECTORY_SEPARATOR . 'hypervel'),
+            dirname(__DIR__, 3) . '/vendor/hypervel',
             '/custom/path',
         ], $watcher->stackTraceIgnoredPaths());
     }

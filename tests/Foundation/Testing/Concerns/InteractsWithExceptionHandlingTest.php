@@ -57,14 +57,8 @@ class InteractsWithExceptionHandlingTest extends TestCase
     {
         $this->withoutExceptionHandling([NotFoundHttpException::class]);
 
-        Route::get('/exists', function () {
-            return 'ok';
-        });
-
-        // NotFoundHttpException is in the $except list, so it should be
-        // rendered by the original handler rather than rethrown.
-        $response = $this->get('/nonexistent');
-        $response->assertNotFound();
+        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, $this->app->make(ExceptionHandler::class));
+        $this->get('/nonexistent')->assertNotFound();
     }
 
     public function testWithoutExceptionHandlingEnrichesNotFoundMessage(): void
@@ -77,38 +71,19 @@ class InteractsWithExceptionHandlingTest extends TestCase
         $this->get('/nonexistent');
     }
 
-    public function testHandleExceptionsIsAliasForWithoutExceptionHandling(): void
-    {
-        $this->handleExceptions([NotFoundHttpException::class]);
-
-        $handler = $this->app->make(ExceptionHandler::class);
-
-        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, $handler);
-
-        // NotFoundHttpException should be rendered, not rethrown
-        $response = $this->get('/nonexistent');
-        $response->assertNotFound();
-    }
-
     public function testWithExceptionHandlingRestoresFromFake(): void
     {
-        // First fake the exception handler
-        $originalHandler = $this->app->make(ExceptionHandler::class);
-        $fake = new ExceptionHandlerFake($originalHandler);
+        $original = $this->app->make(ExceptionHandler::class);
+        $fake = new ExceptionHandlerFake($original);
         $this->app->instance(ExceptionHandler::class, $fake);
 
-        // Now disable exception handling
-        $this->withoutExceptionHandling();
+        $this->withoutExceptionHandling()->withoutExceptionHandling();
+        $this->assertSame($fake, $this->app->make(ExceptionHandler::class));
+        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, $fake->handler());
 
-        // The fake should now have the WithoutExceptionHandlingHandler set
-        $currentHandler = $this->app->make(ExceptionHandler::class);
-        $this->assertInstanceOf(ExceptionHandlerFake::class, $currentHandler);
-
-        // Restore — should put back the original through the fake
         $this->withExceptionHandling();
-
-        $currentHandler = $this->app->make(ExceptionHandler::class);
-        $this->assertInstanceOf(ExceptionHandlerFake::class, $currentHandler);
+        $this->assertSame($fake, $this->app->make(ExceptionHandler::class));
+        $this->assertSame($original, $fake->handler());
     }
 
     public function testAssertThrowsPassesWhenExceptionIsThrown(): void
@@ -133,13 +108,6 @@ class InteractsWithExceptionHandlingTest extends TestCase
             fn () => throw new RuntimeException('test'),
             fn (RuntimeException $e) => $e->getMessage() === 'test'
         );
-    }
-
-    public function testAssertDoesntThrowPassesWhenNoExceptionIsThrown(): void
-    {
-        $this->assertDoesntThrow(function () {
-            // no exception
-        });
     }
 
     public function testWithoutExceptionHandlingShouldReportReturnsFalse(): void

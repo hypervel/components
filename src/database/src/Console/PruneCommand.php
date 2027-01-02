@@ -16,7 +16,6 @@ use ReflectionClass;
 use function array_filter;
 use function array_map;
 use function array_values;
-use function class_exists;
 use function is_a;
 use function property_exists;
 use function sprintf;
@@ -29,7 +28,7 @@ class PruneCommand extends Command
     protected ?string $signature = 'model:prune
                                 {--model=* : Class names of the models to be pruned}
                                 {--except=* : Class names of the models to be excluded from pruning}
-                                {--path=* : Path(s) to directories where models are located, relative to the base path}
+                                {--path=* : Path(s) to directories where models are located, relative to the project root}
                                 {--chunk=1000 : The number of models to retrieve per chunk of models to be deleted}
                                 {--pretend : Display the number of prunable records found instead of deleting them}';
 
@@ -146,12 +145,12 @@ class PruneCommand extends Command
      * the Models directory of every enabled module.
      *
      * @param list<string> $paths the paths given to the path option
-     * @return string|string[]
+     * @return list<string>|string
      */
     protected function getPath(array $paths): array|string
     {
         if ($paths !== []) {
-            return array_map($this->hypervel->basePath(...), $paths);
+            return array_map($this->hypervel->projectPath(...), $paths);
         }
 
         $paths = $this->hypervel->make(ModelDiscovery::class)->directories();
@@ -189,8 +188,7 @@ class PruneCommand extends Command
      */
     protected function isPrunable(string $model): bool
     {
-        return class_exists($model)
-            && is_a($model, Model::class, true)
+        return is_a($model, Model::class, true)
             && ! (new ReflectionClass($model))->isAbstract()
             && $model::isPrunable();
     }

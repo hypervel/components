@@ -6,23 +6,12 @@ namespace {{ namespace }};
 
 use Hypervel\Foundation\Bus\Dispatchable;
 
-class {{ class }}
+final class {{ class }}
 {
     use Dispatchable;
 
-    /**
-     * Create a new job instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
-     * Execute the job.
-     */
     public function handle(): void
     {
-        //
+        throw new \LogicException(__METHOD__ . '() is not implemented.');
     }
 }

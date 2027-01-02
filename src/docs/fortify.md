@@ -385,7 +385,7 @@ The built-in routes include:
 <a name="profile-information"></a>
 ## Profile Information
 
-Enable profile information updates with `Features::updateProfileInformation()`. Customize the published `UpdateUserProfileInformation` action for your validation rules and model fields.
+Enable profile information updates with `Features::updateProfileInformation()`. The published `UpdateUserProfileInformation` action clears `email_verified_at` when the email address changes. It sends a new verification notification only if the user implements `Hypervel\Contracts\Auth\MustVerifyEmail`. Adapt the published actions if your guard uses a different user model or schema.
 
 <a name="passwords"></a>
 ## Passwords

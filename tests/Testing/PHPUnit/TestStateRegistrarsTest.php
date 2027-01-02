@@ -77,7 +77,7 @@ class TestStateRegistrarsTest extends TestCase
         $this->assertSame(['package', 'root'], TestStateRegistrarRecorder::$calls);
     }
 
-    public function testPackageDontDiscoverSuppressesPackageTestStateDiscovery(): void
+    public function testPackageCannotSuppressAnotherPackagesTestStateDiscovery(): void
     {
         $this->writeRootComposer();
         $this->writeInstalledPackages([
@@ -88,7 +88,7 @@ class TestStateRegistrarsTest extends TestCase
         $this->makeRegistrars()->register();
         AfterEachTestCleanup::runCallbacks();
 
-        $this->assertSame([], TestStateRegistrarRecorder::$calls);
+        $this->assertSame(['package'], TestStateRegistrarRecorder::$calls);
     }
 
     public function testRootDontDiscoverSuppressesPackageRegistrarsButNotRootRegistrars(): void

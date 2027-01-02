@@ -9,11 +9,9 @@ use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function file_exists;
 use function Hypervel\Prompts\select;
 use function is_dir;
 use function str_replace;
-use function trim;
 
 class EnumMakeCommand extends GeneratorCommand
 {
@@ -42,20 +40,10 @@ class EnumMakeCommand extends GeneratorCommand
     protected function getStub(): string
     {
         if ($this->option('string') || $this->option('int')) {
-            return $this->resolveStubPath('/stubs/enum.backed.stub');
+            return $this->paths()->stub(__DIR__ . '/stubs/enum.backed.stub');
         }
 
-        return $this->resolveStubPath('/stubs/enum.stub');
-    }
-
-    /**
-     * Resolve the fully-qualified path to the stub.
-     */
-    protected function resolveStubPath(string $stub): string
-    {
-        return file_exists($customPath = $this->hypervel->basePath(trim($stub, '/')))
-            ? $customPath
-            : __DIR__ . $stub;
+        return $this->paths()->stub(__DIR__ . '/stubs/enum.stub');
     }
 
     /**

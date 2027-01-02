@@ -22,6 +22,7 @@ use Hypervel\Saloon\OAuthAccount as BaseOAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\HasOAuthAccounts;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
@@ -84,7 +85,7 @@ class SaloonConfigurationTest extends TestCase
         $this->assertSame(PurgeStrategy::ViaModel, $policy->purge);
         $this->assertSame(OAuthAccount::class, $policy->purgeModel);
 
-        $this->assertSame([], ServiceProvider::pathsToPublish(group: 'tenancy-saloon-migrations'));
+        $this->assertSame([], $this->app->make(ProviderRegistrations::class)->pathsToPublish(group: 'tenancy-saloon-migrations'));
 
         // Even when an intermediate provider resolves Saloon and installs an app cache scope before
         // TenancyServiceProvider registers, identical custom keys stay isolated across tenants while preserving the app scope.

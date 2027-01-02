@@ -5,41 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use Closure;
+use Hypervel\Foundation\Testing\DeferredCallbackMode;
+use Hypervel\Foundation\Testing\DisabledVite;
 use Hypervel\Foundation\Vite;
-use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Facades\Vite as ViteFacade;
-use Hypervel\Support\HtmlString;
 use Mockery;
 use Mockery\MockInterface;
 
-use function array_filter;
-use function func_get_args;
-
 trait InteractsWithContainer
 {
-    /**
-     * The original Vite handler.
-     */
-    protected ?Vite $originalVite = null;
-
-    /**
-     * The original deferred callbacks collection.
-     */
-    protected ?DeferredCallbackCollection $originalDeferredCallbacksCollection = null;
-
-    /**
-     * Register an instance in the container.
-     *
-     * @template TInstance
-     *
-     * @param TInstance $instance
-     * @return TInstance
-     */
-    protected function swap(string $abstract, mixed $instance): mixed
-    {
-        return $this->instance($abstract, $instance);
-    }
-
     /**
      * Register an instance in the container.
      *
@@ -65,7 +39,7 @@ trait InteractsWithContainer
      */
     protected function mock(string $abstract, ?Closure $mock = null): MockInterface
     {
-        return $this->instance($abstract, Mockery::mock(...array_filter(func_get_args())));
+        return $this->instance($abstract, $mock === null ? Mockery::mock($abstract) : Mockery::mock($abstract, $mock));
     }
 
     /**
@@ -78,7 +52,9 @@ trait InteractsWithContainer
      */
     protected function partialMock(string $abstract, ?Closure $mock = null): MockInterface
     {
-        return $this->instance($abstract, Mockery::mock(...array_filter(func_get_args()))->makePartial());
+        $partial = $mock === null ? Mockery::mock($abstract) : Mockery::mock($abstract, $mock);
+
+        return $this->instance($abstract, $partial->makePartial());
     }
 
     /**
@@ -91,7 +67,7 @@ trait InteractsWithContainer
      */
     protected function spy(string $abstract, ?Closure $mock = null): MockInterface
     {
-        return $this->instance($abstract, Mockery::spy(...array_filter(func_get_args())));
+        return $this->instance($abstract, $mock === null ? Mockery::spy($abstract) : Mockery::spy($abstract, $mock));
     }
 
     /**
@@ -113,141 +89,11 @@ trait InteractsWithContainer
      */
     protected function withoutVite(): static
     {
-        if ($this->originalVite === null) {
-            $this->originalVite = app(Vite::class);
+        $vite = $this->app->make(Vite::class);
+        if (! $vite instanceof DisabledVite) {
+            ViteFacade::clearResolvedInstance();
+            $this->instance(Vite::class, new DisabledVite($vite));
         }
-
-        ViteFacade::clearResolvedInstance();
-
-        $this->swap(Vite::class, new class extends Vite {
-            /**
-             * Return empty asset markup.
-             */
-            public function __invoke(string|array $entrypoints, ?string $buildDirectory = null): HtmlString
-            {
-                return new HtmlString('');
-            }
-
-            /**
-             * Return an empty result for dynamic calls.
-             */
-            public function __call(string $method, array $parameters): mixed
-            {
-                return '';
-            }
-
-            /**
-             * Return empty asset markup as a string.
-             */
-            public function __toString(): string
-            {
-                return '';
-            }
-
-            /**
-             * Ignore integrity key configuration.
-             */
-            public function useIntegrityKey(string|false $key): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore build directory configuration.
-             */
-            public function useBuildDirectory(string $path): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore hot file configuration.
-             */
-            public function useHotFile(string $path): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore entry point configuration.
-             */
-            public function withEntryPoints(array $entryPoints): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore script tag attributes.
-             */
-            public function useScriptTagAttributes(array|callable $attributes): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore style tag attributes.
-             */
-            public function useStyleTagAttributes(array|callable $attributes): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore preload tag attributes.
-             */
-            public function usePreloadTagAttributes(array|callable|false $attributes): static
-            {
-                return $this;
-            }
-
-            /**
-             * Ignore fonts manifest filename configuration.
-             */
-            public function useFontsManifestFilename(string $filename): static
-            {
-                return $this;
-            }
-
-            /**
-             * Return an empty list of preloaded assets.
-             */
-            public function preloadedAssets(): array
-            {
-                return [];
-            }
-
-            /**
-             * Return empty React refresh markup.
-             */
-            public function reactRefresh(): HtmlString
-            {
-                return new HtmlString('');
-            }
-
-            /**
-             * Return empty asset content.
-             */
-            public function content(string $asset, ?string $buildDirectory = null): string
-            {
-                return '';
-            }
-
-            /**
-             * Return an empty asset URL.
-             */
-            public function asset(string $asset, ?string $buildDirectory = null): string
-            {
-                return '';
-            }
-
-            /**
-             * Return empty font markup.
-             */
-            public function fonts(array|string|null $aliases = null): HtmlString
-            {
-                return new HtmlString('');
-            }
-        });
 
         return $this;
     }
@@ -259,10 +105,9 @@ trait InteractsWithContainer
      */
     protected function withVite(): static
     {
-        if ($this->originalVite !== null) {
+        if ($this->app->resolved(Vite::class) && ($vite = $this->app->make(Vite::class)) instanceof DisabledVite) {
             ViteFacade::clearResolvedInstance();
-            $this->app->instance(Vite::class, $this->originalVite);
-            $this->originalVite = null;
+            $this->instance(Vite::class, $vite->original);
         }
 
         return $this;
@@ -275,19 +120,7 @@ trait InteractsWithContainer
      */
     protected function withoutDefer(): static
     {
-        if ($this->originalDeferredCallbacksCollection === null) {
-            $this->originalDeferredCallbacksCollection = $this->app->make(DeferredCallbackCollection::class);
-        }
-
-        $this->swap(DeferredCallbackCollection::class, new class extends DeferredCallbackCollection {
-            /**
-             * Set the callback with the given key.
-             */
-            public function offsetSet(mixed $offset, mixed $value): void
-            {
-                $value();
-            }
-        });
+        $this->app->make(DeferredCallbackMode::class)->immediate = true;
 
         return $this;
     }
@@ -299,9 +132,8 @@ trait InteractsWithContainer
      */
     protected function withDefer(): static
     {
-        if ($this->originalDeferredCallbacksCollection !== null) {
-            $this->app->instance(DeferredCallbackCollection::class, $this->originalDeferredCallbacksCollection);
-            $this->originalDeferredCallbacksCollection = null;
+        if ($this->app->resolved(DeferredCallbackMode::class)) {
+            $this->app->make(DeferredCallbackMode::class)->immediate = false;
         }
 
         return $this;

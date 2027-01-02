@@ -11,12 +11,11 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Http\Kernel as HttpKernelInterface;
-use Hypervel\Contracts\View\Engine;
-use Hypervel\Contracts\View\View;
 use Hypervel\Core\Events\BeforeWorkerStart;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Di\Bootstrap\GenerateProxies;
 use Hypervel\Foundation\Console\AboutCommand;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestCanceled;
 use Hypervel\ObjectPool\PoolOptions;
@@ -43,14 +42,13 @@ use Hypervel\Sentry\Tracing\EventHandler as TracingEventHandler;
 use Hypervel\Sentry\Tracing\Middleware as TracingMiddleware;
 use Hypervel\Sentry\Tracing\Routing\TracingCallableDispatcherTracing;
 use Hypervel\Sentry\Tracing\Routing\TracingControllerDispatcherTracing;
-use Hypervel\Sentry\Tracing\ViewEngineDecorator;
+use Hypervel\Sentry\Tracing\ViewObserver;
 use Hypervel\Sentry\Transport\HttpPoolTransport;
 use Hypervel\Sentry\Transport\HttpTransportPool;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\Redactor;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\Factory as ViewFactory;
 use Hypervel\WebSocketServer\Events\ConnectionClosing;
 use Hypervel\WebSocketServer\Events\ConnectionOpening;
@@ -80,14 +78,13 @@ use function array_map;
 use function array_merge;
 use function extension_loaded;
 use function get_debug_type;
+use function Hypervel\Support\artisan_binary;
 use function implode;
 use function is_array;
 use function is_callable;
 use function is_string;
 use function sprintf;
 use function str_starts_with;
-use function strlen;
-use function substr;
 
 class SentryServiceProvider extends ServiceProvider
 {
@@ -236,7 +233,7 @@ class SentryServiceProvider extends ServiceProvider
 
         // ClientBuilder — fresh per resolution so each Hub gets a properly configured builder
         $this->app->bind(ClientBuilder::class, function () use ($configRoot): ClientBuilder {
-            $basePath = base_path();
+            $projectPath = $this->app->projectPath();
             $userConfig = $this->getUserConfig();
             $userConfig['dsn'] = SentryConfig::configuredDsn($userConfig['dsn'], $configRoot);
             $userConfig['data_collection'] = $this->app->make(SentryConfig::class)->dataCollection($userConfig);
@@ -247,10 +244,10 @@ class SentryServiceProvider extends ServiceProvider
 
             $options = array_merge(
                 [
-                    'prefixes' => [$basePath],
+                    'prefixes' => [$projectPath],
                     'in_app_exclude' => [
-                        "{$basePath}/vendor",
-                        "{$basePath}/artisan",
+                        $this->app->make(PackageManifest::class)->resolvedVendorPath(),
+                        artisan_binary($projectPath),
                     ],
                 ],
                 $userConfig
@@ -599,7 +596,13 @@ class SentryServiceProvider extends ServiceProvider
         }
 
         $this->bindTracingEvents($tracingConfig);
-        $this->bindViewEngine($tracingConfig);
+        if ($tracingConfig['views'] === true) {
+            $this->callAfterResolving('view', function (ViewFactory $factory): void {
+                $observer = new ViewObserver($this->app);
+                $factory->observeRendering($observer->start(...));
+                $factory->observeRendered($observer->finish(...));
+            });
+        }
         $this->decorateRoutingDispatchers();
     }
 
@@ -625,71 +628,6 @@ class SentryServiceProvider extends ServiceProvider
                 $container->make(TracingMiddleware::class)->requestCanceled($event);
             }
         });
-    }
-
-    /**
-     * Wrap the view engine to add tracing spans for view rendering.
-     *
-     * @param array<string, mixed> $tracingConfig
-     */
-    private function bindViewEngine(array $tracingConfig): void
-    {
-        if ($tracingConfig['views'] !== true) {
-            return;
-        }
-
-        $app = $this->app;
-
-        $viewObserver = static function (ViewFactory $viewFactory) use ($app): void {
-            $viewFactory->observeRendering(static function (View $view) use ($app): void {
-                $viewName = $view->name();
-                $basePath = $app->basePath();
-
-                // Views rendered from a file are named after their full path, strip the base path to keep the name short
-                if (str_starts_with($viewName, $basePath . DIRECTORY_SEPARATOR)) {
-                    $viewName = substr($viewName, strlen($basePath));
-                }
-
-                // The decorator reads this during the same render call; keep it
-                // coroutine-local so concurrent renders do not swap view names.
-                CoroutineContext::set(ViewEngineDecorator::CONTEXT_KEY, $viewName);
-            });
-        };
-
-        if ($this->app->resolved('view')) {
-            $viewObserver($this->app->make('view'));
-        } else {
-            $this->app->afterResolving('view', $viewObserver);
-        }
-
-        $viewEngineWrapper = function (EngineResolver $engineResolver): void {
-            foreach (['file', 'php', 'blade'] as $engineName) {
-                $realEngine = $engineResolver->resolve($engineName);
-
-                // Prevent double wrapping, which would record every view render twice
-                if ($realEngine instanceof ViewEngineDecorator) {
-                    continue;
-                }
-
-                $engineResolver->register($engineName, function () use ($realEngine): Engine {
-                    return $this->wrapViewEngine($realEngine);
-                });
-            }
-        };
-
-        if ($this->app->resolved('view.engine.resolver')) {
-            $viewEngineWrapper($this->app->make('view.engine.resolver'));
-        } else {
-            $this->app->afterResolving('view.engine.resolver', $viewEngineWrapper);
-        }
-    }
-
-    /**
-     * Wrap a view engine with the tracing decorator.
-     */
-    private function wrapViewEngine(Engine $realEngine): Engine
-    {
-        return new ViewEngineDecorator($realEngine);
     }
 
     /**

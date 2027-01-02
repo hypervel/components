@@ -35,10 +35,10 @@ class ModuleListCommand extends Command
      */
     public function handle(ModuleRegistry $registry, PackageManifest $manifest): int
     {
-        $modulesPath = $this->hypervel->basePath(trim($this->hypervel->make('config')->string('modules.path'), '/'));
+        $modulesPath = $this->hypervel->projectPath(trim($this->hypervel->make('config')->string('modules.path'), '/'));
         $outdated = array_flip($manifest->outdatedModules());
         $uninstalled = $manifest->uninstalledModules($modulesPath);
-        $basePrefix = $this->hypervel->basePath() . DIRECTORY_SEPARATOR;
+        $basePrefix = $this->hypervel->projectPath() . DIRECTORY_SEPARATOR;
 
         $rows = [];
 

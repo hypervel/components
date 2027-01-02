@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation\Console;
 
+use Closure;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\View\Component;
 use Hypervel\View\RawTemplate;
 use JMac\Testing\Double;
@@ -16,6 +19,8 @@ use RuntimeException;
 
 use function file_put_contents;
 use function hash;
+use function time;
+use function touch;
 
 class ViewClearCommandTest extends TestCase
 {
@@ -23,14 +28,11 @@ class ViewClearCommandTest extends TestCase
 
     protected string $compiledPath;
 
-    protected function setUp(): void
+    protected function defineEnvironment(Application $app): void
     {
-        parent::setUp();
-
-        $this->compiledPath = storage_path('framework/testing/view-clear');
-
+        $this->compiledPath = ParallelTesting::tempDir('ViewClearCommandTest');
         (new Filesystem)->ensureDirectoryExists($this->compiledPath);
-        $this->app->make('config')->set('view.compiled', $this->compiledPath);
+        $app->make('config')->set('view.compiled', $this->compiledPath);
     }
 
     protected function tearDown(): void
@@ -42,6 +44,9 @@ class ViewClearCommandTest extends TestCase
 
     public function testViewClearCommandDeletesEveryCompiledView(): void
     {
+        $resolver = $this->app->make('view.engine.resolver');
+        $resolver->register('blade', static fn () => throw new RuntimeException('Clearing views must not build an unused engine.'));
+
         file_put_contents($this->compiledPath . '/first.php', 'first');
         mkdir($this->compiledPath . '/nested');
         file_put_contents($this->compiledPath . '/nested/second.php', 'second');
@@ -88,20 +93,6 @@ class ViewClearCommandTest extends TestCase
         $this->assertSame('Raw view clear', Blade::renderComponent(new ViewClearRawTemplateComponent));
     }
 
-    public function testViewClearCommandFailsWhenCompiledViewsCannotBeEnumerated(): void
-    {
-        $files = Double::for(Filesystem::class)->strict();
-        $files->expects('glob')
-            ->with($this->compiledPath . '/*')
-            ->returns(false);
-        $this->app->instance(Filesystem::class, $files);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs("Unable to enumerate compiled views in [{$this->compiledPath}].");
-
-        (void) $this->artisan('view:clear');
-    }
-
     public function testViewClearCommandAttemptsEveryEntryAndPreservesTheEarliestFailure(): void
     {
         $first = $this->compiledPath . '/first.php';
@@ -123,20 +114,17 @@ class ViewClearCommandTest extends TestCase
         (void) $this->artisan('view:clear');
     }
 
-    public function testViewClearCommandFlushesInProcessCachesBeforeRethrowingDeletionFailure(): void
+    public function testViewClearCommandInvalidatesFreshnessEvenWhenDeletionFails(): void
     {
-        $contents = 'Hello {{ $name }}';
-        $this->assertSame('Hello Taylor', Blade::render($contents, ['name' => 'Taylor']));
-        $this->assertSame('Hello Taylor', Blade::render($contents, ['name' => 'Taylor']));
+        $source = $this->compiledPath . '/example.blade.php';
+        $view = $this->app->make('blade.compiler')->getCompiledPath($source);
+        $factory = $this->app->make('view');
+        file_put_contents($source, 'first');
+        touch($source, time() - 10);
+        $this->assertSame('first', $factory->file($source)->render());
+        $this->assertSame('first', $factory->file($source)->render());
+        file_put_contents($source, 'second');
 
-        $component = new ViewClearInlineComponent;
-        $engine = $this->app->make('view.engine.resolver')->resolve('blade');
-        (fn () => static::$compiledOrNotExpired = ['view' => true])->call($engine);
-
-        $this->assertNotSame([], (fn () => static::$bladeViewCache)->call($component));
-        $this->assertNotSame([], (fn () => static::$compiledOrNotExpired)->call($engine));
-
-        $view = $this->compiledPath . '/view.php';
         $exception = new RuntimeException('deletion failed');
         $files = Double::for(Filesystem::class)->strict();
         $files->expects('glob')->with($this->compiledPath . '/*')->returns([$view]);
@@ -153,8 +141,7 @@ class ViewClearCommandTest extends TestCase
         }
 
         $this->assertSame($exception, $caught);
-        $this->assertSame([], (fn () => static::$bladeViewCache)->call($component));
-        $this->assertSame([], (fn () => static::$compiledOrNotExpired)->call($engine));
+        $this->assertSame('second', $factory->file($source)->render());
     }
 
     public function testViewClearCommandAcceptsConcurrentDisappearance(): void
@@ -177,9 +164,9 @@ class ViewClearCommandTest extends TestCase
 
 class ViewClearInlineComponent extends Component
 {
-    public function render(): string
+    public function render(): Closure
     {
-        return 'View clear';
+        return static fn (): RawTemplate => new RawTemplate('View clear');
     }
 }
 

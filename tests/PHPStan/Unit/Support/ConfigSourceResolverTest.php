@@ -9,6 +9,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
 use Hypervel\PHPStan\Support\ConfigSourceResolver;
+use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\Writes\CallableCreationProvider;
@@ -160,6 +161,7 @@ class ConfigSourceResolverTest extends TestCase
 
         $app->allows('getProviders')->with(ServiceProvider::class)->returns([$providerClass => $provider]);
         $app->allows('make')->with(ConfigMutationTracker::class)->returns(new ConfigMutationTracker);
+        $app->allows('make')->with(ProviderRegistrations::class)->returns(new ProviderRegistrations);
         $app->allows('configPath')->returns(__DIR__ . '/missing-config');
         $app->allows('shouldMergeFrameworkConfiguration')->returns(true);
 
