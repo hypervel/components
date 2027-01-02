@@ -34,7 +34,6 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
-use function dirname;
 use function file_put_contents;
 use function json_encode;
 use function sprintf;
@@ -351,26 +350,32 @@ class FoundationApplicationTest extends TestCase
         $this->assertTrue($debugOn->hasDebugModeEnabled());
     }
 
-    public function testBeforeBootstrappingAddsClosure(): void
+    public function testBeforeBootstrappingCanSelectTheConfigurationDirectory(): void
     {
         $app = new Application;
-        $eventDispatcher = new EventDispatcher($app);
-        $app->instance('events', $eventDispatcher);
+        $app->beforeBootstrapping(LoadConfiguration::class, static function (Application $app): void {
+            $app->useConfigPath(__DIR__ . '/Fixtures/config');
+        });
 
-        $closure = function () {};
-        $app->beforeBootstrapping(RegisterFacades::class, $closure);
-        $this->assertArrayHasKey(0, $app->make('events')->getListeners('bootstrapping: Hypervel\Foundation\Bootstrap\RegisterFacades'));
+        $app->bootstrapWith([LoadConfiguration::class]);
+
+        $this->assertSame('bar', $app->make('config')->get('app.foo'));
     }
 
-    public function testAfterBootstrappingAddsClosure(): void
+    public function testAfterBootstrappingRunsInOrderAfterFacadesAreRegistered(): void
     {
         $app = new Application;
-        $eventDispatcher = new EventDispatcher($app);
-        $app->instance('events', $eventDispatcher);
+        $calls = [];
+        $app->afterBootstrapping(RegisterFacades::class, static function () use (&$calls): void {
+            $calls[] = Log::getFacadeApplication();
+        });
+        $app->afterBootstrapping(RegisterFacades::class, static function () use (&$calls): void {
+            $calls[] = 'second';
+        });
 
-        $closure = function () {};
-        $app->afterBootstrapping(RegisterFacades::class, $closure);
-        $this->assertArrayHasKey(0, $app->make('events')->getListeners('bootstrapped: Hypervel\Foundation\Bootstrap\RegisterFacades'));
+        $app->bootstrapWith([RegisterFacades::class]);
+
+        $this->assertSame([$app, 'second'], $calls);
     }
 
     public function testTerminationTests(): void
@@ -910,17 +915,19 @@ class FoundationApplicationTest extends TestCase
         }
     }
 
-    public function testAfterBootstrappingRegistersTheEnvironmentListener(): void
+    public function testAfterBootstrappingRunsForEachEnvironmentLoadWithFakedEvents(): void
     {
-        $app = new Application;
-        $eventDispatcher = new EventDispatcher($app);
-        $app->instance('events', $eventDispatcher);
+        $app = $this->makeCacheApplication();
+        $app->instance('events', new EventFake(new EventDispatcher($app)));
+        $loads = 0;
+        $app->afterBootstrapping(LoadEnvironmentVariables::class, static function () use (&$loads): void {
+            ++$loads;
+        });
 
-        $closure = function () {};
-        $app->afterBootstrapping(LoadEnvironmentVariables::class, $closure);
+        $app->bootstrapWith([LoadEnvironmentVariables::class, RegisterFacades::class]);
+        $app->bootstrapWith([LoadEnvironmentVariables::class]);
 
-        $listeners = $app->make('events')->getListeners('bootstrapped: ' . LoadEnvironmentVariables::class);
-        $this->assertArrayHasKey(0, $listeners);
+        $this->assertSame(2, $loads);
     }
 
     public function testConfigurationIsCachedReturnsFalseWhenNoCacheFile(): void
@@ -1101,12 +1108,7 @@ class FoundationApplicationTest extends TestCase
         $files->deleteDirectory($this->cacheApplicationPath);
         $files->makeDirectory($this->cacheApplicationPath . '/bootstrap/cache', 0755, true);
 
-        $app = new Application($this->cacheApplicationPath);
-
-        // Testbench keeps a worker-specific route cache path for the rest of a ParaTest worker.
-        $files->ensureDirectoryExists(dirname($app->getCachedRoutesPath()));
-
-        return $app;
+        return new Application($this->cacheApplicationPath);
     }
 
     /**

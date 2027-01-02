@@ -176,6 +176,12 @@ class Application extends Container implements ApplicationContract
      */
     protected bool $hasBeenBootstrapped = false;
 
+    /** @var array<string, list<Closure(static): void>> */
+    private array $beforeBootstrappingCallbacks = [];
+
+    /** @var array<string, list<Closure(static): void>> */
+    private array $afterBootstrappingCallbacks = [];
+
     /**
      * Indicates if the application is running in the console.
      */
@@ -404,11 +410,15 @@ class Application extends Container implements ApplicationContract
         $this->hasBeenBootstrapped = true;
 
         foreach ($bootstrappers as $bootstrapper) {
-            $this->make('events')->dispatch('bootstrapping: ' . $bootstrapper, [$this]);
+            foreach ($this->beforeBootstrappingCallbacks[$bootstrapper] ?? [] as $callback) {
+                $callback($this);
+            }
 
             $this->make($bootstrapper)->bootstrap($this);
 
-            $this->make('events')->dispatch('bootstrapped: ' . $bootstrapper, [$this]);
+            foreach ($this->afterBootstrappingCallbacks[$bootstrapper] ?? [] as $callback) {
+                $callback($this);
+            }
         }
     }
 
@@ -420,7 +430,7 @@ class Application extends Container implements ApplicationContract
     #[BootOnly(whenShared: true)]
     public function beforeBootstrapping(string $bootstrapper, Closure $callback): void
     {
-        $this->make('events')->listen('bootstrapping: ' . $bootstrapper, $callback);
+        $this->beforeBootstrappingCallbacks[$bootstrapper][] = $callback;
     }
 
     /**
@@ -431,7 +441,7 @@ class Application extends Container implements ApplicationContract
     #[BootOnly(whenShared: true)]
     public function afterBootstrapping(string $bootstrapper, Closure $callback): void
     {
-        $this->make('events')->listen('bootstrapped: ' . $bootstrapper, $callback);
+        $this->afterBootstrappingCallbacks[$bootstrapper][] = $callback;
     }
 
     /**
@@ -1717,6 +1727,8 @@ class Application extends Container implements ApplicationContract
         parent::flush();
 
         $this->loadedProviders = [];
+        $this->beforeBootstrappingCallbacks = [];
+        $this->afterBootstrappingCallbacks = [];
         $this->bootedCallbacks = [];
         $this->bootingCallbacks = [];
         $this->reboundCallbacks = [];

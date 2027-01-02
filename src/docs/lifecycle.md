@@ -36,6 +36,8 @@ When you run `php artisan serve`, the console kernel resolves the `serve` comman
 
 Before Hypervel begins handling HTTP requests, the HTTP server resolves the HTTP kernel, boots the application, and prepares the router. The HTTP kernel defines an array of `bootstrappers` that load environment variables, load configuration, configure error handling, register facades, register and boot service providers, and perform other tasks that need to happen before requests are handled.
 
+In `bootstrap/app.php`, assign the result of `create()` to `$app`. Register callbacks with `$app->beforeBootstrapping()` or `$app->afterBootstrapping()` before returning `$app`. Pass the bootstrapper class name and a closure that takes the application. Service providers register too late to hook into earlier steps such as `LoadConfiguration`. Each time the bootstrapper runs, Hypervel calls the closures for each phase in registration order. Faking events leaves these callbacks active.
+
 One of the most important kernel bootstrapping actions is loading the [service providers](/docs/{{version}}/providers) for your application. Service providers are responsible for bootstrapping all of the framework's various components, such as the database, queue, validation, and routing components.
 
 Hypervel will instantiate and register each provider. Then, once all of the providers have been registered, the `boot` method will be called on each provider. This is so service providers may depend on every container binding being registered and available by the time their `boot` method is executed.

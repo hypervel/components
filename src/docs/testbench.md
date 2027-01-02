@@ -376,7 +376,7 @@ protected function overrideApplicationBindings(Application $app): array
 }
 ```
 
-Override `getPackageBootstrappers()` to run additional setup after providers boot. This is where a package bootstrapper can add command paths before the console scans them.
+Override `getPackageBootstrappers()` to run setup after the application's `booted()` callbacks finish. A callback may already have opened the console by then. Register command directories and console route files earlier with [`withCommands()`](/docs/{{version}}/artisan#registering-commands) in the application builder. In a test provider, call the console kernel's `addCommandPaths()` or `addCommandRoutePaths()` in `register()`. For command classes, use the provider's `commands()` method.
 
 ```php
 use Courier\Bootstrap\PrepareCourier;
