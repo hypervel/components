@@ -28,6 +28,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ClassDiscovery;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Modules\ModuleRegistry;
+use LogicException;
 use ReflectionClass;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
@@ -630,40 +631,51 @@ class Kernel implements KernelContract
     }
 
     /**
-     * Set the Artisan commands provided by the application.
+     * Add command classes before the console is built. The kernel keeps them for its lifetime.
      *
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommands(array $commands): static
     {
-        $this->commands = array_values(
-            array_unique(
-                array_merge($this->commands, $commands)
-            )
-        );
+        if ($this->artisan !== null) {
+            throw new LogicException('The console is already built. Use withCommands() during application setup or registerCommand() for a command instance.');
+        }
+
+        $this->commands = array_values(array_unique(array_merge($this->commands, $commands)));
 
         return $this;
     }
 
     /**
-     * Set the paths that should have their Artisan commands automatically discovered.
+     * Add command directories before the kernel scans them once at startup.
      *
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommandPaths(array $paths): static
     {
+        if ($this->loadingCommands || $this->commandsLoaded) {
+            throw new LogicException('Command discovery has started. Use withCommands() during application setup.');
+        }
+
         $this->commandPaths = array_values(array_unique(array_merge($this->commandPaths, $paths)));
 
         return $this;
     }
 
     /**
-     * Set the paths that should have their Artisan "routes" automatically discovered.
+     * Add console route files before the kernel loads them once at startup.
      *
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommandRoutePaths(array $paths): static
     {
+        if ($this->loadingCommands || $this->commandsLoaded) {
+            throw new LogicException('Command discovery has started. Use withCommands() during application setup.');
+        }
+
         $this->commandRoutePaths = array_values(array_unique(array_merge($this->commandRoutePaths, $paths)));
 
         return $this;

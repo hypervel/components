@@ -26,6 +26,7 @@ use Hypervel\Tests\Foundation\Console\Fixtures\CachedCommands\App\Console\Comman
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use ReflectionMethod;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -268,6 +269,27 @@ PHP);
             $loader->unregister();
             $files->deleteDirectory($directory);
         }
+    }
+
+    public function testKernelRejectsRegistrationOnceItStartsReadingTheInputs(): void
+    {
+        $files = new Filesystem;
+        $routes = $this->app->storagePath('late-command-paths.php');
+        try {
+            $files->put($routes, '<?php declare(strict_types=1); $this->addCommandPaths([__DIR__]);');
+            $this->assertThrows(fn () => $this->makeKernel()->addCommandRoutePaths([$routes])->bootstrap(), LogicException::class);
+        } finally {
+            $files->delete($routes);
+        }
+
+        $kernel = $this->makeKernel();
+        $kernel->bootstrap();
+        $this->assertThrows(fn () => $kernel->addCommandPaths([__DIR__]), LogicException::class);
+        $this->assertThrows(fn () => $kernel->addCommandRoutePaths([__FILE__]), LogicException::class);
+
+        $kernel->addCommands([KernelTestCommand::class]);
+        $this->assertTrue($kernel->getArtisan()->has('kernel-test-command'));
+        $this->assertThrows(fn () => $kernel->addCommands([DiscoveredCommand::class]), LogicException::class);
     }
 
     public function testCommandDiscoveryRejectsUnmappedFiles(): void

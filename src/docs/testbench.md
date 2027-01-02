@@ -376,7 +376,7 @@ protected function overrideApplicationBindings(Application $app): array
 }
 ```
 
-If your package needs to run an additional bootstrapper after Hypervel's service providers have booted, override `getPackageBootstrappers`:
+Override `getPackageBootstrappers()` to run additional setup after providers boot. This is where a package bootstrapper can add command paths before the console scans them.
 
 ```php
 use Courier\Bootstrap\PrepareCourier;

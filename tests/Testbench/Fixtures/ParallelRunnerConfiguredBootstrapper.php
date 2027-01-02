@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Fixtures;
 
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application;
 
 class ParallelRunnerConfiguredBootstrapper
@@ -13,6 +14,6 @@ class ParallelRunnerConfiguredBootstrapper
      */
     public function bootstrap(Application $application): void
     {
-        $application->make('config')->set('parallel-runner.configured-bootstrapper', true);
+        $application->make(Kernel::class)->addCommandRoutePaths([TESTBENCH_WORKING_PATH . '/console.php']);
     }
 }

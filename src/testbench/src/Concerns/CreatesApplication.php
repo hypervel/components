@@ -242,11 +242,10 @@ trait CreatesApplication
                 $this->resolveApplicationHttpKernel($app);
             });
             $app->beforeBootstrapping(BootProviders::class, $this->prepareProviderBoot(...));
+            $app->afterBootstrapping(BootProviders::class, function (ApplicationContract $app): void {
+                $app->bootstrapWith($this->getPackageBootstrappers($app));
+            });
             $app->make(KernelContract::class)->bootstrap();
-
-            if ($bootstrappers = $this->getPackageBootstrappers($app)) {
-                $app->bootstrapWith($bootstrappers);
-            }
 
             $this->refreshApplicationRouteNameLookups($app);
         } catch (Throwable $exception) {

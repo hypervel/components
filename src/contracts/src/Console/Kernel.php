@@ -43,27 +43,30 @@ interface Kernel
     public function command(string $signature, Closure $callback): ClosureCommand;
 
     /**
-     * Set the Artisan commands provided by the application.
+     * Add command classes before the console is built. The kernel keeps them for its lifetime.
      *
      * @param array<array-key, string> $commands
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommands(array $commands): static;
 
     /**
-     * Set the paths that should have their Artisan commands automatically discovered.
+     * Add command directories before the kernel scans them once at startup.
      *
      * @param array<array-key, string> $paths
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommandPaths(array $paths): static;
 
     /**
-     * Set the paths that should have their Artisan "routes" automatically discovered.
+     * Add console route files before the kernel loads them once at startup.
      *
      * @param array<array-key, string> $paths
      * @return $this
      */
+    #[BootOrTestsOnly(whenShared: true)]
     public function addCommandRoutePaths(array $paths): static;
 
     /**
