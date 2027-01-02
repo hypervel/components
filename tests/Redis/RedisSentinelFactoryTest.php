@@ -118,14 +118,21 @@ class RedisSentinelFactoryTest extends TestCase
         $this->assertSame(['old', '10.0.0.1'], $attempts);
     }
 
-    public function testWrongRoleClosesTheSocketAndContinuesDiscovery(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRejectedCandidateClosesTheSocketAndContinuesDiscovery(bool $disconnected): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')->times(2)->with('primary')->returns(['redis-a', 6379], ['redis-b', 6379]);
         $factory = new RedisSentinelFactoryFixture($sentinel, $sentinel);
         $replica = Double::for(Redis::class)->strict();
-        $replica->expects('rawCommand')->with('ROLE')->returns(['slave', 'redis-b', 6379, 'connected', 0]);
-        $replica->expects('close')->returns(true);
+        if ($disconnected) {
+            $replica->expects('rawCommand')->with('ROLE')->throws(new RedisException('Disconnected'));
+            $replica->expects('close')->throws(new RedisException('Already closed'));
+        } else {
+            $replica->expects('rawCommand')->with('ROLE')->returns(['slave', 'redis-b', 6379, 'connected', 0]);
+            $replica->expects('close')->returns(true);
+        }
         $primary = Double::for(Redis::class)->strict();
         $primary->expects('rawCommand')->with('ROLE')->returns(['master', 0, []]);
 

@@ -11,6 +11,7 @@ use Hypervel\ConnectionPool\Exceptions\ConnectionException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
+use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Subscriber;
 use Redis;
@@ -53,22 +54,11 @@ class RedisSentinelFactory
     {
         $failure = null;
         foreach ($this->masterAddresses($config) as [$host, $port]) {
+            $client = null;
+            $error = null;
             try {
+                swoole_clear_error();
                 $client = $connect($host, $port);
-            } catch (ConnectionException|SocketException|RedisException|ErrorException $exception) {
-                if ($cancellation = RedisCancellation::cancellationFrom($exception, 'Connecting to the Redis primary was canceled.')) {
-                    throw $cancellation;
-                }
-
-                if (Coroutine::causedByCancellation($exception) || EngineCoroutine::isCanceled()) {
-                    throw $exception;
-                }
-
-                $failure = $exception;
-                continue;
-            }
-
-            try {
                 if ($client instanceof Redis) {
                     swoole_clear_error();
                     $role = $client->rawCommand('ROLE');
@@ -80,22 +70,37 @@ class RedisSentinelFactory
                 } else {
                     $primary = $client->isPrimary();
                 }
+
+                if ($primary) {
+                    return $client;
+                }
             } catch (Throwable $exception) {
-                $failure = RedisCancellation::cancellationFrom($exception, 'Checking the Redis primary was canceled.') ?? $exception;
+                $error = RedisCancellation::cancellationFrom($exception, 'Connecting to the Redis primary was canceled.') ?? $exception;
+            }
+
+            if ($client !== null) {
                 try {
+                    swoole_clear_error();
                     $client->close();
                 } catch (Throwable $cleanup) {
-                    throw Coroutine::preferCancellation($failure, $cleanup);
+                    $error = Coroutine::preferCancellation(
+                        $error,
+                        RedisCancellation::cancellationFrom($cleanup, 'Closing the Redis connection was canceled.') ?? $cleanup,
+                    );
                 }
-
-                throw $failure;
             }
 
-            if ($primary) {
-                return $client;
+            if ($error === null) {
+                continue;
             }
 
-            $client->close();
+            if (Coroutine::causedByCancellation($error) || EngineCoroutine::isCanceled()
+                || ! ($error instanceof ConnectionException || $error instanceof SocketException
+                    || $error instanceof ServerException || $error instanceof RedisException || $error instanceof ErrorException)) {
+                throw $error;
+            }
+
+            $failure = $error;
         }
 
         throw $failure ?? new InvalidRedisConnectionException('No Sentinel node reported a writable Redis primary.');
