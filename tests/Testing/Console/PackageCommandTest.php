@@ -227,6 +227,14 @@ class PackageCommandTest extends TestCase
         $this->assertSame(1, $collision->run());
         $this->assertStringContainsString('app/Models/User.php', $collision->getErrorOutput());
         $this->assertFileDoesNotExist($this->runtime . '/models/User.php');
+
+        $invoice = $this->runtime . '/src/App/Models/Invoice.php';
+        $this->files->ensureDirectoryExists(dirname($invoice));
+        $this->files->put($invoice, '<?php');
+        $overwrite = $this->command('make:model', 'Acme\App\Models\Invoice', '--force');
+        $this->assertSame(1, $overwrite->run());
+        $this->assertStringContainsString('PSR-4 mapping for [Acme\] is not loaded', $overwrite->getErrorOutput());
+        $this->assertSame('<?php', $this->files->get($invoice));
     }
 
     public function testCollisionsAndRuntimeDestinationsPreventCompanionWrites(): void

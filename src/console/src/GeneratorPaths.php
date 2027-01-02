@@ -258,22 +258,24 @@ final class GeneratorPaths
 
         $directories = $module->namespaces ?? $this->directories();
         $prefixes = self::matchingPrefixes($class, array_keys($directories));
-        if ($module === null && isset($prefixes[0])) {
-            $this->ensureMappingLoaded($prefixes[0], $directories[$prefixes[0]]);
-        }
-
         foreach ($prefixes as $prefix) {
             $file = '/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
             foreach ($directories[$prefix] as $root) {
                 $path = ($module === null ? $root : realpath_allow_missing($module->path($root))) . $file;
-                $destination ??= $path;
+                $destination ??= [$prefix, $path];
                 if (file_exists($path)) {
-                    return $path;
+                    $destination = [$prefix, $path];
+                    break 2;
                 }
             }
         }
 
-        return $destination ?? throw new ManuallyFailedException("No local PSR-4 mapping for [{$class}].");
+        [$prefix, $path] = $destination ?? throw new ManuallyFailedException("No local PSR-4 mapping for [{$class}].");
+        if ($module === null) {
+            $this->ensureMappingLoaded($prefix, $directories[$prefix]);
+        }
+
+        return $path;
     }
 
     /** @param list<string> $roots */
