@@ -275,12 +275,13 @@ class CacheFileStoreTest extends TestCase
         $this->assertSame('9999999999' . serialize('gold'), file_get_contents($store->path('O--L / key')));
     }
 
-    public function testExpiredItemsReturnNullAndGetDeleted(): void
+    public function testExpiredItemsReturnNullAndGetDeletedEvenWhenReadOnly(): void
     {
         $store = new FileStore($this->filesystem, $this->tempDir);
         $path = $store->path('foo');
         $this->filesystem->makeDirectory(dirname($path), 0777, true, true);
         file_put_contents($path, '0000000000');
+        chmod($path, 0444);
 
         $value = $store->get('foo');
 

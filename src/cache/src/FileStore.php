@@ -514,7 +514,7 @@ class FileStore implements CanFlushLocks, CoordinationStore
 
     private function removeStaleFile(string $path, ?string $invalidContents = null): void
     {
-        $file = $this->openExistingFile($path);
+        $file = $this->openExistingFile($path, 'r');
         if ($file === null) {
             return;
         }
@@ -537,10 +537,10 @@ class FileStore implements CanFlushLocks, CoordinationStore
         }
     }
 
-    private function openExistingFile(string $path): ?LockableFile
+    private function openExistingFile(string $path, string $mode = 'r+'): ?LockableFile
     {
         try {
-            return new LockableFile($path, 'r+');
+            return new LockableFile($path, $mode);
         } catch (RuntimeException $exception) {
             if (! posix_access($path) && posix_get_last_error() === SOCKET_ENOENT) {
                 return null;
