@@ -33,7 +33,7 @@ final readonly class MigrationTarget
             ?? $this->config->nullableString('database.default', null);
 
         if ($name === null || trim($name) === '') {
-            throw new InvalidArgumentException('Migration connection name cannot be empty.');
+            throw new InvalidArgumentException('Migration connection name cannot be empty. Pass null to use the default and set database.default to a connection name.');
         }
 
         return self::fromConnections($name, $this->config->array('database.connections', []));

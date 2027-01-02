@@ -151,7 +151,7 @@ class DatabaseMigratorTest extends TestCase
         $this->configure([]);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
+        $this->expectExceptionMessageIs('Migration connection name cannot be empty. Pass null to use the default and set database.default to a connection name.');
 
         $this->target->resolve(null);
     }
@@ -294,7 +294,7 @@ class DatabaseMigratorTest extends TestCase
         $this->configure([]);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
+        $this->expectExceptionMessageIs('Migration connection name cannot be empty. Pass null to use the default and set database.default to a connection name.');
 
         $this->target->resolve('');
     }
@@ -449,7 +449,7 @@ class DatabaseMigratorTest extends TestCase
         $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
+        $this->expectExceptionMessageIs('Migration connection name cannot be empty. Pass null to use the default and set database.default to a connection name.');
 
         $migrator->setConnection(null);
     }
