@@ -39,7 +39,7 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
  * @method static \Hypervel\Queue\QueueManager setApplication(\Hypervel\Contracts\Container\Container $app)
  * @method static void setDefaultDriver(\UnitEnum|string $name)
  * @method static \Hypervel\Queue\QueueManager setReleaseCallback(string $driver, \Closure $callback)
- * @method static void whenJobRunsLongerThan(\Carbon\CarbonInterval|\DateTimeInterface|float|int $threshold, (callable(\Hypervel\Contracts\Queue\Job, float): mixed) $handler)
+ * @method static void whenJobRunsLongerThan(\DateTimeInterface|\Carbon\CarbonInterval|int|float $threshold, (callable(\Hypervel\Contracts\Queue\Job, float): mixed) $handler)
  * @method static void withoutInterruptionPolling()
  * @method static \Hypervel\Support\Collection<int, \Hypervel\Queue\Jobs\InspectedJob> allDelayedJobs()
  * @method static \Hypervel\Support\Collection<int, \Hypervel\Queue\Jobs\InspectedJob> allPendingJobs()
