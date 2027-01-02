@@ -195,6 +195,40 @@ class PackageCommandTest extends TestCase
         $this->assertFileDoesNotExist($this->root . '/tests/Feature/Console/Commands/ProbeTest.php');
     }
 
+    public function testNestedMappingsKeepTheApplicationModelRootAndFindExistingClasses(): void
+    {
+        $this->preparePackage();
+        $this->runtime = $this->root . '/runtime';
+        $this->files->ensureDirectoryExists($this->runtime . '/app/Models');
+        $this->files->put($this->runtime . '/app/Models/User.php', '<?php');
+        $this->files->put($this->runtime . '/composer.json', <<<'JSON'
+            {"autoload":{"psr-4":{"Acme\\":"src/","Acme\\App\\":"app/","Acme\\App\\Observers\\":"observers/","Acme\\App\\Models\\":"models/"}}}
+            JSON);
+        $this->files->put($this->root . '/tests/app.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+            use Hypervel\Support\Composer;
+
+            return static function (string $runtimePath): Application {
+                Composer::getLoader()->addPsr4('Acme\\App\\Observers\\', $runtimePath . '/observers');
+                Composer::getLoader()->addPsr4('Acme\\App\\Models\\', $runtimePath . '/models');
+
+                return Application::configure($runtimePath)->create();
+            };
+            PHP);
+
+        $this->command('make:observer', 'Acme\App\Observers\UserObserver', '--model=User')->mustRun();
+        $this->assertStringContainsString('use Acme\App\Models\User;', $this->files->get($this->runtime . '/observers/UserObserver.php'));
+
+        $collision = $this->command('make:class', 'Acme\App\Models\User');
+        $this->assertSame(1, $collision->run());
+        $this->assertStringContainsString('app/Models/User.php', $collision->getErrorOutput());
+        $this->assertFileDoesNotExist($this->runtime . '/models/User.php');
+    }
+
     public function testCollisionsAndRuntimeDestinationsPreventCompanionWrites(): void
     {
         $this->preparePackage();
@@ -268,6 +302,47 @@ class PackageCommandTest extends TestCase
         $this->command('make:class', 'Isolated')->mustRun();
         $this->assertFileExists($this->root . '/worker/app/Isolated.php');
         $this->assertFileDoesNotExist($this->root . '/src/Isolated.php');
+    }
+
+    public function testParallelCommandBootsPackageInADisposableRuntime(): void
+    {
+        $this->preparePackage();
+        $this->files->put($this->root . '/tests/app.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+            use Hypervel\Testing\ParallelTesting;
+            use Hypervel\Testing\TestingServiceProvider;
+
+            return static fn (string $runtimePath): Application => Application::configure($runtimePath)
+                ->withProviders([TestingServiceProvider::class])
+                ->booted(static function (Application $app): void {
+                    $app->make(ParallelTesting::class)->setUpProcess(static function (string $token) use ($app): void {
+                        file_put_contents(__DIR__ . '/setup-' . $token, $app->basePath());
+                    });
+                })->create();
+            PHP);
+        $this->files->put($this->root . '/phpunit.xml', '<phpunit><testsuites><testsuite name="package"><directory>tests</directory></testsuite></testsuites></phpunit>');
+        $this->files->put($this->root . '/tests/PackageTest.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            final class PackageTest extends \Hypervel\Testing\UnitTestCase
+            {
+                public function testSetup(): void
+                {
+                    $this->assertDirectoryExists(file_get_contents(__DIR__ . '/setup-' . $_SERVER['TEST_TOKEN']));
+                }
+            }
+            PHP);
+
+        $this->command('test', '--parallel', '--processes=2', '--without-tty', '--without-databases')->mustRun();
+        $runtime = $this->files->get($this->root . '/tests/setup-1');
+        $this->assertSame($runtime, $this->files->get($this->root . '/tests/setup-2'));
+        $this->assertDirectoryDoesNotExist($runtime);
     }
 
     public function testCacheCommandsUseThePackageEntryAndTheParentsRuntime(): void

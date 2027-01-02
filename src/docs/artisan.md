@@ -903,7 +903,7 @@ $bar->finish();
 
 Hypervel scans `app/Console/Commands` by default. Each PHP file in a scanned directory must match its PSR-4 path and namespace. Pass files that register closure commands directly to `withCommands()` outside those directories.
 
-To scan additional directories, call `withCommands()` in `bootstrap/app.php`.
+Register additional directories with `withCommands()` in `bootstrap/app.php`. The kernel rejects new paths once discovery starts and new command classes after it builds the console.
 
 ```php
 ->withCommands([
@@ -1238,13 +1238,15 @@ php artisan make:model Invoice --module=billing --all --test
 
 Outside modules, a class name that matches a project PSR-4 prefix uses that mapping. Other names, including nested names like `Stripe/Customer`, are relative to the generator's default namespace even if a dependency defines that class. Start the name with `\` to require a local mapping. You can reference a dependency in `--model` or `--event` by giving its full name with a leading `\`.
 
+For existing classes, Hypervel checks matching local PSR-4 prefixes from longest to shortest. It creates new files in the first directory of the longest match. A nested mapping for `App\Observers\` changes where an observer goes. Its `--model=User` still refers to `App\Models\User`.
+
 Hypervel checks requested files before writing. A collision stops the command with exit code 1. Commands that generate a companion view or `SKILL.md` can reuse that file. Use `--force` to replace a file when the command supports it. `make:model --force` covers the model and, with `--test`, its matching test. An existing factory, seeder, form request or policy requested by `--all` still stops the command.
 
 ### Generate files in a package
 
 Run `vendor/bin/hypervel` from the package containing `tests/app.php` to generate files in the project. Tests and commands that inherit a test runtime write to that runtime.
 
-- Declare the source and test prefixes in Composer and run `composer dump-autoload`. If several independent prefixes match the task, pass the full class name. The longest matching prefix determines the directory. For a prefix with multiple directories, Hypervel checks both `autoload` and `autoload-dev` in that order and creates new files in the first directory.
+- Declare the source and test prefixes in Composer and run `composer dump-autoload`. If several independent prefixes match the task, pass the full class name. For each prefix, Hypervel checks directories in `autoload` before `autoload-dev`.
 - For `make:test` and `--test`, provide a `TestCase` in the package’s test namespace or install `hypervel/testbench` as a development dependency.
 - `make:provider` registers the provider in `composer.json` under `extra.hypervel.providers`. Register the package's migration directory with `loadMigrationsFrom()` before running migrations.
 - For packages with several independent source namespaces, choose a module with `--module` or run `vendor/bin/hypervel make:migration create_orders_table --path=orders/database/migrations` separately. The two options are mutually exclusive. Without a module, omit `--migration` and `--all` from `make:model` in these packages.

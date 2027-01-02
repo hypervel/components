@@ -12,7 +12,6 @@ use Hypervel\Support\Modules\ModuleRegistry;
 
 use function array_diff;
 use function array_filter;
-use function array_find;
 use function array_key_last;
 use function array_keys;
 use function array_map;
@@ -27,6 +26,7 @@ use function is_dir;
 use function is_file;
 use function ltrim;
 use function reset;
+use function rsort;
 use function sort;
 use function str_ends_with;
 use function str_replace;
@@ -97,19 +97,15 @@ final class GeneratorPaths
                 $sources[] = $prefix;
             }
         }
-        if ($this->package) {
-            sort($sources, SORT_STRING);
-            $roots = [];
-            foreach ($sources as $prefix) {
-                // A more specific mapping changes the path, not the package's root namespace.
-                if ($roots === [] || ! str_starts_with($prefix, $roots[array_key_last($roots)])) {
-                    $roots[] = $prefix;
-                }
+        sort($sources, SORT_STRING);
+        $roots = [];
+        foreach ($sources as $prefix) {
+            // A more specific mapping changes the path, not the root namespace.
+            if ($roots === [] || ! str_starts_with($prefix, $roots[array_key_last($roots)])) {
+                $roots[] = $prefix;
             }
-            $sources = $roots;
         }
-
-        $this->sources = $sources;
+        $this->sources = $roots;
 
         return $this->directories = $directories;
     }
@@ -166,13 +162,15 @@ final class GeneratorPaths
     public function sourceNamespace(string $name): string
     {
         $directories = $this->directories();
-        $prefix = self::matchingPrefix($name, $this->sources);
+        $prefix = self::matchingPrefixes($name, $this->sources)[0] ?? null;
 
         if (! $this->package) {
-            return $prefix ?? $this->app->getNamespace();
+            $app = $this->app->getNamespace();
+
+            return $prefix === null || str_starts_with($name, $app) ? $app : $prefix;
         }
 
-        return $prefix ?? self::matchingPrefix($name, array_keys($directories))
+        return $prefix ?? self::matchingPrefixes($name, array_keys($directories))[0]
             ?? $this->solePrefix($name, $this->sources, 'source');
     }
 
@@ -215,7 +213,7 @@ final class GeneratorPaths
 
         $tests = array_values($tests);
 
-        return self::matchingPrefix($name, $tests) ?? ($this->package ? $this->solePrefix($name, $tests, 'test') : 'Tests\\');
+        return self::matchingPrefixes($name, $tests)[0] ?? ($this->package ? $this->solePrefix($name, $tests, 'test') : 'Tests\\');
     }
 
     /** @param list<string> $prefixes */
@@ -228,22 +226,21 @@ final class GeneratorPaths
         throw new ManuallyFailedException("Cannot select a {$kind} namespace for [{$name}]. Declare a PSR-4 mapping and use the fully qualified class name.");
     }
 
-    /** @param list<string> $prefixes */
-    private static function matchingPrefix(string $class, array $prefixes): ?string
+    /**
+     * @param list<string> $prefixes
+     * @return list<string> longest first, as in Composer's PSR-4 lookup
+     */
+    private static function matchingPrefixes(string $class, array $prefixes): array
     {
-        $match = null;
-        foreach ($prefixes as $prefix) {
-            if (str_starts_with($class, $prefix) && ($match === null || strlen($prefix) > strlen($match))) {
-                $match = $prefix;
-            }
-        }
+        $matches = array_filter($prefixes, static fn (string $prefix) => str_starts_with($class, $prefix));
+        rsort($matches, SORT_STRING);
 
-        return $match;
+        return $matches;
     }
 
     public function owns(string $class): bool
     {
-        return self::matchingPrefix($class, array_keys($this->directories())) !== null;
+        return self::matchingPrefixes($class, array_keys($this->directories())) !== [];
     }
 
     public function sourcePath(string $prefix, string $path): string
@@ -260,25 +257,36 @@ final class GeneratorPaths
         }
 
         $directories = $module->namespaces ?? $this->directories();
-        $prefix = self::matchingPrefix($class, array_keys($directories));
-        if ($prefix === null) {
-            throw new ManuallyFailedException("No local PSR-4 mapping for [{$class}].");
+        $prefixes = self::matchingPrefixes($class, array_keys($directories));
+        if ($module === null && isset($prefixes[0])) {
+            $this->ensureMappingLoaded($prefixes[0], $directories[$prefixes[0]]);
         }
 
-        $roots = $directories[$prefix];
-        if ($module !== null) {
-            $roots = array_map(fn (string $path) => realpath_allow_missing($module->path($path)), $roots);
-        } elseif ($this->package || ! in_array($prefix, [$this->app->getNamespace(), 'Tests\\', 'Database\Factories\\', 'Database\Seeders\\'], true)) {
-            $active = Composer::getLoader()->getPrefixesPsr4()[$prefix] ?? [];
-            if (array_diff($roots, array_map(realpath_allow_missing(...), $active)) !== []) {
-                throw new ManuallyFailedException("The PSR-4 mapping for [{$prefix}] is not loaded. Run composer dump-autoload.");
+        foreach ($prefixes as $prefix) {
+            $file = '/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            foreach ($directories[$prefix] as $root) {
+                $path = ($module === null ? $root : realpath_allow_missing($module->path($root))) . $file;
+                $destination ??= $path;
+                if (file_exists($path)) {
+                    return $path;
+                }
             }
         }
 
-        $file = '/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
-        $root = array_find($roots, static fn (string $path) => file_exists($path . $file));
+        return $destination ?? throw new ManuallyFailedException("No local PSR-4 mapping for [{$class}].");
+    }
 
-        return ($root ?? $roots[0]) . $file;
+    /** @param list<string> $roots */
+    private function ensureMappingLoaded(string $prefix, array $roots): void
+    {
+        if (! $this->package && in_array($prefix, [$this->app->getNamespace(), 'Tests\\', 'Database\Factories\\', 'Database\Seeders\\'], true)) {
+            return;
+        }
+
+        $active = Composer::getLoader()->getPrefixesPsr4()[$prefix] ?? [];
+        if (array_diff($roots, array_map(realpath_allow_missing(...), $active)) !== []) {
+            throw new ManuallyFailedException("The PSR-4 mapping for [{$prefix}] is not loaded. Run composer dump-autoload.");
+        }
     }
 
     /** @return array{string, string} */
