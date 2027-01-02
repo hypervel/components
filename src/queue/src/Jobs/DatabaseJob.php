@@ -6,6 +6,7 @@ namespace Hypervel\Queue\Jobs;
 
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Queue\DatabaseQueue;
+use Throwable;
 
 class DatabaseJob extends Job
 {
@@ -27,12 +28,19 @@ class DatabaseJob extends Job
     public function release(int $delay = 0): void
     {
         if ($this->isDeletedOrReleased()) {
+            $this->rethrowReservationFailure();
+
             return;
         }
 
         parent::release($delay);
 
-        $this->lostReservation = ! $this->database->deleteAndRelease($this->queue, $this, $delay);
+        try {
+            $this->reservationResult = $this->database->deleteAndRelease($this->queue, $this, $delay);
+        } catch (Throwable $exception) {
+            $this->reservationResult = $exception;
+            throw $exception;
+        }
     }
 
     /**
@@ -41,12 +49,19 @@ class DatabaseJob extends Job
     public function delete(): void
     {
         if ($this->isDeletedOrReleased()) {
+            $this->rethrowReservationFailure();
+
             return;
         }
 
         parent::delete();
 
-        $this->lostReservation = ! $this->database->deleteReserved($this->queue, $this);
+        try {
+            $this->reservationResult = $this->database->deleteReserved($this->queue, $this);
+        } catch (Throwable $exception) {
+            $this->reservationResult = $exception;
+            throw $exception;
+        }
     }
 
     /**

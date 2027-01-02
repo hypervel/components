@@ -97,6 +97,7 @@ use Psr\Log\LoggerInterface;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Event;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -1394,43 +1395,38 @@ class QueueWorkerTest extends TestCase
         $this->assertSame([1], $timer->cleared);
     }
 
-    public function testDaemonFailureCancelsAdmittedJobsWithoutFalseOutcomes(): void
+    public function testDaemonFinishesRunningJobsBeforePropagatingARestartReadFailure(): void
     {
         $timer = new QueueWorkerTimer;
-        $blocker = new Channel(1);
-        $jobUnwound = false;
-        $job = new WorkerFakeJob(static function () use ($blocker, &$jobUnwound): void {
-            try {
-                $blocker->pop();
-            } finally {
-                $jobUnwound = true;
+        $gate = new Channel(1);
+        $job = new WorkerFakeJob(static fn () => $gate->pop(1));
+        $failure = new RuntimeException('Restart store unavailable');
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('get')->with('hypervel:queue:restart')->times(2)->resolves(static function () use ($job, $gate, $failure): null {
+            if (! $job->fired) {
+                return null;
             }
+
+            // A direct push would finish the job before the restart read throws.
+            Event::defer(static fn () => $gate->push(true));
+            throw $failure;
         });
-        $worker = new DaemonFailureWorker(
-            ...$this->workerDependencies('default', ['queue' => [$job]], timer: $timer),
-        );
+        $worker = $this->getWorker('default', ['queue' => [$job]], timer: $timer, cache: $cache);
 
         try {
-            $worker->daemon('default', 'queue', new WorkerOptions(rest: 1));
-            $this->fail('Expected the daemon loop to fail.');
-        } catch (LoopBreakerException) {
-            $this->assertTrue($jobUnwound);
-            $this->assertSame([], $worker->runningJobsForTest());
-            $this->assertFalse($job->isDeleted());
-            $this->assertFalse($job->isReleased());
-            $this->assertFalse($job->hasFailed());
-            $this->assertSame([1], $timer->cleared);
+            $worker->daemon('default', 'queue', new WorkerOptions(maxJobs: 1));
+            $this->fail('Expected the restart read to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+            $this->events->assertDispatchedOnce(JobProcessed::class);
+            $this->events->assertDispatched(JobAttempted::class, static fn (JobAttempted $event): bool => $event->successful());
         } finally {
-            $blocker->close();
+            $gate->close();
         }
 
+        $this->assertSame([], $worker->runningJobsForTest());
+        $this->assertSame([1], $timer->cleared);
         $this->exceptionHandler->assertNothingReported();
-        $this->events->assertNotDispatched(JobExceptionOccurred::class);
-        $this->events->assertNotDispatched(JobProcessed::class);
-        $this->events->assertDispatched(
-            JobAttempted::class,
-            static fn (JobAttempted $event): bool => $event->canceled && $event->exception instanceof CanceledException,
-        );
     }
 
     #[TestWith([false, true])]
@@ -1468,6 +1464,16 @@ class QueueWorkerTest extends TestCase
             $blocker->close();
         }
 
+        $this->assertFalse($job->isDeleted());
+        $this->assertFalse($job->isReleased());
+        $this->assertFalse($job->hasFailed());
+        $this->events->assertNotDispatched(JobExceptionOccurred::class);
+        $this->events->assertNotDispatched(JobProcessed::class);
+        $this->events->assertDispatched(
+            JobAttempted::class,
+            static fn (JobAttempted $event): bool => $event->canceled
+                && ($cleanupThrows ? $event->exception === $cleanupException : $event->exception instanceof CanceledException),
+        );
         $this->exceptionHandler->assertReportedCount($cleanupThrows && $reportExceptions ? 1 : 0);
         if ($cleanupThrows && $reportExceptions) {
             $this->exceptionHandler->assertReported(static fn (RuntimeException $exception): bool => $exception === $cleanupException);
@@ -3495,11 +3501,15 @@ class QueueWorkerTest extends TestCase
         $job->resolvedJob = $handler;
         $worker = $this->getWorker('default', ['queue' => [$job]]);
 
+        $failure = new RuntimeException('Shutdown listener failed');
         $this->events->allows('dispatch')->resolves(
-            function (object $event) use ($order): void {
+            function (object $event) use ($order, $failure): void {
                 if ($event instanceof WorkerInterrupted) {
                     $order[] = 'worker-interrupted';
-                } elseif ($event instanceof JobInterrupted) {
+
+                    throw $failure;
+                }
+                if ($event instanceof JobInterrupted) {
                     $order[] = 'job-event';
                 } elseif ($event instanceof WorkerStopping) {
                     $order[] = 'worker-stopping';
@@ -3510,6 +3520,7 @@ class QueueWorkerTest extends TestCase
         try {
             $this->assertSame(Worker::EXIT_SUCCESS, $worker->daemon('default', 'queue', $options));
             $this->assertTrue($job->fired);
+            $this->exceptionHandler->assertReported(static fn (RuntimeException $exception): bool => $exception === $failure);
             $this->assertSame([
                 'worker-interrupted',
                 'job-interrupted',
@@ -3547,15 +3558,20 @@ class QueueWorkerTest extends TestCase
     public function testInterruptibleJobIsNotifiedOnSignal(): void
     {
         $workerOptions = new WorkerOptions;
+        $failure = new RuntimeException('Could not save progress');
+        $throwing = Double::for(Interruptible::class)->strict();
+        $throwing->expects('interrupted')->with(SIGINT)->throws($failure);
         $firstInterruptible = new WorkerInterruptibleJob;
         $secondInterruptible = new WorkerInterruptibleJob;
 
         $worker = $this->getWorker('default', ['queue' => []]);
+        $worker->registerCoroutineJobForTest($this->workerJobWithRunningCommand($throwing), $workerOptions);
         $worker->registerCoroutineJobForTest($this->workerJobWithRunningCommand($firstInterruptible), $workerOptions);
         $worker->registerCoroutineJobForTest($this->workerJobWithRunningCommand($secondInterruptible), $workerOptions);
 
         $worker->notifyJobsOfSignalForTest(SIGINT);
 
+        $this->exceptionHandler->assertReported(static fn (RuntimeException $exception): bool => $exception === $failure);
         $this->assertSame([SIGINT], $firstInterruptible->signals);
         $this->assertSame([SIGINT], $secondInterruptible->signals);
         $this->events->assertDispatchedTimes(JobInterrupted::class, 2);
@@ -4176,14 +4192,6 @@ class InsomniacWorker extends Worker
     protected function currentTime(): float
     {
         return $this->currentTime ?? parent::currentTime();
-    }
-}
-
-class DaemonFailureWorker extends InsomniacWorker
-{
-    public function sleep(float|int $seconds): void
-    {
-        throw new LoopBreakerException;
     }
 }
 

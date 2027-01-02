@@ -588,6 +588,12 @@ class Worker
                     return $this->stop($connectionName, $queue, $status, $options, $reason);
                 }
             }
+        } catch (Throwable $exception) {
+            if ($jobsAdmitted > 0 && ! FrameworkCoroutine::causedByCancellation($exception)) {
+                $this->waitForRunningJobs($concurrent);
+            }
+
+            throw $exception;
         } finally {
             try {
                 $concurrent->cancel();
@@ -648,40 +654,27 @@ class Worker
             $lifecycleWaiter->wait(fn (): mixed => $this->withCoroutineContext(
                 $signal['options'],
                 function () use ($signal): void {
-                    if ($signal['signal'] === SIGUSR2) {
-                        if ($this->events->hasListeners(WorkerPausing::class)) {
-                            $this->events->dispatch(new WorkerPausing(
-                                $signal['connectionName'],
-                                $signal['queue'],
-                                $signal['options'],
-                            ));
+                    ['signal' => $number, 'connectionName' => $connectionName, 'queue' => $queue, 'options' => $options] = $signal;
+
+                    try {
+                        if ($number === SIGUSR2) {
+                            if ($this->events->hasListeners(WorkerPausing::class)) {
+                                $this->events->dispatch(new WorkerPausing($connectionName, $queue, $options));
+                            }
+                        } elseif ($number === SIGCONT) {
+                            if ($this->events->hasListeners(WorkerResuming::class)) {
+                                $this->events->dispatch(new WorkerResuming($connectionName, $queue, $options));
+                            }
+                        } elseif ($this->events->hasListeners(WorkerInterrupted::class)) {
+                            $this->events->dispatch(new WorkerInterrupted($number, $connectionName, $queue, $options));
                         }
-
-                        return;
+                    } catch (Throwable $exception) {
+                        $this->reportUnlessCanceled($exception);
                     }
 
-                    if ($signal['signal'] === SIGCONT) {
-                        if ($this->events->hasListeners(WorkerResuming::class)) {
-                            $this->events->dispatch(new WorkerResuming(
-                                $signal['connectionName'],
-                                $signal['queue'],
-                                $signal['options'],
-                            ));
-                        }
-
-                        return;
+                    if ($number !== SIGUSR2 && $number !== SIGCONT) {
+                        $this->notifyJobsOfSignal($number);
                     }
-
-                    if ($this->events->hasListeners(WorkerInterrupted::class)) {
-                        $this->events->dispatch(new WorkerInterrupted(
-                            $signal['signal'],
-                            $signal['connectionName'],
-                            $signal['queue'],
-                            $signal['options'],
-                        ));
-                    }
-
-                    $this->notifyJobsOfSignal($signal['signal']);
                 },
             ));
         }
@@ -902,7 +895,7 @@ class Worker
         $notification = static::$killOnTimeout ? null : ($this->timeoutNotifications[$jobId] = new WaitGroup(1));
 
         try {
-            $this->notifyTimeoutJob($job['job']);
+            $this->notifyJobOfSignal($job['job'], SIGALRM);
         } finally {
             if (static::$killOnTimeout) {
                 $this->timeoutJobIds[$jobId] = true;
@@ -930,18 +923,6 @@ class Worker
                     CoroutineContext::forget(self::TIMEOUT_INTERRUPTION_CONTEXT_KEY, $job['coroutine_id']);
                 }
             }
-        }
-    }
-
-    /**
-     * Notify a job that its timeout has been declared.
-     */
-    protected function notifyTimeoutJob(JobContract $job): void
-    {
-        try {
-            $this->notifyJobOfSignal($job, SIGALRM);
-        } catch (Throwable $exception) {
-            $this->reportUnlessCanceled($exception);
         }
     }
 
@@ -2001,15 +1982,19 @@ class Worker
             return;
         }
 
-        $handler = $getResolvedJob();
+        try {
+            $handler = $getResolvedJob();
 
-        if (! $handler instanceof CallQueuedHandler) {
-            return;
-        }
+            if (! $handler instanceof CallQueuedHandler) {
+                return;
+            }
 
-        $command = $handler->getRunningCommand();
+            $command = $handler->getRunningCommand();
 
-        if ($command instanceof Interruptible) {
+            if (! $command instanceof Interruptible) {
+                return;
+            }
+
             $command->interrupted($signal);
 
             if ($this->events->hasListeners(JobInterrupted::class)) {
@@ -2019,6 +2004,8 @@ class Worker
                     $signal,
                 ));
             }
+        } catch (Throwable $exception) {
+            $this->reportUnlessCanceled($exception);
         }
     }
 

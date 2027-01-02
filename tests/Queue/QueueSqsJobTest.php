@@ -641,21 +641,26 @@ class QueueSqsJobTest extends TestCase
         $this->assertSame(1, $pool->getIdleCount());
     }
 
-    public function testBackendFailureDiscardsPoolLeaseAndPreservesTheException(): void
+    #[TestWith(['delete'])]
+    #[TestWith(['release'])]
+    public function testBackendFailureDiscardsPoolLeaseAndPreservesTheException(string $operation): void
     {
         $destroyed = 0;
         [$pool, $lease] = $this->lease(function () use (&$destroyed): void {
             ++$destroyed;
         });
         $job = $this->getJob();
-        $expected = new Exception('delete failed');
+        $expected = new Exception("{$operation} failed");
         $this->handler->append($expected);
 
-        try {
-            $job->withPoolLease($lease)->delete();
-            $this->fail('The backend exception was not thrown.');
-        } catch (Exception $exception) {
-            $this->assertSame($expected, $exception);
+        $job->withPoolLease($lease);
+        foreach ([$operation, $operation, 'fail'] as $method) {
+            try {
+                $job->{$method}();
+                $this->fail('The backend exception was not thrown.');
+            } catch (Exception $exception) {
+                $this->assertSame($expected, $exception);
+            }
         }
 
         $this->assertSame(1, $destroyed);
@@ -673,11 +678,14 @@ class QueueSqsJobTest extends TestCase
         $job = $this->getJob();
         $this->handler->append($backendFailure);
 
-        try {
-            $job->withPoolLease($lease)->delete();
-            $this->fail('Expected discard cancellation to propagate.');
-        } catch (Throwable $exception) {
-            $this->assertSame($discardCancellation, $exception);
+        $job->withPoolLease($lease);
+        foreach (['delete', 'fail'] as $operation) {
+            try {
+                $job->{$operation}();
+                $this->fail('Expected discard cancellation to propagate.');
+            } catch (Throwable $exception) {
+                $this->assertSame($discardCancellation, $exception);
+            }
         }
 
         $this->assertSame(0, $pool->getManagedCount());

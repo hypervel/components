@@ -39,7 +39,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
     /**
      * The job handler instance.
      */
-    protected mixed $instance;
+    protected mixed $instance = null;
 
     /**
      * The validated job payload.
@@ -63,7 +63,8 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     protected bool $deleted = false;
 
-    protected bool $lostReservation = false;
+    // Only false confirms a lost reservation. A failed call may have reached the queue.
+    protected bool|Throwable|null $reservationResult = null;
 
     /**
      * Indicates if the job has been released.
@@ -182,11 +183,16 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         $lease = $this->poolLease;
         $this->poolLease = null;
 
-        if ($lease === null) {
-            throw $exception;
+        if ($lease !== null) {
+            try {
+                $lease->discardAfterFailure($exception);
+            } catch (Throwable $failure) {
+                $exception = $failure;
+            }
         }
 
-        $lease->discardAfterFailure($exception);
+        $this->reservationResult = $exception;
+        throw $exception;
     }
 
     /**
@@ -225,6 +231,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function delete(): void
     {
+        $this->rethrowReservationFailure();
         $this->deleted = true;
     }
 
@@ -241,6 +248,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function release(int $delay = 0): void
     {
+        $this->rethrowReservationFailure();
         $this->runBeforeReleasingCallbacks();
 
         $this->released = true;
@@ -284,7 +292,14 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
 
     public function hasLostReservation(): bool
     {
-        return $this->lostReservation;
+        return $this->reservationResult === false;
+    }
+
+    protected function rethrowReservationFailure(): void
+    {
+        if ($this->reservationResult instanceof Throwable) {
+            throw $this->reservationResult;
+        }
     }
 
     /**
@@ -328,6 +343,8 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function fail(?Throwable $e = null): void
     {
+        $this->rethrowReservationFailure();
+
         if ($this->isReleased()) {
             return;
         }

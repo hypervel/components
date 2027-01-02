@@ -12,6 +12,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function json_encode;
 
@@ -25,6 +27,7 @@ class QueueRedisJobTest extends TestCase
         $handler = new RedisJobTestHandler;
         $job->getContainer()->instance('foo', $handler);
 
+        $this->assertNull($job->getResolvedJob());
         $job->fire();
 
         $this->assertSame([[$job, ['data']]], $handler->fired);
@@ -37,6 +40,7 @@ class QueueRedisJobTest extends TestCase
             ->with('default', Argument::same($job))->returns(true);
 
         $job->delete();
+        $job->delete();
     }
 
     public function testReleaseProperlyReleasesJobOntoRedis(): void
@@ -46,6 +50,26 @@ class QueueRedisJobTest extends TestCase
             ->with('default', Argument::same($job), 1)->returns(true);
 
         $job->release(1);
+    }
+
+    #[TestWith(['delete', 'deleteReserved'])]
+    #[TestWith(['release', 'deleteAndRelease'])]
+    public function testFailedReservationWriteIsNotReplayed(string $operation, string $method): void
+    {
+        $job = $this->getJob();
+        $failure = new RuntimeException('Redis connection lost');
+        $job->getRedisQueue()->expects($method)->times(1)->throws($failure);
+
+        for ($call = 0; $call < 2; ++$call) {
+            try {
+                $job->{$operation}();
+                $this->fail('Expected the Redis failure.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame($failure, $exception);
+            }
+        }
+
+        $this->assertFalse($job->hasLostReservation());
     }
 
     public function testAttemptsUseTheCountReturnedByRedis(): void

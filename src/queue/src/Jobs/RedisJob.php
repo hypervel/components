@@ -7,6 +7,7 @@ namespace Hypervel\Queue\Jobs;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\RedisQueue;
+use Throwable;
 
 use function is_string;
 
@@ -44,12 +45,19 @@ class RedisJob extends Job
     public function delete(): void
     {
         if ($this->isDeletedOrReleased()) {
+            $this->rethrowReservationFailure();
+
             return;
         }
 
         parent::delete();
 
-        $this->lostReservation = ! $this->redis->deleteReserved($this->queue, $this);
+        try {
+            $this->reservationResult = $this->redis->deleteReserved($this->queue, $this);
+        } catch (Throwable $exception) {
+            $this->reservationResult = $exception;
+            throw $exception;
+        }
     }
 
     /**
@@ -58,12 +66,19 @@ class RedisJob extends Job
     public function release(int $delay = 0): void
     {
         if ($this->isDeletedOrReleased()) {
+            $this->rethrowReservationFailure();
+
             return;
         }
 
         parent::release($delay);
 
-        $this->lostReservation = ! $this->redis->deleteAndRelease($this->queue, $this, $delay);
+        try {
+            $this->reservationResult = $this->redis->deleteAndRelease($this->queue, $this, $delay);
+        } catch (Throwable $exception) {
+            $this->reservationResult = $exception;
+            throw $exception;
+        }
     }
 
     /**

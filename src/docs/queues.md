@@ -2291,7 +2291,9 @@ class CheckPaymentStatus implements ShouldQueue
 }
 ```
 
-After releasing a job, return from its handler. On a worker-processed job, `fail()` after release has no effect. The worker reports exceptions thrown after release without counting them toward `maxExceptions` or failing or releasing the attempt again. The next delivery checks the attempt limit as usual.
+After a successful release, return from the handler. Calling `fail()` after release has no effect. The worker reports exceptions thrown after release without counting them toward `maxExceptions` or failing or releasing the attempt again. The next delivery checks the attempt limit as usual.
+
+If the queue throws while deleting or releasing a job, let the exception propagate. The write may already have succeeded. Calling `delete()`, `release()` or `fail()` again on that job instance rethrows the original error without sending another command.
 
 The sync, deferred and background queues throw `LogicException` on `release()` because they cannot redeliver jobs. On these queues, `ThrottlesExceptions` rethrows the original exception when it would otherwise retry. Use a persistent queue for retries. If rate-limited or overlapping jobs can be discarded, use `dontRelease()` on the middleware.
 
@@ -3000,7 +3002,9 @@ Since queue workers are long-lived processes, they will not notice changes to yo
 php artisan queue:restart
 ```
 
-This command will instruct all queue workers to gracefully exit after they finish processing their current job so that no existing jobs are lost. Since the queue workers will exit when the `queue:restart` command is executed, you should be running a process manager such as [Supervisor](#supervisor-configuration) to automatically restart the queue workers.
+Workers finish their running jobs before exiting. Use a process manager such as [Supervisor](#supervisor-configuration) to restart them.
+
+If the worker loop fails, for example because it cannot read the restart signal, the worker stops taking jobs and lets running jobs finish before propagating the error. Job timeouts and worker cancellation still apply.
 
 > [!NOTE]
 > Send restart signals through the same [coordination store](/docs/{{version}}/cache#coordination-store) the workers read. Choosing a queue connection does not select this store.
@@ -4122,7 +4126,7 @@ The `JobPopping` event is dispatched before a worker attempts to retrieve a job.
 
 Listen for `WorkerStarting` when a long-running worker starts and `WorkerIdle` when it finds no job. Both events expose `connectionName`, `queue` and `workerOptions`.
 
-When an interrupting signal is delivered to running jobs, Hypervel dispatches a `Hypervel\Queue\Events\JobInterrupted` event once for each job that was notified. Its `connectionName`, `job`, and `signal` properties identify the interrupted work.
+After each job's `interrupted()` method returns, Hypervel dispatches a `Hypervel\Queue\Events\JobInterrupted` event. Its `connectionName`, `job`, and `signal` properties identify the interrupted work. If a handler or signal listener throws, the worker reports the error and continues notifying the other jobs. Coroutine cancellation still propagates.
 
 Listen for `WorkerStopping` before the worker exits. Its `connectionName` and `queue` identify the worker. If `terminatesImmediately` is true, finish any required cleanup before the listener returns.
 
